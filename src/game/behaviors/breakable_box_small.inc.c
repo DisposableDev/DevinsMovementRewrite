@@ -23,9 +23,13 @@ void bhv_breakable_box_small_init(void) {
 }
 
 void small_breakable_box_spawn_dust(void) {
-    struct Object *smokeObj = spawn_object(o, MODEL_SMOKE, bhvSmoke);
-    smokeObj->oPosX += (s32)(random_float() * 80.0f) - 40;
-    smokeObj->oPosZ += (s32)(random_float() * 80.0f) - 40;
+    struct Object *smokeObj = try_spawn_particle(o, MODEL_SMOKE, bhvSmoke, PARTICLE_PRIORITY_AMBIENT);
+    if (smokeObj == NULL) {
+        return;
+    }
+    smokeObj->bowserArenaOwner = o->bowserArenaOwner;
+    smokeObj->oPosX += (s32) (random_float() * 80.0f) - 40;
+    smokeObj->oPosZ += (s32) (random_float() * 80.0f) - 40;
 }
 
 void small_breakable_box_act_move(void) {
@@ -58,9 +62,9 @@ void small_breakable_box_act_move(void) {
 void breakable_box_small_released_loop(void) {
     o->oBreakableBoxSmallFramesSinceReleased++;
 
-    // Begin flashing
-    if (o->oBreakableBoxSmallFramesSinceReleased > 810) {
-        obj_set_blink_phase(o, o->oBreakableBoxSmallFramesSinceReleased & 0x1);
+    s32 warningAge = o->oBreakableBoxSmallFramesSinceReleased - 810;
+    if (warningAge > 0) {
+        obj_set_disappearing_box_blink(o, warningAge);
     }
 
     // Despawn, and create a corkbox respawner
@@ -86,7 +90,8 @@ void breakable_box_small_idle_loop(void) {
             break;
     }
 
-    if (o->oBreakableBoxSmallReleased == TRUE) {
+    // Terminal actions own retirement; do not run expiry or create another respawner afterward.
+    if ((o->activeFlags & ACTIVE_FLAG_ACTIVE) && o->oBreakableBoxSmallReleased == TRUE) {
         breakable_box_small_released_loop();
     }
 }

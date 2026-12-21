@@ -64,7 +64,7 @@ u8 mario_character_text_glyph(enum MarioTextStyle style, enum MarioTextEncoding 
         return original;
     }
 
-    if (style == MARIO_TEXT_HE_THICC && encoding != MARIO_TEXT_LITERAL) {
+    if (style == MARIO_TEXT_NEW_BROTHER && encoding != MARIO_TEXT_LITERAL) {
         if (*previous == upperC || (lowercase && *previous == lowerC)) {
             if (original == upperK) {
                 result = upperC;
@@ -168,7 +168,7 @@ static u32 character_named_text(enum MarioTextEncoding encoding, const u8 *text,
 
 u32 mario_character_text_name_size(enum MarioTextStyle style, enum MarioTextEncoding encoding,
                                    const u8 *text) {
-    if (style != MARIO_TEXT_HE_THICC || encoding == MARIO_TEXT_LITERAL) {
+    if (style != MARIO_TEXT_NEW_BROTHER || encoding == MARIO_TEXT_LITERAL) {
         return 1;
     }
     return character_named_text(encoding, text, NULL);
@@ -176,7 +176,7 @@ u32 mario_character_text_name_size(enum MarioTextStyle style, enum MarioTextEnco
 
 const u8 *mario_character_text_replace_name(enum MarioTextStyle style, enum MarioTextEncoding encoding,
                                             const u8 *text, u8 *output) {
-    if (style != MARIO_TEXT_HE_THICC || encoding == MARIO_TEXT_LITERAL) {
+    if (style != MARIO_TEXT_NEW_BROTHER || encoding == MARIO_TEXT_LITERAL) {
         return text;
     }
     character_named_text(encoding, text, output);

@@ -1,5 +1,6 @@
 #include "player_stats.h"
 #include "game_options_runtime.h"
+#include "game_timing.h"
 #include "mario_character.h"
 
 #include <string.h>
@@ -23,11 +24,15 @@
 
 #define PLAYER_STATS_CHECKPOINT_FRAMES (60 * PLAYER_STATS_FRAMES_PER_SECOND)
 #define PLAYER_STATS_KILL_CREDIT_FRAMES (20 * PLAYER_STATS_FRAMES_PER_SECOND)
+// World units before fixed-point scaling; 2^24 is exact in both s32 and f32.
+#define PLAYER_STATS_MAX_DISTANCE_DELTA_UNITS 16777216
+// Account only the canonical dead-to-full range of the fixed-point health meter.
 #define PLAYER_STATS_OBJECT_DEFEATED 1
 #define PLAYER_STATS_STAR_RED_COINS 2
 #define PLAYER_STATS_STAR_SECRETS 4
 #define PLAYER_STATS_BREAKDANCE_CREDIT 8
 #define PLAYER_STATS_THROWN_CREDIT 16
+#define PLAYER_STATS_UNCREDITED_CONTACT 32
 #define PLAYER_STATS_METHOD_CREDIT (PLAYER_STATS_BREAKDANCE_CREDIT | PLAYER_STATS_THROWN_CREDIT)
 
 // Per-pool-slot provenance; reset on allocation or enemy revival.
@@ -37,6 +42,8 @@ struct PlayerStatsObject {
     u8 flags;
     u8 defeatStat;
 };
+
+_Static_assert(PLAYER_STAT_COUNT <= 256, "Defeat-credit statistic IDs must fit in u8");
 
 static struct PlayerStatsObject sObjects[OBJECT_POOL_CAPACITY];
 // Advances only while counting is allowed; shared by hit deduplication and attack credit.
@@ -52,6 +59,7 @@ static s32 sAwaitingLevelEntry;
 static u64 sVisitEnemies;
 static u64 sDamageFreeFrames;
 static u8 sVisitDamaged;
+static u8 sVisitBowserWon;
 static u8 sHealthLostThisUpdate;
 static u32 sBonkFrame;
 static s32 sBonkRegistered;
@@ -88,10 +96,10 @@ static s32 can_record_gameplay(void) {
     return is_gameplay_session() && !game_options_is_cheating();
 }
 
-void player_stats_he_thicc_event(enum PlayerStatId id) {
-    if (id >= PS_HE_THICC_CLAPS && id <= PS_HE_THICC_SWIMMING_STROKES && can_record_gameplay()
+void player_stats_new_brother_event(enum PlayerStatId id) {
+    if (id >= PS_NEW_BROTHER_CLAPS && id <= PS_NEW_BROTHER_SWIMMING_STROKES && can_record_gameplay()
         && player_stats_active_file() == gCurrSaveFileNum - 1
-        && mario_character_palette() == MARIO_PALETTE_HE_THICC) {
+        && mario_character_palette() == MARIO_PALETTE_NEW_BROTHER) {
         player_stats_add(id, 1);
     }
 }
@@ -114,8 +122,8 @@ static u64 fixed_distance(f32 value) {
         return 0;
     }
     /* Gameplay deltas are small; this also prevents an invalid float conversion. */
-    if (value >= 16777216.0f) {
-        return (u64) 16777216 * PLAYER_STATS_FIXED_SCALE;
+    if (value >= PLAYER_STATS_MAX_DISTANCE_DELTA_UNITS) {
+        return (u64) PLAYER_STATS_MAX_DISTANCE_DELTA_UNITS * PLAYER_STATS_FIXED_SCALE;
     }
     return (u64) (value * PLAYER_STATS_FIXED_SCALE + 0.5f);
 }
@@ -133,6 +141,7 @@ static struct PlayerStatsObject *object_state(struct Object *obj) {
 void player_stats_object_reset(struct Object *obj) {
     struct PlayerStatsObject *state = object_state(obj);
     if (state != NULL) {
+        game_timing_reset_enemy_slot(state - sObjects);
         memset(state, 0, sizeof(*state));
         state->creditFile = -1;
     }
@@ -153,7 +162,7 @@ void player_stats_reset_movement(void) {
 }
 
 static void finish_cannon_flight(struct MarioState *m) {
-    if (sMovement.cannonFlight && can_record_gameplay() && m != NULL && m->health >= 0x100) {
+    if (sMovement.cannonFlight && can_record_gameplay() && m != NULL && m->health > 0) {
         f32 dx = m->pos[0] - sMovement.cannonStart[0];
         f32 dz = m->pos[2] - sMovement.cannonStart[2];
         record(PS_FARTHEST_CANNON_FLIGHT, fixed_distance(sqrtf(dx * dx + dz * dz)));
@@ -176,23 +185,29 @@ static void finish_visit(void) {
     }
     sVisitEnemies = 0;
     sVisitDamaged = FALSE;
+    sVisitBowserWon = FALSE;
 }
 
 static void record_bowser_defeat(void) {
-    if (!can_record_gameplay() || sAwaitingLevelEntry) {
+    enum PlayerStatId stat;
+    if (!is_gameplay_session() || sAwaitingLevelEntry || sVisitBowserWon) {
         return;
     }
     switch (gCurrLevelNum) {
         case LEVEL_BOWSER_1:
-            player_stats_add(PS_DEFEATED_BY_BOWSER_1, 1);
+            stat = PS_DEFEATED_BY_BOWSER_1;
             break;
         case LEVEL_BOWSER_2:
-            player_stats_add(PS_DEFEATED_BY_BOWSER_2, 1);
+            stat = PS_DEFEATED_BY_BOWSER_2;
             break;
         case LEVEL_BOWSER_3:
-            player_stats_add(PS_DEFEATED_BY_BOWSER_3, 1);
+            stat = PS_DEFEATED_BY_BOWSER_3;
             break;
+        default:
+            return;
     }
+    player_stats_record_bowser_retry_defeat(gCurrSaveFileNum - 1, stat - PS_DEFEATED_BY_BOWSER_1);
+    player_stats_add(stat, 1);
 }
 
 void player_stats_warp(s16 destination, s32 exitCourse) {
@@ -276,8 +291,8 @@ void player_stats_game_update(void) {
     sRecordingSuspended = FALSE;
     sGameplayFrames++;
     player_stats_add(PS_TOTAL_PLAY_TIME, 1);
-    if (mario_character_palette() == MARIO_PALETTE_HE_THICC) {
-        player_stats_add(PS_HE_THICC_PLAY_TIME, 1);
+    if (mario_character_palette() == MARIO_PALETTE_NEW_BROTHER) {
+        player_stats_add(PS_NEW_BROTHER_PLAY_TIME, 1);
     }
     if (castle_level(gCurrLevelNum)) {
         player_stats_add(PS_TIME_SPENT_IN_PEACH_S_CASTLE, 1);
@@ -318,19 +333,28 @@ void player_stats_damage(void) {
     }
 }
 
-void player_stats_health(s32 before, s32 after) {
-    before = MAX(0xFF, MIN(0x880, before));
-    after = MAX(0xFF, MIN(0x880, after));
+static void record_health_change(s32 before, s32 after, s32 countsForCombat) {
+    before = MAX(0, MIN(MARIO_HEALTH_MAX, before));
+    after = MAX(0, MIN(MARIO_HEALTH_MAX, after));
     if (after < before) {
-        player_stats_add(PS_POWER_METER_WEDGES_LOST, before - after);
+        player_stats_add(PS_POWER_METER_WEDGES_LOST, (before - after) * PLAYER_STATS_FIXED_SCALE);
         if (can_record_gameplay() && player_stats_active_file() == gCurrSaveFileNum - 1) {
             sDamageFreeFrames = 0;
             sHealthLostThisUpdate = TRUE;
             sVisitDamaged = TRUE;
+            game_timing_note_health_loss(player_stats_active_file(), countsForCombat);
         }
     } else if (after > before) {
-        player_stats_add(PS_POWER_METER_WEDGES_RESTORED, after - before);
+        player_stats_add(PS_POWER_METER_WEDGES_RESTORED, (after - before) * PLAYER_STATS_FIXED_SCALE);
     }
+}
+
+void player_stats_health(s32 before, s32 after) {
+    record_health_change(before, after, TRUE);
+}
+
+void player_stats_noncombat_health_loss(s32 before, s32 after) {
+    record_health_change(before, after, FALSE);
 }
 
 void player_stats_health_non_restoring(s32 before, s32 after) {
@@ -349,7 +373,7 @@ static void start_airborne(struct MarioState *m) {
 }
 
 void player_stats_fall_survived(struct MarioState *m) {
-    if (sMovement.airborne && m->health >= 0x100 && mario_health_after_pending_damage(m) >= 0x100) {
+    if (sMovement.airborne && m->health > 0 && mario_health_after_pending_damage(m) > 0) {
         record(PS_GREATEST_FALL_SURVIVED, fixed_distance(sMovement.peakY - m->pos[1]));
         sMovement.peakY = m->pos[1];
     }
@@ -359,10 +383,10 @@ static void finish_airborne(struct MarioState *m) {
     f32 dx;
     f32 dz;
     player_stats_fall_survived(m);
-    if (!sMovement.wingAssisted && m->health >= 0x100) {
+    if (!sMovement.wingAssisted && m->health > 0) {
         record(PS_LONGEST_AIR_TIME_WITHOUT_WING_CAP, sMovement.airFrames);
     }
-    if (sMovement.longJump && m->health >= 0x100) {
+    if (sMovement.longJump && m->health > 0) {
         dx = m->pos[0] - sMovement.longJumpStart[0];
         dz = m->pos[2] - sMovement.longJumpStart[2];
         record(PS_LONGEST_SINGLE_LONG_JUMP, fixed_distance(sqrtf(dx * dx + dz * dz)));
@@ -383,6 +407,10 @@ static s32 action_excludes_movement(u32 action) {
         case ACT_IN_CANNON:
         case ACT_SPAWN_SPIN_AIRBORNE:
         case ACT_SPAWN_NO_SPIN_AIRBORNE:
+        case ACT_FALL_AFTER_STAR_GRAB:
+        case ACT_STAR_DANCE_EXIT:
+        case ACT_STAR_DANCE_WATER:
+        case ACT_JUMBO_STAR_CUTSCENE:
         case ACT_EXIT_AIRBORNE:
         case ACT_FALLING_EXIT_AIRBORNE:
         case ACT_SPECIAL_EXIT_AIRBORNE:
@@ -534,7 +562,7 @@ void player_stats_action(struct MarioState *m, u32 action, u32 actionArg) {
             break;
         case ACT_QUICKSAND_DEATH:
             if (actionArg == ACT_ARG_QUICKSAND_DEATH_SHALLOW_WATER
-                || actionArg == ACT_ARG_QUICKSAND_DEATH_HE_THICC_UNLOCK) {
+                || actionArg == ACT_ARG_QUICKSAND_DEATH_NEW_BROTHER_UNLOCK) {
                 actionStat = PS_DROWNING_DEATHS;
             } else if (actionArg == ACT_ARG_QUICKSAND_DEATH_QUICKSAND) {
                 actionStat = PS_QUICKSAND_DEATHS;
@@ -654,7 +682,7 @@ void player_stats_mario_end(struct MarioState *m) {
     if (mario_is_soaked(m) && !mario_has_water_contact(m, m->waterLevel)) {
         player_stats_add(PS_SECONDS_SOAKED, 1);
     }
-    if (m->health >= 0x100 && !sHealthLostThisUpdate) {
+    if (m->health > 0 && !sHealthLostThisUpdate) {
         if (sDamageFreeFrames != ~(u64) 0) {
             sDamageFreeFrames++;
         }
@@ -792,6 +820,16 @@ void player_stats_coin(struct Object *obj, s32 courseCoins) {
     }
 }
 
+void player_stats_one_up(struct MarioState *m) {
+    player_stats_add(PS_1_UP_MUSHROOMS_COLLECTED, 1);
+    if (m->health >= MARIO_HEALTH_MAX && m->hurtCounter == 0 && !mario_is_head_underwater(m)
+        && !mario_is_in_cold_water(m) && !(m->input & INPUT_IN_POISON_GAS)
+        && m->action != ACT_BURNING_GROUND && m->action != ACT_BURNING_JUMP
+        && m->action != ACT_BURNING_FALL) {
+        player_stats_add(PS_USELESS_1_UPS_COLLECTED, 1);
+    }
+}
+
 void player_stats_tag_star(struct Object *obj, s32 redCoins) {
     struct PlayerStatsObject *state = object_state(obj);
     if (state != NULL) {
@@ -815,9 +853,13 @@ void player_stats_star(struct Object *obj, u32 starIndex) {
     }
 #endif
     player_stats_add(PS_TOTAL_POWER_STARS_COLLECTED, 1);
-    if (can_record_gameplay() && !sVisitDamaged && gMarioState != NULL && gMarioState->hurtCounter == 0
-        && mario_health_after_pending_damage(gMarioState) >= gMarioState->health) {
-        player_stats_add(PS_STARS_COLLECTED_WITHOUT_DAMAGE, 1);
+    if (can_record_gameplay() && gMarioState != NULL) {
+        if (gMarioState->hurtCounter > gMarioState->wallBlastHurtTicks) {
+            game_timing_note_combat_damage(player_stats_active_file());
+        }
+        if (gMarioState->hurtCounter == 0 && !sVisitDamaged) {
+            player_stats_add(PS_STARS_COLLECTED_WITHOUT_DAMAGE, 1);
+        }
     }
     if (flag != 0
         && (save_file_get_star_flags(gCurrSaveFileNum - 1, COURSE_NUM_TO_INDEX(course)) & flag)) {
@@ -849,7 +891,7 @@ void player_stats_attack(struct Object *obj, s32 attackType) {
         state->flags &= ~PLAYER_STATS_OBJECT_DEFEATED;
     }
     state->defeatStat = PS_NONE;
-    state->flags &= ~PLAYER_STATS_METHOD_CREDIT;
+    state->flags &= ~(PLAYER_STATS_METHOD_CREDIT | PLAYER_STATS_UNCREDITED_CONTACT);
     if (attackType == ATTACK_KICK_OR_TRIP
         && (m->action == ACT_PUNCHING || m->action == ACT_MOVE_PUNCHING)
         && m->actionArg == ACT_ARG_PUNCH_SEQUENCE_BREAKDANCE) {
@@ -880,6 +922,45 @@ static s32 is_bully(struct Object *obj) {
            || obj_has_behavior(obj, bhvBigChillBully);
 }
 
+static s32 is_combat_enemy(struct Object *obj) {
+    return mario_ground_twirl_is_enemy(obj) || mario_ground_twirl_is_immune_enemy(obj) || is_bully(obj)
+           || obj_has_behavior(obj, bhvGhostHuntBigBoo) || obj_has_behavior(obj, bhvMerryGoRoundBigBoo)
+           || obj_has_behavior(obj, bhvBalconyBigBoo) || obj_has_behavior(obj, bhvEyerokBoss);
+}
+
+static s32 is_boss_encounter_enemy(struct Object *obj) {
+    // Include required Big Boo and Big Bully minions and the star-spawning plants.
+    return obj_has_behavior(obj, bhvKingBobomb) || obj_has_behavior(obj, bhvWhompKingBoss)
+           || obj_has_behavior(obj, bhvBowser) || obj_has_behavior(obj, bhvEyerokBoss)
+           || obj_has_behavior(obj, bhvEyerokHand) || obj_has_behavior(obj, bhvWigglerHead)
+           || obj_has_behavior(obj, bhvWigglerBody) || obj_has_behavior(obj, bhvGhostHuntBigBoo)
+           || obj_has_behavior(obj, bhvMerryGoRoundBigBoo) || obj_has_behavior(obj, bhvBalconyBigBoo)
+           || obj_has_behavior(obj, bhvGhostHuntBoo) || obj_has_behavior(obj, bhvMerryGoRoundBoo)
+           || obj_has_behavior(obj, bhvBigBully) || obj_has_behavior(obj, bhvBigBullyWithMinions)
+           || obj_has_behavior(obj, bhvBigChillBully)
+           || (obj_has_behavior(obj, bhvBobomb) && obj->bowserArenaOwner != NULL)
+           || (obj_has_behavior(obj, bhvSmallBully) && obj->parentObj != NULL
+               && obj_has_behavior(obj->parentObj, bhvBigBullyWithMinions))
+           || (obj_has_behavior(obj, bhvMrI) && obj->oBehParams2ndByte != MR_I_BP_NORMAL)
+           || (obj_has_behavior(obj, bhvFirePiranhaPlant)
+               && obj->oBehParams2ndByte == FIRE_PIRANHA_PLANT_BP_THI);
+}
+
+static s32 is_bbh_combat_allowance_minion(struct Object *obj) {
+    return gCurrCourseNum == COURSE_BBH
+           && (obj_has_behavior(obj, bhvGhostHuntBoo) || obj_has_behavior(obj, bhvMerryGoRoundBoo));
+}
+
+static enum GameTimingEnemy timing_enemy_kind(struct Object *obj) {
+    if (obj_has_behavior(obj, bhvMrI)) {
+        return GAME_TIMING_ENEMY_MR_I;
+    }
+    if (obj_has_behavior(obj, bhvPokey)) {
+        return GAME_TIMING_ENEMY_POKEY;
+    }
+    return GAME_TIMING_ENEMY_OTHER;
+}
+
 void player_stats_enemy_bounce(struct Object *obj) {
     if (!can_record_gameplay() || player_stats_active_file() != gCurrSaveFileNum - 1 || obj == NULL
         || (!mario_ground_twirl_is_enemy(obj) && !mario_ground_twirl_is_immune_enemy(obj)
@@ -895,9 +976,13 @@ void player_stats_enemy_bounce(struct Object *obj) {
 void player_stats_inherit_attack(struct Object *source, struct Object *target) {
     struct PlayerStatsObject *from = object_state(source);
     struct PlayerStatsObject *to = object_state(target);
-    if (can_record_gameplay() && from != NULL && to != NULL
-        && from->creditFile == player_stats_active_file() && from->creditFile >= 0
-        && (u32) (sGameplayFrames - from->attackFrame) <= PLAYER_STATS_KILL_CREDIT_FRAMES) {
+    if (to == NULL) {
+        return;
+    }
+    s32 credited = can_record_gameplay() && from != NULL
+                   && from->creditFile == player_stats_active_file() && from->creditFile >= 0
+                   && (u32) (sGameplayFrames - from->attackFrame) <= PLAYER_STATS_KILL_CREDIT_FRAMES;
+    if (credited) {
         to->creditFile = from->creditFile;
         to->attackFrame = sGameplayFrames;
         // A thrown object is a credited defeat, without inventing an attack subtype.
@@ -905,10 +990,78 @@ void player_stats_inherit_attack(struct Object *source, struct Object *target) {
         to->flags =
             (to->flags & ~PLAYER_STATS_METHOD_CREDIT) | (from->flags & PLAYER_STATS_THROWN_CREDIT);
     }
+    // Statistics can retain earlier defeat credit. Badges use the source of this contact.
+    if (credited && !(from->flags & PLAYER_STATS_UNCREDITED_CONTACT)
+        && (!obj_has_behavior(source, bhvBobomb) || source->oAction == BOBOMB_ACT_LAUNCHED)) {
+        to->flags &= ~PLAYER_STATS_UNCREDITED_CONTACT;
+    } else {
+        to->flags |= PLAYER_STATS_UNCREDITED_CONTACT;
+    }
+    if (obj_has_behavior(target, bhvPokeyBodyPart) && target->parentObj != NULL
+        && target->parentObj != target) {
+        // Pokey's controller owns the stack's defeat count.
+        player_stats_inherit_attack(source, target->parentObj);
+    }
+}
+
+void player_stats_copy_attack_credit(struct Object *source, struct Object *target) {
+    struct PlayerStatsObject *from = object_state(source);
+    struct PlayerStatsObject *to = object_state(target);
+    if (to == NULL) {
+        return;
+    }
+    if (can_record_gameplay() && from != NULL && from->creditFile >= 0
+        && from->creditFile == player_stats_active_file()
+        && (u32) (sGameplayFrames - from->attackFrame) <= PLAYER_STATS_KILL_CREDIT_FRAMES) {
+        to->creditFile = from->creditFile;
+        to->attackFrame = from->attackFrame;
+        to->defeatStat = from->defeatStat;
+        to->flags =
+            (to->flags & ~PLAYER_STATS_METHOD_CREDIT) | (from->flags & PLAYER_STATS_METHOD_CREDIT);
+    } else {
+        // An uncredited final hit must not reuse an earlier hand's credit.
+        to->creditFile = -1;
+        to->defeatStat = PS_NONE;
+        to->flags &= ~PLAYER_STATS_METHOD_CREDIT;
+    }
+}
+
+void player_stats_enemy_stunned(struct Object *obj) {
+    if (can_record_gameplay() && !is_boss_encounter_enemy(obj)) {
+        game_timing_note_combat_damage(player_stats_active_file());
+    }
+}
+
+void player_stats_enemy_damaged(struct Object *obj) {
+    struct PlayerStatsObject *state = object_state(obj);
+    s32 file = player_stats_active_file();
+    if (can_record_gameplay() && state != NULL && file >= 0 && state->creditFile == file
+        && !(state->flags & PLAYER_STATS_UNCREDITED_CONTACT)
+        && (u32) (sGameplayFrames - state->attackFrame) <= PLAYER_STATS_KILL_CREDIT_FRAMES
+        && is_combat_enemy(obj)) {
+        s32 ordinary = !is_boss_encounter_enemy(obj);
+        if (ordinary || is_bbh_combat_allowance_minion(obj)) {
+            if (gCurrCourseNum == COURSE_SSL && obj_has_behavior(obj, bhvPokeyBodyPart)) {
+                struct PlayerStatsObject *parent = object_state(obj->parentObj);
+                if (parent != NULL && obj_has_behavior(obj->parentObj, bhvPokey)) {
+                    if (parent->flags & PLAYER_STATS_OBJECT_DEFEATED) {
+                        return;
+                    }
+                    obj = obj->parentObj;
+                    state = parent;
+                }
+            }
+            game_timing_note_enemy_damage(file, state - sObjects, ordinary, timing_enemy_kind(obj));
+        }
+    }
 }
 
 void player_stats_enemy_defeated(struct Object *obj) {
     struct PlayerStatsObject *state = object_state(obj);
+    // The final mine hit ends the fight independently of kill credit or reward pickup.
+    if (state != NULL && obj->oHealth <= 0 && obj_has_behavior(obj, bhvBowser)) {
+        sVisitBowserWon = TRUE;
+    }
     if (!can_record_gameplay() || state == NULL || (state->flags & PLAYER_STATS_OBJECT_DEFEATED)
         || state->creditFile != player_stats_active_file() || state->creditFile < 0
         || (u32) (sGameplayFrames - state->attackFrame) > PLAYER_STATS_KILL_CREDIT_FRAMES) {
@@ -918,12 +1071,16 @@ void player_stats_enemy_defeated(struct Object *obj) {
         || obj_has_behavior(obj, bhvEyerokHand)) {
         return;
     }
-    if (!mario_ground_twirl_is_enemy(obj) && !mario_ground_twirl_is_immune_enemy(obj) && !is_bully(obj)
-        && !obj_has_behavior(obj, bhvGhostHuntBigBoo) && !obj_has_behavior(obj, bhvMerryGoRoundBigBoo)
-        && !obj_has_behavior(obj, bhvBalconyBigBoo) && !obj_has_behavior(obj, bhvEyerokBoss)) {
+    if (!is_combat_enemy(obj)) {
         return;
     }
     state->flags |= PLAYER_STATS_OBJECT_DEFEATED;
+    if ((gCurrCourseNum == COURSE_BBH || gCurrCourseNum == COURSE_HMC || gCurrCourseNum == COURSE_SSL
+         || gCurrCourseNum == COURSE_SL || gCurrCourseNum == COURSE_THI)
+        && !(state->flags & PLAYER_STATS_UNCREDITED_CONTACT)
+        && (!is_boss_encounter_enemy(obj) || is_bbh_combat_allowance_minion(obj))) {
+        game_timing_note_enemy_defeat(state->creditFile, state - sObjects, timing_enemy_kind(obj));
+    }
     player_stats_add(PS_TOTAL_ENEMIES_DEFEATED, 1);
     if (sVisitLevel != 0) {
         if (sVisitEnemies != ~(u64) 0) {
@@ -996,6 +1153,7 @@ void player_stats_throw(struct Object *obj) {
     }
     if (obj_has_behavior(obj, bhvBowser)) {
         player_stats_add(PS_BOWSER_THROWS, 1);
+        game_timing_note_bowser_throw(player_stats_active_file(), obj->oHealth);
     }
 }
 

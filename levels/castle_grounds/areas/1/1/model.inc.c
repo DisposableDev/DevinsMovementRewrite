@@ -290,6 +290,8 @@ static const Vtx castle_grounds_seg7_vertex_07003D40[] = {
 
 };
 
+// The ROM recipes lift the two facade friezes by 32 units with shared corner
+// miters, separating them from the underlying brickwork without changing UVs.
 // 0x07003E00 - 0x07003EF0
 static const Vtx castle_grounds_seg7_vertex_07003E00[] = {
 #include "assets/rom/generated/3702cc5ef96cdcc187da.inc.c"
@@ -896,6 +898,36 @@ static const Vtx castle_grounds_seg7_vertex_07005AF0[] = {
 
 };
 
+// The sloped sill meets the wall at y=1967. Keep the brickwork outside its footprint.
+static const Vtx castle_grounds_window_border[] = {
+    {{{  -531,   2460,  -2127}, 0, { -4729, -13844}, {0xe5, 0xe5, 0xea, 0xff}}},
+    {{{  -531,   1967,  -2127}, 0, { -4729, -11380}, {0xe5, 0xe5, 0xea, 0xff}}},
+    {{{   532,   1967,  -2127}, 0, {   577, -11380}, {0xe5, 0xe5, 0xea, 0xff}}},
+    {{{   532,   2460,  -2127}, 0, {   577, -13844}, {0xe5, 0xe5, 0xea, 0xff}}},
+};
+
+// Inset the portrait backing so no brick sits beneath the coplanar outer
+// bevel. The bevel itself stays on its existing collision geometry.
+static const Vtx castle_grounds_portrait_backing[] = {
+    {{{  -443,   2185,  -2047}, 0, {   437,    665}, {0xe5, 0xe5, 0xea, 0xff}}},
+    {{{   444,   2185,  -2047}, 0, {  4847,    665}, {0xe5, 0xe5, 0xea, 0xff}}},
+    {{{   444,   2625,  -2047}, 0, {  4847,  -1532}, {0xe5, 0xe5, 0xea, 0xff}}},
+    {{{     0,   3427,  -2047}, 0, {  2624,  -5536}, {0xe5, 0xe5, 0xea, 0xff}}},
+    {{{  -443,   2625,  -2047}, 0, {   437,  -1532}, {0xe5, 0xe5, 0xea, 0xff}}},
+};
+
+// Leave room for the door trim in the facade mesh. UVs follow the adjacent brickwork.
+static const Vtx castle_grounds_front_door_facade[] = {
+    {{{ -553,    803,  -3104}, 0, { -5856,  -5574}, {0x9c, 0x9c, 0xae, 0xff}}},
+    {{{ -204,    803,  -3104}, 0, { -4114,  -5574}, {0x9c, 0x9c, 0xae, 0xff}}},
+    {{{ -204,   1110,  -3104}, 0, { -4114,  -7105}, {0x9c, 0x9c, 0xae, 0xff}}},
+    {{{ -553,   1692,  -3104}, 0, { -5856, -10006}, {0x9c, 0x9c, 0xae, 0xff}}},
+    {{{  205,   1110,  -3104}, 0, { -2074,  -7105}, {0x9c, 0x9c, 0xae, 0xff}}},
+    {{{  554,   1692,  -3104}, 0, {  -332, -10006}, {0x9c, 0x9c, 0xae, 0xff}}},
+    {{{  205,    803,  -3104}, 0, { -2074,  -5574}, {0x9c, 0x9c, 0xae, 0xff}}},
+    {{{  554,    803,  -3104}, 0, {  -332,  -5574}, {0x9c, 0x9c, 0xae, 0xff}}},
+};
+
 // 0x07005BE0 - 0x07005CE0
 static const Vtx castle_grounds_seg7_vertex_07005BE0[] = {
 #include "assets/rom/generated/f26c86f976922b8942d4.inc.c"
@@ -1242,7 +1274,10 @@ static const Gfx castle_grounds_seg7_dl_070067B8[] = {
     gsSPVertex(castle_grounds_seg7_vertex_07005800, 16, 0),
     gsSP2Triangles( 0,  1,  2, 0x0,  0,  3,  1, 0x0),
     gsSP2Triangles( 4,  5,  6, 0x0,  7,  8,  9, 0x0),
-    gsSP2Triangles(10, 11, 12, 0x0, 10, 13, 11, 0x0),
+    gsSPVertex(castle_grounds_window_border, 4, 4),
+    gsSP2Triangles(10, 13, 5, 0, 10, 5, 4, 0),
+    gsSP2Triangles(13, 11, 6, 0, 13, 6, 5, 0),
+    gsSP2Triangles(6, 11, 12, 0, 6, 12, 7, 0),
     gsSP1Triangle(14, 13, 15, 0x0),
     gsSPVertex(castle_grounds_seg7_vertex_07005900, 16, 0),
     gsSP2Triangles( 0,  1,  2, 0x0,  3,  0,  2, 0x0),
@@ -1252,14 +1287,16 @@ static const Gfx castle_grounds_seg7_dl_070067B8[] = {
     gsSPVertex(castle_grounds_seg7_vertex_07005A00, 15, 0),
     gsSP2Triangles( 0,  1,  2, 0x0,  3,  4,  5, 0x0),
     gsSP2Triangles( 3,  6,  4, 0x0,  7,  8,  9, 0x0),
-    gsSP2Triangles(10, 11, 12, 0x0, 12, 13, 10, 0x0),
-    gsSP1Triangle(12, 14, 13, 0x0),
-    gsSPVertex(castle_grounds_seg7_vertex_07005AF0, 15, 0),
+    gsSPVertex(castle_grounds_portrait_backing, 5, 0),
+    gsSP2Triangles(0, 1, 2, 0, 0, 2, 4, 0),
+    gsSP1Triangle(4, 2, 3, 0),
+    gsSPVertex(castle_grounds_seg7_vertex_07005AF0, 7, 0),
     gsSP2Triangles( 0,  1,  2, 0x0,  3,  4,  5, 0x0),
-    gsSP2Triangles( 3,  5,  6, 0x0,  7,  8,  9, 0x0),
-    gsSP2Triangles( 7, 10,  8, 0x0,  8, 11,  9, 0x0),
-    gsSP2Triangles(11, 12,  9, 0x0, 11, 13, 14, 0x0),
-    gsSP1Triangle(11, 14, 12, 0x0),
+    gsSP1Triangle( 3,  5,  6, 0x0),
+    gsSPVertex(castle_grounds_front_door_facade, 8, 0),
+    gsSP2Triangles(0, 2, 3, 0x0, 0, 1, 2, 0x0),
+    gsSP2Triangles(2, 4, 3, 0x0, 4, 5, 3, 0x0),
+    gsSP2Triangles(4, 6, 7, 0x0, 4, 7, 5, 0x0),
     gsSPEndDisplayList(),
 };
 
@@ -1317,10 +1354,6 @@ const Gfx castle_grounds_seg7_dl_07006D70[] = {
     gsSPDisplayList(castle_grounds_seg7_dl_070060C8),
     gsSPDisplayList(castle_grounds_seg7_dl_07006148),
     gsDPTileSync(),
-    gsDPSetTile(G_IM_FMT_RGBA, G_IM_SIZ_16b, 8, 0, G_TX_RENDERTILE, 0, G_TX_CLAMP, 5, G_TX_NOLOD, G_TX_WRAP | G_TX_NOMIRROR, 5, G_TX_NOLOD),
-    gsDPSetTileSize(0, 0, 0, (32 - 1) << G_TEXTURE_IMAGE_FRAC, (32 - 1) << G_TEXTURE_IMAGE_FRAC),
-    gsSPDisplayList(castle_grounds_seg7_dl_07006378),
-    gsDPTileSync(),
     gsDPSetTile(G_IM_FMT_RGBA, G_IM_SIZ_16b, 8, 0, G_TX_RENDERTILE, 0, G_TX_WRAP | G_TX_NOMIRROR, 5, G_TX_NOLOD, G_TX_WRAP | G_TX_NOMIRROR, 5, G_TX_NOLOD),
     gsDPSetTileSize(0, 0, 0, (32 - 1) << G_TEXTURE_IMAGE_FRAC, (32 - 1) << G_TEXTURE_IMAGE_FRAC),
     gsSPDisplayList(castle_grounds_seg7_dl_070065E0),
@@ -1337,6 +1370,11 @@ const Gfx castle_grounds_seg7_dl_07006D70[] = {
     gsDPSetTileSize(0, 0, 0, (64 - 1) << G_TEXTURE_IMAGE_FRAC, (32 - 1) << G_TEXTURE_IMAGE_FRAC),
     gsSPDisplayList(castle_grounds_seg7_dl_070067B8),
     gsSPDisplayList(castle_grounds_seg7_dl_07006C38),
+    // Draw the physically separated trim after its wall.
+    gsDPTileSync(),
+    gsDPSetTile(G_IM_FMT_RGBA, G_IM_SIZ_16b, 8, 0, G_TX_RENDERTILE, 0, G_TX_CLAMP, 5, G_TX_NOLOD, G_TX_WRAP | G_TX_NOMIRROR, 5, G_TX_NOLOD),
+    gsDPSetTileSize(0, 0, 0, (32 - 1) << G_TEXTURE_IMAGE_FRAC, (32 - 1) << G_TEXTURE_IMAGE_FRAC),
+    gsSPDisplayList(castle_grounds_seg7_dl_07006378),
     gsSPTexture(0xFFFF, 0xFFFF, 0, G_TX_RENDERTILE, G_OFF),
     gsDPPipeSync(),
     gsDPSetCombineMode(G_CC_SHADE, G_CC_SHADE),

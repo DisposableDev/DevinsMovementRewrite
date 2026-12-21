@@ -1,41 +1,55 @@
 # Build dependencies and provenance
 
-The source-release package retains the SDK-derived archives, headers, RSP
-microcode, runtime libraries and audio encoding tools inherited from HackerSM64,
-along with its bundled GNU 2.30 linker. The [prerequisite manifest](../tools/build-dependencies.json) pins
-all 92 files; the [release policy](../tools/source-release-policy.json) records
-the inclusion decision and upstream attribution. Existing notices are retained.
+For a normal build, install the [compiler and host packages](building.md).
+The project includes the SDK files, runtime libraries and audio tools.
+You only need one base ROM, `baserom.us.z64`.
 
-The normal build uses these bundled dependencies. The sections below identify
-their versions, source routes and reproduction limits. Hashes establish file
-identity; credits and inclusion do not change inherited rights or notices. See
-[licence.md](../licence.md) for the project's licensing scope.
+## Check or restore files
+
+For a public ZIP, run `sha256sum -c SHA256SUMS` beside the downloaded archive
+and checksum file. If a bundled file is missing from your working copy,
+extract the verified ZIP into a fresh directory and compare the two copies.
+
+The full development checkout includes the manifest and importer used to
+verify the 92 bundled dependencies. From that checkout, run
+
+```sh
+python3 tools/import_build_dependencies.py --from-tree .
+```
+
+An intact checkout reports `Verified dependencies; copied 0 missing files.`
+If a file is missing, supply a second, intact copy of the source tree:
+
+```sh
+python3 tools/import_build_dependencies.py --from-tree /path/to/intact/checkout
+```
+
+The importer checks the source files before copying anything. It refuses
+to overwrite files whose hashes differ. If that happens, compare the named
+file with the original and preserve any local edits before replacing it.
+
+For distribution, see the [source release guide](source-release.md)
+and [licence](../licence.md).
 
 ## Dependency overview
 
 | Input | How the build obtains it |
 | --- | --- |
 | GCC 16.2 and cross Binutils | Installed separately; configure the prefix in [building](building.md) |
-| GNU 2.30 linker and `libbfd` | Bundled, with identities pinned in the manifest |
+| GNU 2.30 linker and `libbfd` | Bundled fallback, with identities pinned in the manifest |
 | SDK headers, target archives and RSP inputs | Bundled inherited dependencies, with existing notices |
 | SDK audio-tool source | Bundled; Make builds the required host tools |
 | Goddard library | Built from repository source into the build directory |
 
-The remaining sections provide exact versions, source recipes, hashes and known
-provenance limits for maintainers reproducing or replacing these inputs.
-
 ## Compiler and linker
 
-The game compiler is GCC **16.2.0**, target `mips64-elf`, configured for VR4300
-with multilib support. The observed cross assembler, archive tool, objcopy and
-objdump are GNU Binutils **2.45**. The production linker is separately pinned:
-`tools/mips64-elf-ld` is GNU Binutils **2.30**, reporting `elf32ebmip` as its only
-supported emulation. It requires `tools/libbfd-2.30.so`; the Makefile supplies
-`LD_LIBRARY_PATH=./tools`.
+Make prefers the linker that comes with the selected `mips64-elf` toolchain
+(Binutils 2.45 with the recommended compiler). For a specific linker, pass
+`LD=/path/to/linker`. To reproduce older builds on x86-64 Linux, use
+`make LD=tools/mips64-elf-ld`. This bundled GNU 2.30 linker supports
+`elf32ebmip` and loads `tools/libbfd-2.30.so` through `LD_LIBRARY_PATH=./tools`.
 
-Preserve the current Makefile's compiler and linker settings, linker scripts,
-and library order. Do not substitute the cross toolchain's Binutils 2.45 linker
-and claim the result is the same build.
+### Rebuilding the compiler
 
 The observed GCC configure options, apart from the installation prefix, are:
 
@@ -46,42 +60,29 @@ The observed GCC configure options, apart from the installation prefix, are:
 --disable-nls --disable-werror
 ```
 
-### Pinned compiler source recipe
+Use the [pinned libdragon script](https://github.com/DragonMinded/libdragon/blob/e356bf3f56f7afbf7e5246329562f145965cfdfc/tools/build-toolchain.sh).
+The [installation commands](building.md#2-install-the-n64-compiler) verify its
+SHA-256. The script applies a VR4300 driver and multilib patch in `mips/t-n64`
+and `mips/n64.h` that the configure flags alone won’t reproduce.
 
-Use the [libdragon toolchain script at commit e356bf3f56f7afbf7e5246329562f145965cfdfc](https://github.com/DragonMinded/libdragon/blob/e356bf3f56f7afbf7e5246329562f145965cfdfc/tools/build-toolchain.sh).
-The script's SHA-256 is:
+The checksum covers the script only. For a reproducible toolchain, also record
+the versions and checksums of the archives it downloads. Keep the script’s
+[licence](https://github.com/DragonMinded/libdragon/blob/e356bf3f56f7afbf7e5246329562f145965cfdfc/LICENSE.md).
 
-```
-5e1a604d44acd5bf6d92fd0bb5eba0bfaf1b2a8446378227200cf1a9bf2f55de
-```
-
-That recipe selects GCC 16.2.0 and Binutils 2.45 and applies the `mips/t-n64` /
-`mips/n64.h` multilib and VR4300 driver patch. Configure options alone omit that
-patch. Check out the exact commit, verify the script hash, create a private build
-directory, and set `N64_INST` and `BUILD_PATH` to private locations before running
-the script. Preserve its [license](https://github.com/DragonMinded/libdragon/blob/e356bf3f56f7afbf7e5246329562f145965cfdfc/LICENSE.md).
-
-The script is pinned and hashed. The compiler source archives and a rebuilt
-toolchain have not been independently pinned and verified by this project.
-Record and verify those archive identities before claiming a newly built
-toolchain is reproducible. Installing this toolchain's newlib/runtime does not
-remove the game's separately bundled SDK and GCC runtime dependencies.
-
-### Pinned GNU 2.30 linker source route
+### Rebuilding the bundled GNU 2.30 linker
 
 The official [GNU Binutils repository](https://sourceware.org/git/binutils-gdb.git)
 tag `binutils-2_30` has tag object
 `9f23e6cb9534f793ad12bb174be3d091ddb753f3`, resolving to source commit
 `8db5daf9efe8a6174d3b10ac7bba8c178836e9ce`. Its
 [target configuration](https://sourceware.org/git/?p=binutils-gdb.git;a=blob_plain;f=ld/configure.tgt;hb=8db5daf9efe8a6174d3b10ac7bba8c178836e9ce)
-selects `elf32ebmip` for `mips*-*-elf*`, matching the current linker.
+selects `elf32ebmip` for `mips*-*-elf*`, matching the bundled linker.
 
-An out-of-tree build route is to configure that source with
-`--target=mips64-elf --enable-shared --disable-nls --disable-werror`, then run
-`make all-ld all-bfd`. This establishes the intended source version and MIPS
-emulation; the original bundled binaries' complete configure and patch history
-has not been recovered. Keep a rebuilt linker private and require fresh ROM
-equality before adopting it. No linker replacement was built or adopted here.
+From a separate build directory, configure the source with
+`--target=mips64-elf --enable-shared --disable-nls --disable-werror` and run
+`make all-ld all-bfd`. The original patches and configuration are unknown.
+Compare the resulting ROM against one linked with the bundled binaries before
+switching linkers.
 
 The current host linker identities are:
 
@@ -99,16 +100,9 @@ corresponding-source provenance.
 
 ## Inherited prerequisites
 
-The manifest contains 90 surviving SDK/runtime prerequisites: three target
-archives, three opaque SDK object files, five RSP wrappers, ten `.incbin` inputs,
-58 SDK headers consumed by fresh build dependencies, and eleven required SDK
-audio-tool source/header files. It also locks the two production host
-linker/runtime files, `tools/mips64-elf-ld` and `tools/libbfd-2.30.so`, for 92 files
-in total. Those two GNU files are separate from the SDK permission question; the
-confirmed exact route uses the original bundled binaries. A linker
-rebuilt from GNU source has not yet passed a ROM equality check. The manifest
-excludes retired HVQM, VC and Puppycam dependencies. The audio wrapper also
-preserves its region-specific generated-microcode branch.
+The manifest lists 58 SDK headers, 11 audio-tool files, 10 microcode binaries,
+five RSP wrappers, three target archives, three SDK object files and two host
+linker files.
 
 The three opaque objects are `lib/rspboot.o`,
 `lib/PR/f3dex2/fifo/gspF3DEX2.fifo.o`, and `lib/PR/audio/n_aspMain.o`. The linker
@@ -117,20 +111,11 @@ allocated section. Fresh exported-source builds exposed that requirement; a
 list of allocated sections alone misses it. Goddard's archive is built from
 checkout source into the build directory and is not an imported cached archive.
 
-These exact files are included as inherited HackerSM64 build dependencies.
-Builders supply the three supported baseroms and the compiler separately; they
-do not need to acquire another SDK copy for this package. The importer is an
-optional local recovery tool, not an SDK download route. The following sections identify known origins and unresolved provenance.
+The SDK headers in `include/n64/` retain SGI and Nintendo notices. In particular,
+`ultra64.h`, `PR/ultratypes.h`, `PR/abi.h`, `PR/mbi.h`, `PR/os.h` and several
+`PR/os_internal*.h` files carry restrictions on copying and disclosure.
+The project has no record of the original redistribution permission.
 
-`include/n64/ultra64.h`, `PR/ultratypes.h`, `PR/abi.h`, `PR/mbi.h`, `PR/os.h`, and
-several `PR/os_internal*.h` files retain SGI's unpublished proprietary notices
-restricting third-party disclosure/copying without prior written permission;
-some also retain Nintendo notices. Graphics headers retain SGI notices too.
-The consumed set includes the umbrella `include/n64/ultra64.h` as well as 57 PR
-headers. Excluding compiled SDK binaries does not clear these source files, or
-other notice-bearing headers shipped alongside them. Their original acquisition and redistribution route remains unresolved. They
-are retained under the owner's explicit inclusion decision with those notices
-and this provenance record unchanged.
 The public
 [hackerlibultra source](https://github.com/HackerN64/hackerlibultra/tree/590b8faafb85a387d6be557fe31b9a2fbd4907c4)
 builds an archive with GCC 16.2 without a reference SDK archive, but its output
@@ -201,8 +186,8 @@ OPTIONS := CFG_G_BRANCH_W CFG_POINT_LIGHTING
 
 Build `F3DZEX_NoN_2.08I` and the custom target with the pinned assembler, then
 check generated `.code` / `.data` files against the manifest's corresponding
-binary hashes. F3DEX2 point-light and L3DZEX alternatives were not
-source-reproduced during this task.
+binary hashes. F3DEX2 point-light and L3DZEX alternatives have not been
+reproduced from source.
 
 The upstream [CC0 dedication](https://github.com/Mr-Wiseguy/f3dex2/blob/bd31393fd02b89e024b043c8c50c9a5a10143fb6/LICENSE)
 does not clear others' underlying rights; paragraph 4(c) explicitly disclaims

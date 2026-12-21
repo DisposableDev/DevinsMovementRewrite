@@ -55,6 +55,9 @@ static const struct ParticleBehaviorPolicy sParticleBehaviorPolicies[] = {
     { bhvWhitePuff1, PARTICLE_PRIORITY_FEEDBACK },
     { bhvWhitePuff2, PARTICLE_PRIORITY_FEEDBACK },
     { bhvReleasedPowerUpCap, PARTICLE_PRIORITY_FEEDBACK },
+    { bhvBlackSmokeUpward, PARTICLE_PRIORITY_AMBIENT },
+    { bhvBowserBombSmoke, PARTICLE_PRIORITY_AMBIENT },
+    { bhvStarKeyCollectionPuffSpawner, PARTICLE_PRIORITY_FEEDBACK },
 };
 #define PARTICLE_POLICY_COUNT (sizeof(sParticleBehaviorPolicies) / sizeof(sParticleBehaviorPolicies[0]))
 static const BehaviorScript *sParticleVirtualBehaviors[PARTICLE_POLICY_COUNT];
@@ -63,14 +66,18 @@ static s32 sParticleBehaviorsReady;
 // Side tables avoid taking behavior-specific fields or changing Object layout.
 static u8 sParticlePriorities[OBJECT_POOL_CAPACITY];
 static u32 sParticleBirthOrder[OBJECT_POOL_CAPACITY];
-// Only reviewed, replaceable effects enter this unordered list. Selection
-// resolves pool-order ties explicitly, so insertion/removal need no shifts.
-static u16 sParticleCandidates[OBJECT_POOL_CAPACITY];
+// Only reviewed, replaceable effects enter this unordered list. The reverse
+// index permits constant-time removal. Byte indices fit the 250-slot pool,
+// keeping the same storage as a single array of u16 candidate indices.
+_Static_assert(OBJECT_POOL_CAPACITY <= 256, "Particle candidate indices must fit in u8");
+static u8 sParticleCandidates[OBJECT_POOL_CAPACITY];
+static u8 sParticleCandidatePositions[OBJECT_POOL_CAPACITY];
 static s32 sParticleCandidateCount;
 // One owner per Mario flag bit; an older child must not clear a newer child's bit.
 static struct Object *sMarioParticleFlagOwners[32];
 static u32 sParticleNextBirthOrder;
 static s32 sParticleFreeSlots;
+static s32 sCompactDropletSlots;
 
 static s32 particle_budget_index(struct Object *obj) {
     uintptr_t address = (uintptr_t) obj;
@@ -86,15 +93,11 @@ static void particle_budget_remove_candidate(s32 index) {
     if (sParticlePriorities[index] == PARTICLE_PRIORITY_PROTECTED) {
         return;
     }
-    for (s32 i = 0; i < sParticleCandidateCount; i++) {
-        if (sParticleCandidates[i] == index) {
-            sParticleCandidateCount--;
-            if (i < sParticleCandidateCount) {
-                sParticleCandidates[i] = sParticleCandidates[sParticleCandidateCount];
-            }
-            return;
-        }
-    }
+    // Non-protected priorities own a live reverse index until the caller clears them.
+    s32 position = sParticleCandidatePositions[index];
+    s32 lastIndex = sParticleCandidates[--sParticleCandidateCount];
+    sParticleCandidates[position] = lastIndex;
+    sParticleCandidatePositions[lastIndex] = position;
 }
 
 void particle_budget_reset(void) {
@@ -109,6 +112,7 @@ void particle_budget_reset(void) {
     sParticleNextBirthOrder = 0;
     sParticleCandidateCount = 0;
     sParticleFreeSlots = OBJECT_POOL_CAPACITY;
+    sCompactDropletSlots = 0;
 }
 
 void particle_budget_allocated(struct Object *obj) {
@@ -140,7 +144,34 @@ void particle_budget_freed(struct Object *obj) {
 }
 
 s32 particle_budget_free_slots(void) {
-    return sParticleFreeSlots;
+    return sParticleFreeSlots - sCompactDropletSlots;
+}
+
+u32 particle_budget_allocate_compact_droplet(void) {
+    sCompactDropletSlots++;
+    return sParticleNextBirthOrder++;
+}
+
+void particle_budget_free_compact_droplet(void) {
+    sCompactDropletSlots--;
+}
+
+u32 particle_budget_object_birth_order(const struct Object *obj) {
+    return sParticleBirthOrder[obj - gObjectPool];
+}
+
+s32 particle_budget_prefer_compact(u32 birthOrder, enum ParticlePriority compactPriority,
+                                   const struct Object *objectVictim) {
+    if (objectVictim == NULL) {
+        return TRUE;
+    }
+    if (!(objectVictim->activeFlags & ACTIVE_FLAG_ACTIVE)) {
+        return FALSE;
+    }
+    s32 index = objectVictim - gObjectPool;
+    u8 priority = sParticlePriorities[index];
+    return priority > compactPriority
+           || (priority == compactPriority && (s32) (birthOrder - sParticleBirthOrder[index]) < 0);
 }
 
 enum ParticlePriority particle_budget_priority(const BehaviorScript *behavior) {
@@ -164,6 +195,7 @@ enum ParticlePriority particle_budget_priority(const BehaviorScript *behavior) {
 static void particle_budget_record_priority(s32 index, enum ParticlePriority priority) {
     if (index >= 0 && priority > PARTICLE_PRIORITY_PROTECTED && priority < PARTICLE_PRIORITY_REQUIRED) {
         if (sParticlePriorities[index] == PARTICLE_PRIORITY_PROTECTED) {
+            sParticleCandidatePositions[index] = sParticleCandidateCount;
             sParticleCandidates[sParticleCandidateCount++] = index;
         }
         sParticlePriorities[index] = priority;
@@ -237,7 +269,7 @@ s32 particle_budget_burst_count(enum ParticlePriority priority, s32 requested) {
     if (requested <= 0) {
         return 0;
     }
-    if (sParticleFreeSlots - requested >= PARTICLE_SOFT_RESERVE) {
+    if (particle_budget_free_slots() - requested >= PARTICLE_SOFT_RESERVE) {
         return requested;
     }
     switch (priority) {

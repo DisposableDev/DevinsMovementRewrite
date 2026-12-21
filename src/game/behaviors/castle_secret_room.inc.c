@@ -38,7 +38,7 @@ static s32 castle_secret_room_portrait_state(void) {
     if (game_options_secrets_blocked()) {
         return CASTLE_SECRET_PORTRAIT_ABSENT;
     }
-    if (castle_secret_room_has_full_stars()) {
+    if (physics_lab_is_available() && castle_secret_room_has_full_stars()) {
         return CASTLE_SECRET_PORTRAIT_PHYSICS_LAB;
     }
     u32 progressFlags = save_file_get_castle_secret(gCurrSaveFileNum - 1);
@@ -115,9 +115,9 @@ void bhv_castle_secret_room_loop(void) {
             o->oCastleSecretChildSpawned = TRUE;
         }
     }
-    o->collisionData =
-        segmented_to_virtual(castle_secret_room_has_full_stars() ? castle_secret_painting_room_collision
-                                                                 : castle_secret_room_collision);
+    o->collisionData = segmented_to_virtual(o->oAnimState == CASTLE_SECRET_PORTRAIT_PHYSICS_LAB
+                                                ? castle_secret_painting_room_collision
+                                                : castle_secret_room_collision);
     load_object_collision_model();
     if (o->parentObj != NULL && obj_has_behavior(o->parentObj, bhvCastleSecretWindow)) {
         o->parentObj->oCastleSecretChildSpawned = CASTLE_SECRET_ROOM_COLLISION_READY;

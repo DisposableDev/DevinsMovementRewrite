@@ -16,12 +16,20 @@
  * that can be used by in-game objects.
  */
 s32 convert_rotation(s16 inRotation) {
-    u16 rotation = ((u16)(inRotation & 0xFF) << 8);
+    u16 rotation = ((u16) (inRotation & 0xFF) << 8);
     switch (rotation) {
-        case 0x3F00: rotation = 0x4000; break;
-        case 0x7F00: rotation = 0x8000; break;
-        case 0xBF00: rotation = 0xC000; break;
-        case 0xFF00: rotation = 0x0000; break;
+        case 0x3F00:
+            rotation = 0x4000;
+            break;
+        case 0x7F00:
+            rotation = 0x8000;
+            break;
+        case 0xBF00:
+            rotation = 0xC000;
+            break;
+        case 0xFF00:
+            rotation = 0x0000;
+            break;
     }
     return (s16) rotation;
 }
@@ -31,10 +39,11 @@ s32 convert_rotation(s16 inRotation) {
  * parameters filling up the upper 2 bytes of newObj->oBehParams.
  * The object will not spawn if 'behavior' is NULL.
  */
-void spawn_macro_abs_yrot_2params(ModelID32 model, const BehaviorScript *behavior, s16 x, s16 y, s16 z, s16 ry, s16 params) {
+void spawn_macro_abs_yrot_2params(ModelID32 model, const BehaviorScript *behavior, s16 x, s16 y, s16 z,
+                                  s16 ry, s16 params) {
     if (behavior != NULL) {
-        struct Object *newObj =
-            spawn_object_abs_with_rot(&gMacroObjectDefaultParent, 0, model, behavior, x, y, z, 0, convert_rotation(ry), 0);
+        struct Object *newObj = spawn_object_abs_with_rot(
+            &gMacroObjectDefaultParent, 0, model, behavior, x, y, z, 0, convert_rotation(ry), 0);
         newObj->oBehParams = ((u32) params) << 16;
     }
 }
@@ -44,10 +53,11 @@ void spawn_macro_abs_yrot_2params(ModelID32 model, const BehaviorScript *behavio
  * a single parameter filling up the upper byte of newObj->oBehParams.
  * The object will not spawn if 'behavior' is NULL.
  */
-void spawn_macro_abs_yrot_param1(ModelID32 model, const BehaviorScript *behavior, s16 x, s16 y, s16 z, s16 ry, s16 param) {
+void spawn_macro_abs_yrot_param1(ModelID32 model, const BehaviorScript *behavior, s16 x, s16 y, s16 z,
+                                 s16 ry, s16 param) {
     if (behavior != NULL) {
-        struct Object *newObj =
-            spawn_object_abs_with_rot(&gMacroObjectDefaultParent, 0, model, behavior, x, y, z, 0, convert_rotation(ry), 0);
+        struct Object *newObj = spawn_object_abs_with_rot(
+            &gMacroObjectDefaultParent, 0, model, behavior, x, y, z, 0, convert_rotation(ry), 0);
         newObj->oBehParams = ((u32) param) << 24;
     }
 }
@@ -56,7 +66,8 @@ void spawn_macro_abs_yrot_param1(ModelID32 model, const BehaviorScript *behavior
  * Spawns an object at an absolute location with currently 3 unknown variables that get converted to
  * floats. Oddly enough, this function doesn't care if 'behavior' is NULL or not.
  */
-void spawn_macro_abs_special(ModelID32 model, const BehaviorScript *behavior, s16 x, s16 y, s16 z, s16 unkA, s16 unkB, s16 unkC) {
+void spawn_macro_abs_special(ModelID32 model, const BehaviorScript *behavior, s16 x, s16 y, s16 z,
+                             s16 unkA, s16 unkB, s16 unkC) {
     struct Object *newObj =
         spawn_object_abs_with_rot(&gMacroObjectDefaultParent, 0, model, behavior, x, y, z, 0, 0, 0);
 
@@ -70,8 +81,8 @@ UNUSED static void spawn_macro_coin_unknown(const BehaviorScript *behavior, s16 
     struct Object *obj;
     ModelID16 model = bhvYellowCoin == behavior ? MODEL_YELLOW_COIN : MODEL_NONE;
 
-    obj = spawn_object_abs_with_rot(&gMacroObjectDefaultParent, 0, model, behavior,
-                                    a1[1], a1[2], a1[3], 0, convert_rotation(a1[0]), 0);
+    obj = spawn_object_abs_with_rot(&gMacroObjectDefaultParent, 0, model, behavior, a1[1], a1[2], a1[3],
+                                    0, convert_rotation(a1[0]), 0);
 
     obj->oUnusedCoinParams = a1[4];
     obj->oBehParams = (a1[4] & 0xFF) >> 16;
@@ -104,11 +115,11 @@ void spawn_macro_objects(s32 areaIndex, MacroObject *macroObjList) {
         }
 
         // Set macro object properties from the list
-        macroObject.yaw    = ((*macroObjList++ >> 9) & 0x7F) << 1; // Y-Rotation
-        macroObject.pos[0] = *macroObjList++;                      // X position
-        macroObject.pos[1] = *macroObjList++;                      // Y position
-        macroObject.pos[2] = *macroObjList++;                      // Z position
-        macroObject.params = *macroObjList++;                      // Behavior params
+        macroObject.yaw = ((*macroObjList++ >> 9) & 0x7F) << 1; // Y-Rotation
+        macroObject.pos[0] = *macroObjList++;                   // X position
+        macroObject.pos[1] = *macroObjList++;                   // Y position
+        macroObject.pos[2] = *macroObjList++;                   // Z position
+        macroObject.params = *macroObjList++;                   // Behavior params
 
         // Get the preset values from the MacroObjectPresets list.
         preset = MacroObjectPresets[presetID];
@@ -120,25 +131,26 @@ void spawn_macro_objects(s32 areaIndex, MacroObject *macroObjList) {
         }
 
         // If object has been killed (bparam3 check), prevent it from respawning
-        if ((GET_BPARAM3(macroObject.params) & RESPAWN_INFO_DONT_RESPAWN) != RESPAWN_INFO_DONT_RESPAWN) {
+        if ((GET_BPARAM3(macroObject.params) & RESPAWN_INFO_DONT_RESPAWN)
+            != RESPAWN_INFO_DONT_RESPAWN) {
             // Spawn the new macro object.
-            newObj = spawn_object_abs_with_rot(
-                         &gMacroObjectDefaultParent,        // Parent object
-                         0,                                 // Unused
-                         preset.model,                      // Model ID
-                         preset.behavior,                   // Behavior address
-                         macroObject.pos[0],                // X-position
-                         macroObject.pos[1],                // Y-position
-                         macroObject.pos[2],                // Z-position
-                         0x0,                               // X-rotation
-                         convert_rotation(macroObject.yaw), // Y-rotation
-                         0x0                                // Z-rotation
-                     );
+            newObj = spawn_object_abs_with_rot(&gMacroObjectDefaultParent,        // Parent object
+                                               0,                                 // Unused
+                                               preset.model,                      // Model ID
+                                               preset.behavior,                   // Behavior address
+                                               macroObject.pos[0],                // X-position
+                                               macroObject.pos[1],                // Y-position
+                                               macroObject.pos[2],                // Z-position
+                                               0x0,                               // X-rotation
+                                               convert_rotation(macroObject.yaw), // Y-rotation
+                                               0x0                                // Z-rotation
+            );
 
-            newObj->oUnusedCoinParams =    macroObject.params;
-            newObj->oBehParams        = (((macroObject.params & 0x00FF) << 16) // Set 2nd byte from lower bits (shifted).
-                                        | (macroObject.params & 0xFF00));      // Set 3rd byte from upper bits.
-            newObj->oBehParams2ndByte =   (macroObject.params & 0x00FF);       // Set 2nd byte from lower bits.
+            newObj->oUnusedCoinParams = macroObject.params;
+            newObj->oBehParams =
+                (((macroObject.params & 0x00FF) << 16) // Set 2nd byte from lower bits (shifted).
+                 | (macroObject.params & 0xFF00));     // Set 3rd byte from upper bits.
+            newObj->oBehParams2ndByte = (macroObject.params & 0x00FF); // Set 2nd byte from lower bits.
             newObj->respawnInfoType = RESPAWN_INFO_TYPE_MACRO_OBJECT;
             newObj->respawnInfo = macroObjList - 1;
             newObj->parentObj = newObj;
@@ -166,19 +178,41 @@ void spawn_macro_objects_hardcoded(s32 areaIndex, MacroObject *macroObjList) {
         pos[0] = *macroObjList++;
         pos[1] = *macroObjList++;
         pos[2] = *macroObjList++;
-        yaw    = *macroObjList++;
+        yaw = *macroObjList++;
 
         // Spawn objects based on hardcoded presets, and most seem to be for Big Boo's Haunt.
         // However, BBH doesn't use this function so this might just be an early test?
         switch (macroObjPreset) {
-            case  0: spawn_macro_abs_yrot_2params(MODEL_NONE,                       bhvBooStaircase,           pos[0], pos[1], pos[2], yaw, 0); break;
-            case  1: spawn_macro_abs_yrot_2params(MODEL_BBH_TILTING_FLOOR_PLATFORM, bhvBbhTiltingTrapPlatform, pos[0], pos[1], pos[2], yaw, 0); break;
-            case  2: spawn_macro_abs_yrot_2params(MODEL_BBH_TUMBLING_PLATFORM,      bhvBbhTumblingBridge,      pos[0], pos[1], pos[2], yaw, 0); break;
-            case  3: spawn_macro_abs_yrot_2params(MODEL_BBH_MOVING_BOOKSHELF,       bhvHauntedBookshelf,       pos[0], pos[1], pos[2], yaw, 0); break;
-            case  4: spawn_macro_abs_yrot_2params(MODEL_BBH_MESH_ELEVATOR,          bhvMeshElevator,           pos[0], pos[1], pos[2], yaw, 0); break;
-            case 20: spawn_macro_abs_yrot_2params(MODEL_YELLOW_COIN,                bhvYellowCoin,             pos[0], pos[1], pos[2], yaw, 0); break;
-            case 21: spawn_macro_abs_yrot_2params(MODEL_YELLOW_COIN,                bhvYellowCoin,             pos[0], pos[1], pos[2], yaw, 0); break;
-            default: break;
+            case 0:
+                spawn_macro_abs_yrot_2params(MODEL_NONE, bhvBooStaircase, pos[0], pos[1], pos[2], yaw,
+                                             0);
+                break;
+            case 1:
+                spawn_macro_abs_yrot_2params(MODEL_BBH_TILTING_FLOOR_PLATFORM,
+                                             bhvBbhTiltingTrapPlatform, pos[0], pos[1], pos[2], yaw, 0);
+                break;
+            case 2:
+                spawn_macro_abs_yrot_2params(MODEL_BBH_TUMBLING_PLATFORM, bhvBbhTumblingBridge, pos[0],
+                                             pos[1], pos[2], yaw, 0);
+                break;
+            case 3:
+                spawn_macro_abs_yrot_2params(MODEL_BBH_MOVING_BOOKSHELF, bhvHauntedBookshelf, pos[0],
+                                             pos[1], pos[2], yaw, 0);
+                break;
+            case 4:
+                spawn_macro_abs_yrot_2params(MODEL_BBH_MESH_ELEVATOR, bhvMeshElevator, pos[0], pos[1],
+                                             pos[2], yaw, 0);
+                break;
+            case 20:
+                spawn_macro_abs_yrot_2params(MODEL_YELLOW_COIN, bhvYellowCoin, pos[0], pos[1], pos[2],
+                                             yaw, 0);
+                break;
+            case 21:
+                spawn_macro_abs_yrot_2params(MODEL_YELLOW_COIN, bhvYellowCoin, pos[0], pos[1], pos[2],
+                                             yaw, 0);
+                break;
+            default:
+                break;
         }
     }
 }
@@ -201,9 +235,9 @@ void spawn_special_objects(s32 areaIndex, TerrainData **specialObjList) {
 
     for (i = 0; i < numOfSpecialObjects; i++) {
         presetID = *(*specialObjList)++;
-        pos[0]   = *(*specialObjList)++;
-        pos[1]   = *(*specialObjList)++;
-        pos[2]   = *(*specialObjList)++;
+        pos[0] = *(*specialObjList)++;
+        pos[1] = *(*specialObjList)++;
+        pos[2] = *(*specialObjList)++;
 
         offset = 0;
         while (TRUE) {
@@ -224,22 +258,29 @@ void spawn_special_objects(s32 areaIndex, TerrainData **specialObjList) {
                 break;
             case SPTYPE_YROT_NO_PARAMS:
                 extraParams[0] = *(*specialObjList)++; // Y-rotation
-                spawn_macro_abs_yrot_2params(model, behavior, pos[0], pos[1], pos[2], extraParams[0], 0);
+                spawn_macro_abs_yrot_2params(model, behavior, pos[0], pos[1], pos[2], extraParams[0],
+                                             0);
                 break;
             case SPTYPE_PARAMS_AND_YROT:
                 extraParams[0] = *(*specialObjList)++; // Y-rotation
                 extraParams[1] = *(*specialObjList)++; // Params
-                spawn_macro_abs_yrot_2params(model, behavior, pos[0], pos[1], pos[2], extraParams[0], extraParams[1]);
+                spawn_macro_abs_yrot_2params(model, behavior, pos[0], pos[1], pos[2], extraParams[0],
+                                             extraParams[1]);
                 break;
             case SPTYPE_UNKNOWN:
-                extraParams[0] = *(*specialObjList)++; // Unknown, gets put into obj->oMacroUnk108 as a float
-                extraParams[1] = *(*specialObjList)++; // Unknown, gets put into obj->oMacroUnk10C as a float
-                extraParams[2] = *(*specialObjList)++; // Unknown, gets put into obj->oMacroUnk110 as a float
-                spawn_macro_abs_special(model, behavior, pos[0], pos[1], pos[2], extraParams[0], extraParams[1], extraParams[2]);
+                extraParams[0] =
+                    *(*specialObjList)++; // Unknown, gets put into obj->oMacroUnk108 as a float
+                extraParams[1] =
+                    *(*specialObjList)++; // Unknown, gets put into obj->oMacroUnk10C as a float
+                extraParams[2] =
+                    *(*specialObjList)++; // Unknown, gets put into obj->oMacroUnk110 as a float
+                spawn_macro_abs_special(model, behavior, pos[0], pos[1], pos[2], extraParams[0],
+                                        extraParams[1], extraParams[2]);
                 break;
             case SPTYPE_DEF_PARAM_AND_YROT:
                 extraParams[0] = *(*specialObjList)++; // Y-rotation
-                spawn_macro_abs_yrot_param1(model, behavior, pos[0], pos[1], pos[2], extraParams[0], defaultParam);
+                spawn_macro_abs_yrot_param1(model, behavior, pos[0], pos[1], pos[2], extraParams[0],
+                                            defaultParam);
                 break;
             default:
                 break;

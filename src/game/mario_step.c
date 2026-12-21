@@ -25,6 +25,8 @@
 #define MARIO_WATER_WALK_COOLDOWN 5
 #define MARIO_WATER_WALK_MIN_SPEED 30.0f
 #define MARIO_WATER_WALK_MIN_Y_VEL -60.0f
+#define MARIO_WATER_WALK_SHALLOW_DEPTH 100.0f
+#define MARIO_WATER_WALK_STANDING_HEIGHT 160.0f
 
 static s32 mario_water_walk_conditions_met(struct MarioState *m, f32 waterLevel, f32 ceilHeight) {
     s32 holdingWaterTwirl = m->waterWalkTwirl && m->action == ACT_GROUND_TWIRL
@@ -35,7 +37,8 @@ static s32 mario_water_walk_conditions_met(struct MarioState *m, f32 waterLevel,
         || m->action == ACT_GROUND_POUND
         || (!holdingWaterTwirl && m->forwardVel < MARIO_WATER_WALK_MIN_SPEED)
         || m->vel[1] <= MARIO_WATER_WALK_MIN_Y_VEL || waterLevel <= FLOOR_LOWER_LIMIT
-        || m->pos[1] < waterLevel - 100.0f || waterLevel + 160.0f >= ceilHeight) {
+        || m->pos[1] < waterLevel - MARIO_WATER_WALK_SHALLOW_DEPTH
+        || waterLevel + MARIO_WATER_WALK_STANDING_HEIGHT >= ceilHeight) {
         return FALSE;
     }
     if (mario_would_take_fall_damage_on_water(m, waterLevel)) {
@@ -53,8 +56,8 @@ static s32 mario_water_walk_conditions_met(struct MarioState *m, f32 waterLevel,
         case ACT_HOLD_BUTT_SLIDE:
         case ACT_SLIDE_KICK:
         case ACT_SLIDE_KICK_SLIDE:
-        case ACT_HE_THICC_BELLY_SLIDE:
-        case ACT_HE_THICC_WAVEDASH:
+        case ACT_NEW_BROTHER_BELLY_SLIDE:
+        case ACT_NEW_BROTHER_WAVEDASH:
             return FALSE;
     }
     // A swimming jump must clear the surface before it can land on it.
@@ -74,7 +77,9 @@ void mario_update_water_walking_state(struct MarioState *m, f32 waterLevel, f32 
     s32 grounded = m->floor != NULL && m->floor != &gWaterSurfacePseudoFloor
                    && absf(m->pos[1] - m->floorHeight) <= 0.01f && m->vel[1] <= 0.0f;
     // Shallow footing rearms surface support just like dry land.
-    if (grounded && (waterLevel <= FLOOR_LOWER_LIMIT || m->floorHeight >= waterLevel - 100.0f)) {
+    if (grounded
+        && (waterLevel <= FLOOR_LOWER_LIMIT
+            || m->floorHeight >= waterLevel - MARIO_WATER_WALK_SHALLOW_DEPTH)) {
         m->waterWalkDisabled = FALSE;
     } else if (waterLevel > FLOOR_LOWER_LIMIT && m->pos[1] < waterLevel) {
         m->waterWalkDisabled = TRUE;
@@ -110,8 +115,8 @@ f32 mario_get_movement_time_scale(struct MarioState *m) {
 }
 
 static f32 mario_max_fall_speed(void) {
-    return mario_character_palette() == MARIO_PALETTE_HE_THICC ? HE_THICC_MAX_FALL_SPEED
-                                                               : MARIO_MAX_FALL_SPEED;
+    return mario_character_palette() == MARIO_PALETTE_NEW_BROTHER ? NEW_BROTHER_MAX_FALL_SPEED
+                                                                  : MARIO_MAX_FALL_SPEED;
 }
 
 static void limit_metal_water_fall_speed(struct MarioState *m, f32 timeScale) {
@@ -123,21 +128,19 @@ static void limit_metal_water_fall_speed(struct MarioState *m, f32 timeScale) {
     }
 }
 
-static s16 sMovingSandSpeeds[] = { 12, 8, 4, 0 };
-
 struct Surface gWaterSurfacePseudoFloor = {
-    SURFACE_VERY_SLIPPERY,      // type
-    0x0,                        // force
-    0x0,                        // flags
-     0,                         // room
-    -SURFACE_VERTICAL_BUFFER,   // lowerY
-     SURFACE_VERTICAL_BUFFER,   // upperY
-    { 0, 0, 0 },                // vertex1
-    { 0, 0, 0 },                // vertex2
-    { 0, 0, 0 },                // vertex3
-    { 0.0f, 1.0f, 0.0f },       // normal
-    0.0f,                       // originOffset
-    NULL,                       // object
+    SURFACE_VERY_SLIPPERY,    // type
+    0x0,                      // force
+    0x0,                      // flags
+    0,                        // room
+    -SURFACE_VERTICAL_BUFFER, // lowerY
+    SURFACE_VERTICAL_BUFFER,  // upperY
+    { 0, 0, 0 },              // vertex1
+    { 0, 0, 0 },              // vertex2
+    { 0, 0, 0 },              // vertex3
+    { 0.0f, 1.0f, 0.0f },     // normal
+    0.0f,                     // originOffset
+    NULL,                     // object
 };
 
 /**
@@ -201,8 +204,8 @@ void transfer_bully_speed(struct BullyCollisionData *obj1, struct BullyCollision
     //! Bully battery
 }
 
-void init_bully_collision_data(struct BullyCollisionData *data, f32 posX, f32 posZ,
-                               f32 forwardVel, s16 yaw, f32 conversionRatio, f32 radius) {
+void init_bully_collision_data(struct BullyCollisionData *data, f32 posX, f32 posZ, f32 forwardVel,
+                               s16 yaw, f32 conversionRatio, f32 radius) {
     if (forwardVel < 0.0f) {
         forwardVel *= -1.0f;
         yaw += 0x8000;
@@ -222,7 +225,7 @@ void mario_play_bonk_sound(struct MarioState *m) {
 
     castle_secret_window_bonk(m);
     if (absf(m->forwardVel) >= 32.0f) {
-        mario_he_thicc_contact_shake(m);
+        mario_new_brother_contact_shake(m);
     }
 
     // Clear both variants, including requests not yet consumed by the audio thread.
@@ -236,8 +239,12 @@ void mario_play_wall_bonk_sound(struct MarioState *m) {
         player_stats_wall_bonk(m);
         mario_play_bonk_sound(m);
         m->wallTwirlSoundTimer = MARIO_WALL_TWIRL_SOUND_GAP_FRAMES;
-    } else if (absf(m->forwardVel) >= 32.0f) {
-        mario_he_thicc_contact_shake(m);
+    } else {
+        // The sound gap must not suppress gameplay effects of the contact.
+        castle_secret_window_bonk(m);
+        if (absf(m->forwardVel) >= 32.0f) {
+            mario_new_brother_contact_shake(m);
+        }
     }
 }
 
@@ -251,7 +258,7 @@ void mario_play_air_twirl_sound(struct MarioState *m) {
 void mario_bonk_reflection(struct MarioState *m, u32 negateSpeed) {
     if (m->wall != NULL) {
         s16 wallAngle = m->wallYaw;
-        m->faceAngle[1] = wallAngle - (s16)(m->faceAngle[1] - wallAngle);
+        m->faceAngle[1] = wallAngle - (s16) (m->faceAngle[1] - wallAngle);
 
         if (m->action == ACT_L_AIR_TWIRL
             || (m->action == ACT_FLYING && m->airTwirlFlightRollFrame != 0)) {
@@ -381,6 +388,8 @@ u32 mario_push_off_steep_floor(struct MarioState *m, u32 action, u32 actionArg) 
     return set_mario_action(m, action, actionArg);
 }
 
+static const s16 sMovingSandSpeeds[] = { 12, 8, 4, 0 };
+
 u32 mario_update_moving_sand(struct MarioState *m) {
     if (game_options_cheat_active(GO_IGNORE_SAND)) {
         return FALSE;
@@ -390,8 +399,14 @@ u32 mario_update_moving_sand(struct MarioState *m) {
 
     if (floorType == SURFACE_DEEP_MOVING_QUICKSAND || floorType == SURFACE_SHALLOW_MOVING_QUICKSAND
         || floorType == SURFACE_MOVING_QUICKSAND || floorType == SURFACE_INSTANT_MOVING_QUICKSAND) {
-        s16 pushAngle = floor->force << 8;
-        f32 pushSpeed = sMovingSandSpeeds[floor->force >> 8];
+        // The high byte selects speed. The low byte is yaw in 1/256 turns.
+        u16 force = floor->force;
+        s32 speedIndex = force >> 8;
+        if (speedIndex >= ARRAY_COUNT(sMovingSandSpeeds)) {
+            return FALSE;
+        }
+        s16 pushAngle = force << 8;
+        f32 pushSpeed = sMovingSandSpeeds[speedIndex];
 
         m->vel[0] += pushSpeed * sins(pushAngle);
         m->vel[2] += pushSpeed * coss(pushAngle);
@@ -410,7 +425,7 @@ u32 mario_update_windy_ground(struct MarioState *m) {
 
     if (!mario_has_current_metal_cap(m) && floor->type == SURFACE_HORIZONTAL_WIND) {
         f32 pushSpeed;
-        s16 pushAngle = floor->force << 8;
+        s16 pushAngle = (floor->force & 0xFF) << 8;
 
         if (m->action & ACT_FLAG_MOVING) {
             s16 pushDYaw = m->faceAngle[1] - pushAngle;
@@ -749,7 +764,9 @@ s32 perform_ground_step_stop_at_ledge(struct MarioState *m) {
 // Horizontal dot product of surface normal
 #define hdot_surf(surf, vec) (((surf)->normal.x * (vec)[0]) + ((surf)->normal.z * (vec)[2]))
 
-struct Surface *check_ledge_grab(struct MarioState *m, struct Surface *prevWall, struct Surface *wall, Vec3f intendedPos, Vec3f nextPos, Vec3f ledgePos, struct Surface **ledgeFloor) {
+struct Surface *check_ledge_grab(struct MarioState *m, struct Surface *prevWall, struct Surface *wall,
+                                 Vec3f intendedPos, Vec3f nextPos, Vec3f ledgePos,
+                                 struct Surface **ledgeFloor) {
     Vec3f candidatePos;
     struct Surface *candidateFloor;
     if (m->vel[1] > 0.0f || wall == NULL || !(m->input & INPUT_NONZERO_ANALOG)
@@ -766,9 +783,8 @@ struct Surface *check_ledge_grab(struct MarioState *m, struct Surface *prevWall,
 
     // Only ledge grab if the wall displaced Mario in the opposite direction of his velocity.
     // hdot(displacement, vel).
-    if (
-        ((nextPos[0] - intendedPos[0]) * m->vel[0]) + ((nextPos[2] - intendedPos[2]) * m->vel[2]) > 0.0f
-    ) {
+    if (((nextPos[0] - intendedPos[0]) * m->vel[0]) + ((nextPos[2] - intendedPos[2]) * m->vel[2])
+        > 0.0f) {
         return prevWall;
     }
 
@@ -1158,7 +1174,17 @@ s32 perform_air_quarter_step(struct MarioState *m, Vec3f intendedPos, u32 stepAr
     }
 
     if (nextPos[1] + 160.0f > ceilHeight) {
-        return perform_air_step_ceiling_collision(m, nextPos, ceil, stepArg);
+        s32 canSlideUnder =
+            m->action == ACT_L_AIR_TWIRL || (m->action == ACT_FREEFALL && m->vel[1] <= 0.0f);
+        if (!canSlideUnder || ceilHeight - floorHeight <= 160.0f) {
+            return perform_air_step_ceiling_collision(m, nextPos, ceil, stepArg);
+        }
+        if (m->vel[1] > 0.0f) {
+            mario_attack_cap_box_surface(m, ceil, INT_HIT_FROM_BELOW);
+        }
+        // Slide under the ceiling and still resolve walls in this substep.
+        nextPos[1] = ceilHeight - 160.0f;
+        m->vel[1] = MIN(m->vel[1], 0.0f);
     }
 
     //! When the wall is not completely vertical or there is a slight wall
@@ -1176,7 +1202,8 @@ s32 perform_air_quarter_step(struct MarioState *m, Vec3f intendedPos, u32 stepAr
             }
         }
         for (i = 0; i < lowerWall.numWalls; i++) {
-            grabbedWall = check_ledge_grab(m, grabbedWall, lowerWall.walls[i], intendedPos, nextPos, ledgePos, &ledgeFloor);
+            grabbedWall = check_ledge_grab(m, grabbedWall, lowerWall.walls[i], intendedPos, nextPos,
+                                           ledgePos, &ledgeFloor);
             if (grabbedWall != NULL) {
                 stepResult = AIR_STEP_GRABBED_LEDGE;
             }
@@ -1198,7 +1225,7 @@ s32 perform_air_quarter_step(struct MarioState *m, Vec3f intendedPos, u32 stepAr
     set_mario_floor(m, floor, floorHeight);
 
     if (upperWall.numWalls > 0) {
-        stepResult  = bonk_or_hit_lava_wall(m, &upperWall);
+        stepResult = bonk_or_hit_lava_wall(m, &upperWall);
         if (stepResult != AIR_STEP_NONE) {
             return stepResult;
         }
@@ -1208,7 +1235,7 @@ s32 perform_air_quarter_step(struct MarioState *m, Vec3f intendedPos, u32 stepAr
 }
 
 static f32 gravity_with_fall_drag(f32 verticalSpeed, f32 gravity) {
-    // Keep the existing drag ceiling so HE THICC can continue accelerating
+    // Keep the existing drag ceiling so new brother can continue accelerating
     // beyond Standard's limit instead of turning drag into upward acceleration.
     if (verticalSpeed < -FALL_DRAG_START_SPEED) {
         f32 excessSpeed = MIN(-verticalSpeed - FALL_DRAG_START_SPEED, 22.0f);
@@ -1219,9 +1246,9 @@ static f32 gravity_with_fall_drag(f32 verticalSpeed, f32 gravity) {
 
 // Metal/Vanish swimming uses land actions, so weight must also reach their gravity path.
 static f32 water_gravity_scale(struct MarioState *m) {
-    if (mario_character_palette() == MARIO_PALETTE_HE_THICC && mario_has_land_movement_underwater(m)
+    if (mario_character_palette() == MARIO_PALETTE_NEW_BROTHER && mario_has_land_movement_underwater(m)
         && !(m->action & ACT_FLAG_INVULNERABLE) && m->pos[1] < m->waterLevel - 80.0f) {
-        return HE_THICC_WATER_GRAVITY_SCALE;
+        return NEW_BROTHER_WATER_GRAVITY_SCALE;
     }
     return 1.0f;
 }
@@ -1286,6 +1313,7 @@ void apply_gravity(struct MarioState *m) {
     }
     f32 gravityScale = water_gravity_scale(m) * mario_air_twirl_gravity_scale(m);
     u32 gravityAction = m->action == ACT_L_AIR_TWIRL ? m->airTwirlSourceAction : m->action;
+    s32 wingFlutter = (m->flags & MARIO_WING_CAP) && m->vel[1] < 0.0f && (m->input & INPUT_A_DOWN);
 
     if (m->action == ACT_TWIRLING && m->vel[1] < 0.0f) {
         apply_twirl_gravity(m);
@@ -1294,7 +1322,8 @@ void apply_gravity(struct MarioState *m) {
         if (m->vel[1] < -maxFallSpeed) {
             m->vel[1] = -maxFallSpeed;
         }
-    } else if (gravityAction == ACT_LONG_JUMP || gravityAction == ACT_SLIDE_KICK
+    } else if (gravityAction == ACT_LONG_JUMP
+               || (gravityAction == ACT_SLIDE_KICK && !(m->action == ACT_SLIDE_KICK && wingFlutter))
                || gravityAction == ACT_BBH_ENTER_SPIN) {
         m->vel[1] -= gravity_with_fall_drag(m->vel[1],
                                             (m->action == ACT_SLIDE_KICK ? 2.4f : 2.0f) * gravityScale);
@@ -1327,7 +1356,7 @@ void apply_gravity(struct MarioState *m) {
         if (m->vel[1] < -maxFallSpeed) {
             m->vel[1] = -maxFallSpeed;
         }
-    } else if ((m->flags & MARIO_WING_CAP) && m->vel[1] < 0.0f && (m->input & INPUT_A_DOWN)) {
+    } else if (wingFlutter) {
         m->marioBodyState->wingFlutter = TRUE;
 
         m->vel[1] -= 2.0f * gravityScale;
@@ -1391,6 +1420,7 @@ static s32 perform_air_step_internal(struct MarioState *m, u32 stepArg, f32 *rem
     f32 beforeGravity;
     f32 impactVelY;
     f32 timeScale = mario_get_movement_time_scale(m);
+    f32 previousWater = FLOOR_LOWER_LIMIT;
     f32 stepScale = timeScale * fraction;
 
     if (remaining != NULL) {
@@ -1398,6 +1428,7 @@ static s32 perform_air_step_internal(struct MarioState *m, u32 stepArg, f32 *rem
     }
     if (waterContact != NULL) {
         *waterContact = FLOOR_LOWER_LIMIT;
+        previousWater = m->waterLevel;
     }
 
     mario_limit_velocity(m);
@@ -1428,44 +1459,62 @@ static s32 perform_air_step_internal(struct MarioState *m, u32 stepArg, f32 *rem
         f32 waterLevel = FLOOR_LOWER_LIMIT;
         f32 waterFraction = 1.0f;
         if (waterContact != NULL && intendedPos[1] < oldY) {
-            waterLevel = find_water_level(intendedPos[0], intendedPos[2]);
-            if (oldY >= waterLevel && intendedPos[1] <= waterLevel) {
-                waterFraction = (oldY - waterLevel) / (oldY - intendedPos[1]);
-                Vec3f crossing = {
-                    oldX + (intendedPos[0] - oldX) * waterFraction,
-                    waterLevel,
-                    oldZ + (intendedPos[2] - oldZ) * waterFraction,
-                };
-                struct Surface *waterFloor;
-                s16 queryFlags = gCollisionFlags;
-                f32 waterFloorHeight = find_floor(crossing[0], crossing[1], crossing[2], &waterFloor);
-                gCollisionFlags = queryFlags;
-                if (waterFloor != NULL && waterLevel > waterFloorHeight
-                    && find_water_level(crossing[0], crossing[2]) == waterLevel) {
-                    vec3f_copy(intendedPos, crossing);
-                } else {
-                    waterLevel = FLOOR_LOWER_LIMIT;
+            // A step can end beyond the shore after crossing the surface.
+            // Test both endpoint heights, highest first, at the actual crossing.
+            f32 endWater = find_water_level(intendedPos[0], intendedPos[2]);
+            f32 candidate = MAX(previousWater, endWater);
+            f32 lower = MIN(previousWater, endWater);
+            previousWater = endWater;
+            while (candidate != FLOOR_LOWER_LIMIT && intendedPos[1] <= candidate) {
+                if (oldY >= candidate) {
+                    waterFraction = (oldY - candidate) / (oldY - intendedPos[1]);
+                    Vec3f crossing = {
+                        oldX + (intendedPos[0] - oldX) * waterFraction,
+                        candidate,
+                        oldZ + (intendedPos[2] - oldZ) * waterFraction,
+                    };
+                    if (find_water_level(crossing[0], crossing[2]) == candidate) {
+                        struct Surface *waterFloor;
+                        s16 queryFlags = gCollisionFlags;
+                        f32 waterFloorHeight =
+                            find_floor(crossing[0], crossing[1], crossing[2], &waterFloor);
+                        gCollisionFlags = queryFlags;
+                        if (waterFloor != NULL && candidate > waterFloorHeight) {
+                            waterLevel = candidate;
+                            previousWater = candidate;
+                            vec3f_copy(intendedPos, crossing);
+                            break;
+                        }
+                    }
                 }
-            } else {
-                waterLevel = FLOOR_LOWER_LIMIT;
+                if (candidate == lower) {
+                    break;
+                }
+                candidate = lower;
             }
         }
         quarterStepResult = perform_air_quarter_step(m, intendedPos, stepArg, checkCrossedWalls);
-        if (waterLevel != FLOOR_LOWER_LIMIT && quarterStepResult == AIR_STEP_NONE
-            && stepResult == AIR_STEP_NONE && ABS(m->pos[1] - waterLevel) < 0.01f
-            && m->floorHeight < waterLevel) {
-            *waterContact = waterLevel;
-            if (remaining != NULL) {
-                *remaining = (numSteps - i - waterFraction) / (f32) numSteps;
+        if (waterContact != NULL) {
+            if (waterLevel != FLOOR_LOWER_LIMIT && quarterStepResult == AIR_STEP_NONE
+                && stepResult == AIR_STEP_NONE && ABS(m->pos[1] - waterLevel) < 0.01f
+                && m->floorHeight < waterLevel) {
+                *waterContact = waterLevel;
+                if (remaining != NULL) {
+                    *remaining = (numSteps - i - waterFraction) / (f32) numSteps;
+                }
+                break;
             }
-            break;
+            // The next crossing starts from the collision-corrected footprint.
+            if (m->pos[0] != intendedPos[0] || m->pos[2] != intendedPos[2]) {
+                previousWater = find_water_level(m->pos[0], m->pos[2]);
+            }
         }
         if (m->wall != NULL) {
             checkCrossedWalls = TRUE;
         }
 
         if (quarterStepResult == AIR_STEP_HIT_WALL_STOP_QSTEPS) {
-            // A buffered kick won a lower-wall/ledge conflict. Keep that contact
+            // A valid wall kick won a lower-wall/ledge conflict. Keep that contact
             // without shortening ordinary wall hits that have no competing grab.
             stepResult = AIR_STEP_HIT_WALL;
             break;
@@ -1501,7 +1550,7 @@ static s32 perform_air_step_internal(struct MarioState *m, u32 stepArg, f32 *rem
         m->airTwirlWingControlTimer = 0;
         m->airTwirlWingResetUsed = FALSE;
         if (impactVelY <= -40.0f && m->action != ACT_GROUND_POUND) {
-            mario_he_thicc_contact_shake(m);
+            mario_new_brother_contact_shake(m);
         }
         m->wallKickChainCount = 0;
         if (m->spawnFallProtection == MARIO_SPAWN_FALL_PROTECTION_ACTIVE) {
@@ -1546,11 +1595,16 @@ s32 perform_slide_kick_air_step(struct MarioState *m, f32 *remaining, s32 checkW
                                      checkWater ? waterLevel : NULL);
 }
 
-s32 perform_air_step_with_fraction(struct MarioState *m, u32 stepArg, f32 fraction) {
+s32 perform_air_step_with_fraction(struct MarioState *m, u32 stepArg, f32 fraction, f32 *remaining) {
     if (fraction <= 0.0f) {
         return AIR_STEP_NONE;
     }
-    return perform_air_step_internal(m, stepArg, NULL, MIN(fraction, 1.0f), FALSE, NULL);
+    s32 result = perform_air_step_internal(m, stepArg, remaining, MIN(fraction, 1.0f), FALSE, NULL);
+    if (remaining != NULL) {
+        // A second landing leaves a fraction of the rebound, not of a full update.
+        *remaining *= MIN(fraction, 1.0f);
+    }
+    return result;
 }
 
 s32 perform_air_step(struct MarioState *m, u32 stepArg) {

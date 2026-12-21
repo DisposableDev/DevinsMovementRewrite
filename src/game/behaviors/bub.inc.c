@@ -42,24 +42,22 @@ void bhv_bub_spawner_loop(void) {
 
 void bub_move_vertically(s32 ySpeed) {
     f32 parentY = o->parentObj->oPosY;
-    if (
-        parentY - 100.0f - o->oCheepCheepMaxYOffset < o->oPosY
-        && o->oPosY < parentY + 1000.0f + o->oCheepCheepMaxYOffset
-    ) {
+    if (parentY - 100.0f - o->oCheepCheepMaxYOffset < o->oPosY
+        && o->oPosY < parentY + 1000.0f + o->oCheepCheepMaxYOffset) {
         o->oPosY = approach_f32_symmetric(o->oPosY, o->oCheepCheepTargetY, ySpeed);
     }
 }
 
 void bub_act_init(void) {
-    o->oCheepCheepTargetYOffset = random_float() * 100.0f;
-    o->oCheepCheepMaxYOffset    = random_float() * 300.0f;
+    o->oCheepCheepTargetYOffset = rng_float(RNG_ENEMY) * 100.0f;
+    o->oCheepCheepMaxYOffset = rng_float(RNG_ENEMY) * 300.0f;
     o->oAction = BUB_ACT_SWIMMING_TOWARDS_MARIO;
 }
 
 void bub_act_swimming_towards_mario(void) {
     if (o->oTimer == 0) {
-        o->oForwardVel = random_float() * 2 + 2;
-        o->oCheepCheepRandomSwimAway = random_float();
+        o->oForwardVel = rng_float(RNG_ENEMY) * 2 + 2;
+        o->oCheepCheepRandomSwimAway = rng_float(RNG_ENEMY);
     }
 
     f32 dy = o->oPosY - gMarioObject->oPosY;

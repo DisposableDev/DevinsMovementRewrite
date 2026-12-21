@@ -56,7 +56,7 @@ void bubba_act_attack(void) {
         } else if (o->oBubbaLungeTimer < 15) {
             o->oAnimState = 1;
         } else if (o->oBubbaLungeTimer == 20) {
-            s16 targetPitch = 10000 - (s16)(20.0f * (find_water_level(o->oPosX, o->oPosZ) - o->oPosY));
+            s16 targetPitch = 10000 - (s16) (20.0f * (find_water_level(o->oPosX, o->oPosZ) - o->oPosY));
             o->oBubbaTargetPitch -= targetPitch;
             o->oMoveAnglePitch = o->oBubbaTargetPitch;
             o->oBubbaMovePitch = 40.0f;
@@ -72,7 +72,7 @@ void bubba_act_attack(void) {
     } else {
         if (abs_angle_diff(gMarioObject->oFaceAngleYaw, o->oAngleToMario) < 0x3000) {
             s16 targetDYaw = 0x4000 - atan2s(800.0f, o->oDistanceToMario - 800.0f);
-            if ((s16)(o->oMoveAngleYaw - o->oAngleToMario) < 0) {
+            if ((s16) (o->oMoveAngleYaw - o->oAngleToMario) < 0) {
                 targetDYaw = -targetDYaw;
             }
 
@@ -84,9 +84,9 @@ void bubba_act_attack(void) {
         o->oBubbaTargetPitch = o->oBubbaNextTargetPitchTowardMario;
 
         if (obj_is_near_to_and_facing_mario(500.0f, 3000)
-         && abs_angle_diff(o->oBubbaTargetPitch, o->oMoveAnglePitch) < 3000) {
+            && abs_angle_diff(o->oBubbaTargetPitch, o->oMoveAnglePitch) < 3000) {
             o->oBubbaLungeTimer = 30;
-            o->oBubbaMovePitch  = 0;
+            o->oBubbaMovePitch = 0;
             o->oAnimState = 1;
         } else {
             approach_f32_ptr(&o->oBubbaMovePitch, 20.0f, 0.5f);
@@ -134,7 +134,7 @@ void bhv_bubba_loop(void) {
             approach_f32_ptr(&o->oBubbaAirVelY, 0.0f, 4.0f);
             o->oBubbaJumpHeight -= o->oBubbaAirVelY;
             if (o->oBubbaJumpHeight > 1.0f) {
-                s16 rand = random_u16();
+                s16 rand = rng_u16(RNG_ENEMY);
                 o->oBubbaJumpHeight -= 1.0f;
                 try_spawn_particle_relative(OBJ_BP_NONE, 150.0f * coss(rand), 0x64, 150.0f * sins(rand),
                                             1.0f, o, MODEL_WHITE_PARTICLE_SMALL, bhvSmallParticleSnow,
@@ -142,7 +142,8 @@ void bhv_bubba_loop(void) {
             }
         }
 
-        obj_smooth_turn(&o->oBubbaPitchVel, &o->oMoveAnglePitch, o->oBubbaTargetPitch, 0.05f, 10, 50, 2000);
+        obj_smooth_turn(&o->oBubbaPitchVel, &o->oMoveAnglePitch, o->oBubbaTargetPitch, 0.05f, 10, 50,
+                        2000);
         obj_smooth_turn(&o->oBubbaYawVel, &o->oMoveAngleYaw, o->oBubbaTargetYaw, 0.05f, 10, 50, 2000);
         obj_compute_vel_from_move_pitch(o->oBubbaMovePitch);
     } else {

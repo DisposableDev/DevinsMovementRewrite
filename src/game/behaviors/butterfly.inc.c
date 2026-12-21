@@ -21,7 +21,7 @@ void butterfly_step(s32 speed) {
     o->oPosZ += o->oVelZ;
 
     if (o->oAction == BUTTERFLY_ACT_FOLLOW_MARIO) {
-        o->oPosY -= o->oVelY + coss((s32)(yPhase * 655.36f)) * 5.0f; // * 20.0f / 4;
+        o->oPosY -= o->oVelY + coss((s32) (yPhase * 655.36f)) * 5.0f; // * 20.0f / 4;
     } else {
         o->oPosY -= o->oVelY;
     }
@@ -73,8 +73,8 @@ void butterfly_act_follow_mario(void) {
 void butterfly_act_return_home(void) {
     Vec3f homeDist;
     vec3f_diff(homeDist, &o->oHomeVec, &o->oPosVec);
-    f32 homeDistXSq  = sqr(homeDist[0]);
-    f32 homeDistZSq  = sqr(homeDist[2]);
+    f32 homeDistXSq = sqr(homeDist[0]);
+    f32 homeDistZSq = sqr(homeDist[2]);
     s16 hAngleToHome = atan2s(homeDist[2], homeDist[0]);
     s16 vAngleToHome = atan2s(sqrtf(homeDistXSq + homeDistZSq), -homeDist[1]);
     o->oMoveAngleYaw = approach_s16_symmetric(o->oMoveAngleYaw, hAngleToHome, 0x800);

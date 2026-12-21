@@ -49,18 +49,23 @@ enum ActionStatesWaterPlunge { // act_water_plunge
     ACT_STATE_WATER_PLUNGE_SINK
 };
 
-enum WaterPlungeFlags { // act_water_plunge
-    PLUNGE_FLAGS_NONE       = (0 << 0), // 0x0
+enum WaterPlungeFlags {                 // act_water_plunge
+    PLUNGE_FLAGS_NONE = (0 << 0),       // 0x0
     PLUNGE_FLAG_HOLDING_OBJ = (1 << 0), // 0x1
-    PLUNGE_FLAG_DIVING      = (1 << 1), // 0x2
-    PLUNGE_FLAG_METAL_CAP   = (1 << 2), // 0x4
+    PLUNGE_FLAG_DIVING = (1 << 1),      // 0x2
+    PLUNGE_FLAG_METAL_CAP = (1 << 2),   // 0x4
 };
 
 void mario_swimming_reset(void);
 s32 mario_swimming_roll_is_active(void);
+// Includes rolls that will start on this update, before contact resolution.
+s32 mario_swimming_roll_defends(struct MarioState *m);
+void mario_swimming_roll_reset_on_coin(void);
 // Sample controls and age timers once per Mario update, before the action loop.
 void mario_swimming_update(struct MarioState *m);
 
+// TRUE requests another action dispatch this update. A surface launch returns
+// FALSE after water movement so the airborne action does not move Mario twice.
 s32 mario_execute_submerged_action(struct MarioState *m);
 
 #endif // MARIO_ACTIONS_SUBMERGED_H

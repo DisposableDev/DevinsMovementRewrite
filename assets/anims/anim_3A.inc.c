@@ -3,7 +3,7 @@ static const struct Animation anim_3A[] = {
     189,
     0,
     0,
-    0x06,
+    0x05,
     ANIMINDEX_NUMPARTS(anim_3A_indices),
     anim_3A_values,
     anim_3A_indices,

@@ -19,9 +19,9 @@
 #define AUDIO_LINEAR_ENVELOPES 0
 #endif
 
-/* US/JP process each task immediately, then queue completed output at VBlank. */
+/* Use buffered VBlank scheduling by default. US/JP can opt into immediate tasks. */
 #ifndef AUDIO_LOW_LATENCY
-#define AUDIO_LOW_LATENCY 1
+#define AUDIO_LOW_LATENCY 0
 #endif
 #if AUDIO_LOW_LATENCY && (defined(VERSION_US) || defined(VERSION_JP))
 #define AUDIO_IMMEDIATE_TASKS 1
@@ -34,10 +34,18 @@
 #define AUDIO_MUPEN_SAMPLE_CLOCK 1
 #endif
 
-#if AUDIO_QUALITY_TRIAL || AUDIO_TRIAL == 9 || AUDIO_TRIAL == 10
+/* Keep the optimized mixer at the standard rate. Only rate experiments opt into 30 kHz. */
+#if AUDIO_QUALITY_TRIAL || AUDIO_TRIAL == 9
 #define AUDIO_OUTPUT_FREQUENCY 30000
 #else
 #define AUDIO_OUTPUT_FREQUENCY 32000
+#endif
+
+/* Only 32 kHz US/JP builds need a second set of streamed clips for 50 Hz. */
+#if (defined(VERSION_US) || defined(VERSION_JP)) && AUDIO_OUTPUT_FREQUENCY == 32000
+#define AUDIO_PAL50_PCM 1
+#else
+#define AUDIO_PAL50_PCM 0
 #endif
 
 #if AUDIO_QUALITY_TRIAL
@@ -71,13 +79,13 @@
  */
 // #define DISABLE_MARIO_PITCH_SHIFTING
 
-/** Slightly deeper Mario voice for either HE THICC appearance. */
-#define HE_THICC_VOICE_PITCH_SCALE 0.97f
+/** Slightly deeper Mario voice for either new brother appearance. */
+#define NEW_BROTHER_VOICE_PITCH_SCALE 0.97f
 
 /** Subtle bass-line emphasis, without changing music pitch or tempo. */
-#define HE_THICC_MUSIC_BASS_GAIN 1.10f
+#define NEW_BROTHER_MUSIC_BASS_GAIN 1.10f
 // Note-frequency scale 1 is middle C; 0.5 is the octave below (about 128 Hz).
-#define HE_THICC_MUSIC_BASS_CUTOFF 0.5f
+#define NEW_BROTHER_MUSIC_BASS_CUTOFF 0.5f
 
 /** Quieter footsteps for either Standard Mario appearance. */
 #define MARIO_FOOTSTEP_VOLUME_SCALE 0.595f
@@ -103,10 +111,11 @@
 /**
  * The maximum number of notes (sfx inclusive) that can sound at any given time (not supported for SH).
  * Lower values may cause notes to get cut more easily but can potentially improve performance slightly.
- * Lower values may cause problems with streamed audio if a sequence used for it is missing channel priority data.
- * Vanilla by default only generally allocates 16 or 20 notes at once. Memory usage is always determined by the largest of the two values here (~7200 bytes per US/JP note).
+ * Lower values may cause problems with streamed audio if a sequence used for it is missing channel
+ * priority data. Vanilla by default only generally allocates 16 or 20 notes at once. Memory usage is
+ * always determined by the largest of the two values here (~7200 bytes per US/JP note).
  */
-#define MAX_SIMULTANEOUS_NOTES_EMULATOR 40
+#define MAX_SIMULTANEOUS_NOTES_EMULATOR 20
 #define MAX_SIMULTANEOUS_NOTES_CONSOLE 20
 
 /**

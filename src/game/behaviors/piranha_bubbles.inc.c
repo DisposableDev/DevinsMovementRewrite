@@ -29,18 +29,13 @@ void bhv_piranha_plant_waking_bubbles_loop(void) {
  */
 void bhv_piranha_plant_bubble_loop(void) {
     struct Object *parent = o->parentObj; // the Piranha Plant
-    f32 scale = 0;
-    s32 i;
-    s32 animFrame = parent->header.gfx.animInfo.animFrame;
-    // HACKERSM64_DO: rename lastFrame if it is inaccurate
-    s32 lastFrame = parent->header.gfx.animInfo.curAnim->loopEnd - 2;
+    f32 scale = 0.0f;
 
     cur_obj_set_pos_relative(parent, 0, 72.0f, 180.0f);
 
     switch (o->oAction) {
         case PIRANHA_PLANT_BUBBLE_ACT_IDLE:
             cur_obj_disable_rendering();
-            scale = 0;
 
             if (parent->oAction == PIRANHA_PLANT_ACT_SLEEPING) {
                 o->oAction++; // move to PIRANHA_PLANT_BUBBLE_ACT_GROW_SHRINK_LOOP
@@ -52,27 +47,19 @@ void bhv_piranha_plant_bubble_loop(void) {
                 cur_obj_enable_rendering();
 
                 if (parent->oAction == PIRANHA_PLANT_ACT_SLEEPING) {
-                    /**
-                     * Set the frame after shrinking is done to be slightly before
-                     * halfway through the animation, and the frame before growing
-                     * slightly after halfway. This leaves about 8 frames during
-                     * which the bubble is at its smallest, where its scale is 1.0f.
-                     */
-                    // the first frame after shrinking is done
-                    f32 doneShrinkingFrame = lastFrame / 2.0f - 4.0f;
-                    // the frame just before growing begins
-                    f32 beginGrowingFrame = lastFrame / 2.0f + 4.0f;
+                    // Keep the bubble at its smallest around the middle of the sleep cycle.
+                    s32 animFrame = parent->header.gfx.animInfo.animFrame;
+                    f32 midpoint = (parent->header.gfx.animInfo.curAnim->loopEnd - 2) / 2.0f;
+                    f32 doneShrinkingFrame = midpoint - 4.0f;
+                    f32 beginGrowingFrame = midpoint + 4.0f;
 
-                    // Note that the bubble always starts this loop at its largest.
                     if (animFrame < doneShrinkingFrame) {
                         // Shrink from 5.0f to 1.0f.
                         scale = coss(animFrame / doneShrinkingFrame * 0x4000) * 4.0f + 1.0f;
                     } else if (animFrame > beginGrowingFrame) {
-                        // Grow from 1.0f to 5.0f.
-                        scale = sins((
-                                    // they should have used beginGrowingFrame here:
-                                    (animFrame - (lastFrame / 2.0f + 4.0f)) / beginGrowingFrame
-                                    ) * 0x4000) * 4.0f + 1.0f;
+                        scale =
+                            sins((animFrame - beginGrowingFrame) / beginGrowingFrame * 0x4000) * 4.0f
+                            + 1.0f;
                     } else {
                         // Stay at 1.0f for a few frames.
                         scale = 1.0f;
@@ -88,11 +75,9 @@ void bhv_piranha_plant_bubble_loop(void) {
 
         case PIRANHA_PLANT_BUBBLE_ACT_BURST:
             cur_obj_disable_rendering();
-            scale = 0.0f;
 
-            // Spawn 15 small bubbles to make it look like this bubble burst.
             s32 count = particle_budget_burst_count(PARTICLE_PRIORITY_AMBIENT, 15);
-            for (i = 0; i < count; i++) {
+            for (s32 i = 0; i < count; i++) {
                 if (try_to_spawn_object(0, 1.0f, o, MODEL_BUBBLE, bhvPiranhaPlantWakingBubbles)
                     == NULL) {
                     break;
@@ -100,7 +85,7 @@ void bhv_piranha_plant_bubble_loop(void) {
             }
 
             o->oAction = PIRANHA_PLANT_BUBBLE_ACT_IDLE;
-            scale = 1.0f; // this has no effect; it is set to 0 in the idle state
+            scale = 1.0f;
             break;
     }
 

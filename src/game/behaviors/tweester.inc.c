@@ -20,15 +20,12 @@ struct ObjectHitbox sTweesterHitbox = {
  * Also reset forward velocity to 14; chase calls this after its movement step.
  */
 void tweester_scale_and_move(f32 preScale) {
-    s16 dYaw  = 0x2C00;
+    s16 dYaw = 0x2C00;
     f32 scale = preScale * 0.4f;
 
-    o->header.gfx.scale[0]
-        = (( coss(o->oTweesterScaleTimer) + 1.0) * 0.5 * 0.3 + 1.0) * scale;
-    o->header.gfx.scale[1]
-        = ((-coss(o->oTweesterScaleTimer) + 1.0) * 0.5 * 0.5 + 0.5) * scale;
-    o->header.gfx.scale[2]
-        = (( coss(o->oTweesterScaleTimer) + 1.0) * 0.5 * 0.3 + 1.0) * scale;
+    o->header.gfx.scale[0] = ((coss(o->oTweesterScaleTimer) + 1.0) * 0.5 * 0.3 + 1.0) * scale;
+    o->header.gfx.scale[1] = ((-coss(o->oTweesterScaleTimer) + 1.0) * 0.5 * 0.5 + 0.5) * scale;
+    o->header.gfx.scale[2] = ((coss(o->oTweesterScaleTimer) + 1.0) * 0.5 * 0.3 + 1.0) * scale;
 
     o->oTweesterScaleTimer += 0x200;
     o->oForwardVel = 14.0f;

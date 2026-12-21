@@ -27,7 +27,7 @@ enum ActionStatesQuicksandDeath { // act_quicksand_death
 enum ActionArgsQuicksandDeath {
     ACT_ARG_QUICKSAND_DEATH_QUICKSAND,
     ACT_ARG_QUICKSAND_DEATH_SHALLOW_WATER,
-    ACT_ARG_QUICKSAND_DEATH_HE_THICC_UNLOCK,
+    ACT_ARG_QUICKSAND_DEATH_NEW_BROTHER_UNLOCK,
 };
 
 enum ActionStatesUnlockingStarDoor { // act_unlocking_star_door
@@ -82,7 +82,6 @@ enum ActionStatesJumboStarCutsceneTakingOff { // jumbo_star_cutscene_taking_off
     ACT_STATE_JUMBO_STAR_CUTSCENE_TAKING_OFF_DANCE,
     ACT_STATE_JUMBO_STAR_CUTSCENE_TAKING_OFF_JUMPING
 };
-
 
 enum ActionStatesJumboStarCutsceneFlying { // jumbo_star_cutscene_flying
     ACT_STATE_JUMBO_STAR_CUTSCENE_FLYING_INIT,

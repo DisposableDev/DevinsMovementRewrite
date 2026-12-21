@@ -1,12 +1,12 @@
 #include <ultra64.h>
 #include "sm64.h"
 #include "config.h"
-#include "engine/behavior_script.h"
 #include "engine/math_util.h"
 #include "area.h"
 #include "emutest.h"
 #include "level_table.h"
 #include "memory.h"
+#include "object_list_processor.h"
 #include "physics_lab.h"
 #include "rendering_graph_node.h"
 #include "levels/physics_lab/header.h"
@@ -181,6 +181,9 @@ static const struct PhysicsLabObjectBound *lab_object_bound(struct GraphNode *mo
     return entry->drawPolicy;
 }
 
+// The Lab's 3,500/3,850 camera limits are independent of enemy draw hysteresis.
+#define LAB_ENEMY_DRAW_DISTANCE_EXIT_SCALE 1.1f
+
 // Return -1 to keep the game's ordinary culling, or 0 for a simple distance
 // cutoff. Never inspect animated vertices, shadow bounds or opaque walls.
 s32 physics_lab_object_in_view(struct GraphNodeObject *node) {
@@ -203,9 +206,12 @@ s32 physics_lab_object_in_view(struct GraphNodeObject *node) {
     if (bound->drawDistance == 3500) {
         struct Object *obj = (struct Object *) node;
         if (!obj->cameraDistanceCulled) {
-            distance *= ENEMY_DRAW_DISTANCE_EXIT_SCALE;
+            distance *= LAB_ENEMY_DRAW_DISTANCE_EXIT_SCALE;
         }
         obj->cameraDistanceCulled = -node->cameraToObject[2] > distance;
+        if (obj->cameraDistanceCulled && obj->appearanceFade != OBJECT_APPEARANCE_FADE_DISABLED) {
+            obj->appearanceFade = OBJECT_APPEARANCE_FADE_PENDING;
+        }
         return obj->cameraDistanceCulled ? 0 : -1;
     }
     return -node->cameraToObject[2] > distance ? 0 : -1;

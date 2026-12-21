@@ -95,7 +95,7 @@ u16 gGeoNumViews; // length of gGeoViews array
 uintptr_t gGeoLayoutStack[16];
 struct GraphNode *gCurGraphNodeList[32];
 s16 gCurGraphNodeIndex;
-s16 gGeoLayoutStackIndex; // similar to SP register in MIPS
+s16 gGeoLayoutStackIndex;  // similar to SP register in MIPS
 s16 gGeoLayoutReturnIndex; // similar to RA register in MIPS
 u8 *gGeoLayoutCommand;
 
@@ -124,7 +124,8 @@ void geo_layout_cmd_end(void) {
 */
 void geo_layout_cmd_branch(void) {
     if (cur_geo_cmd_u8(0x01) == 1) {
-        gGeoLayoutStack[gGeoLayoutStackIndex++] = (uintptr_t) (gGeoLayoutCommand + CMD_PROCESS_OFFSET(8));
+        gGeoLayoutStack[gGeoLayoutStackIndex++] =
+            (uintptr_t) (gGeoLayoutCommand + CMD_PROCESS_OFFSET(8));
     }
 
     gGeoLayoutCommand = segmented_to_virtual(cur_geo_cmd_ptr(0x04));
@@ -292,7 +293,8 @@ void geo_layout_cmd_nop3(void) {
    cmd+0x01: u8 enableZBuffer (1 = on, 0 = off)
 */
 void geo_layout_cmd_node_master_list(void) {
-    struct GraphNodeMasterList *graphNode = init_graph_node_master_list(gGraphNodePool, NULL, cur_geo_cmd_u8(0x01));
+    struct GraphNodeMasterList *graphNode =
+        init_graph_node_master_list(gGraphNodePool, NULL, cur_geo_cmd_u8(0x01));
 
     register_scene_graph_node(&graphNode->node);
 
@@ -356,7 +358,7 @@ void geo_layout_cmd_node_camera(void) {
     Vec3f pos, focus;
 
     cmdPos = read_vec3s_to_vec3f(pos, cmdPos);
-    cmdPos = read_vec3s_to_vec3f(focus, cmdPos);
+    read_vec3s_to_vec3f(focus, cmdPos);
 
     graphNode = init_graph_node_camera(gGraphNodePool, NULL, pos, focus,
                                        (GraphNodeFunc) cur_geo_cmd_ptr(0x10), cur_geo_cmd_s16(0x02));
@@ -605,7 +607,8 @@ void geo_layout_cmd_node_billboard(void) {
     cmdPos = read_vec3s(axis, &cmdPos[0]);
 
     if (isCylindrical) {
-        assertf(axis[0] != 0 || axis[1] != 0 || axis[2] != 0, "Axis vector for cylindrical billboard\nmust be non-zero");
+        assertf(axis[0] != 0 || axis[1] != 0 || axis[2] != 0,
+                "Axis vector for cylindrical billboard\nmust be non-zero");
     }
 
     if (params & 0x80) {
@@ -614,7 +617,8 @@ void geo_layout_cmd_node_billboard(void) {
         cmdPos += 2 << CMD_SIZE_SHIFT;
     }
 
-    graphNode = init_graph_node_billboard(gGraphNodePool, NULL, drawingLayer, displayList, translation, axis, isCylindrical);
+    graphNode = init_graph_node_billboard(gGraphNodePool, NULL, drawingLayer, displayList, translation,
+                                          axis, isCylindrical);
 
     register_scene_graph_node(&graphNode->node);
 
@@ -659,7 +663,8 @@ void geo_layout_cmd_node_shadow(void) {
 
 // 0x17: Create scene graph node that manages the group of all object nodes
 void geo_layout_cmd_node_object_parent(void) {
-    struct GraphNodeObjectParent *graphNode = init_graph_node_object_parent(gGraphNodePool, NULL, &gObjParentGraphNode);
+    struct GraphNodeObjectParent *graphNode =
+        init_graph_node_object_parent(gGraphNodePool, NULL, &gObjParentGraphNode);
 
     register_scene_graph_node(&graphNode->node);
 
@@ -745,8 +750,9 @@ void geo_layout_cmd_node_held_obj(void) {
 
     read_vec3s(offset, (s16 *) &gGeoLayoutCommand[0x02]);
 
-    graphNode = init_graph_node_held_object(
-        gGraphNodePool, NULL, NULL, offset, (GraphNodeFunc) cur_geo_cmd_ptr(0x08), cur_geo_cmd_u8(0x01));
+    graphNode =
+        init_graph_node_held_object(gGraphNodePool, NULL, NULL, offset,
+                                    (GraphNodeFunc) cur_geo_cmd_ptr(0x08), cur_geo_cmd_u8(0x01));
 
     register_scene_graph_node(&graphNode->fnNode.node);
 
@@ -759,7 +765,8 @@ void geo_layout_cmd_node_held_obj(void) {
    cmd+0x02: s16 cullingRadius
 */
 void geo_layout_cmd_node_culling_radius(void) {
-    struct GraphNodeCullingRadius *graphNode = init_graph_node_culling_radius(gGraphNodePool, NULL, cur_geo_cmd_s16(0x02));
+    struct GraphNodeCullingRadius *graphNode =
+        init_graph_node_culling_radius(gGraphNodePool, NULL, cur_geo_cmd_s16(0x02));
     register_scene_graph_node(&graphNode->node);
     gGeoLayoutCommand += 0x04 << CMD_SIZE_SHIFT;
 }
@@ -790,4 +797,33 @@ struct GraphNode *process_geo_layout(struct AllocOnlyPool *pool, void *segptr) {
     }
 
     return gCurRootGraphNode;
+}
+
+struct GraphNode *process_geo_layout_subtree(struct AllocOnlyPool *pool, void *segptr) {
+    struct AllocOnlyPool *savedPool = gGraphNodePool;
+    struct GraphNode *savedRoot = gCurRootGraphNode;
+    struct GraphNode **savedViews = gGeoViews;
+    u16 savedNumViews = gGeoNumViews;
+    uintptr_t savedStack[ARRAY_COUNT(gGeoLayoutStack)];
+    struct GraphNode *savedList[ARRAY_COUNT(gCurGraphNodeList)];
+    s16 savedNodeIndex = gCurGraphNodeIndex;
+    s16 savedStackIndex = gGeoLayoutStackIndex;
+    s16 savedReturnIndex = gGeoLayoutReturnIndex;
+    u8 *savedCommand = gGeoLayoutCommand;
+    struct GraphNode *root;
+
+    bcopy(gGeoLayoutStack, savedStack, sizeof(savedStack));
+    bcopy(gCurGraphNodeList, savedList, sizeof(savedList));
+    root = process_geo_layout(pool, segptr);
+    gGraphNodePool = savedPool;
+    gCurRootGraphNode = savedRoot;
+    gGeoViews = savedViews;
+    gGeoNumViews = savedNumViews;
+    bcopy(savedStack, gGeoLayoutStack, sizeof(savedStack));
+    bcopy(savedList, gCurGraphNodeList, sizeof(savedList));
+    gCurGraphNodeIndex = savedNodeIndex;
+    gGeoLayoutStackIndex = savedStackIndex;
+    gGeoLayoutReturnIndex = savedReturnIndex;
+    gGeoLayoutCommand = savedCommand;
+    return root;
 }

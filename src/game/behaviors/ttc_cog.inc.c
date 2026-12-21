@@ -43,13 +43,14 @@ void bhv_ttc_cog_update(void) {
 
         case TTC_SPEED_RANDOM:
             if (approach_f32_ptr(&o->oTTCCogSpeed, o->oTTCCogTargetVel, 50.0f)) {
-                o->oTTCCogTargetVel = 200.0f * (random_u16() % 7) * random_sign();
+                f32 speed = 200.0f * rng_bounded(RNG_ENVIRONMENT, 7);
+                o->oTTCCogTargetVel = speed * rng_sign(RNG_ENVIRONMENT);
             }
 
         case TTC_SPEED_STOPPED:
             break;
     }
 
-    o->oAngleVelYaw = (s32)(o->oTTCCogSpeed * o->oTTCCogDir);
+    o->oAngleVelYaw = (s32) (o->oTTCCogSpeed * o->oTTCCogDir);
     o->oFaceAngleYaw += o->oAngleVelYaw;
 }

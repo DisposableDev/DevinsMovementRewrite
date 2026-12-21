@@ -9,7 +9,8 @@ void bhv_init_changing_water_level_loop(void) {
     } else if (o->oTimer < 10) {
         gEnvironmentLevels[0] = gEnvironmentRegions[6];
     } else {
-        gEnvironmentRegions[6] = gEnvironmentLevels[0] + sins(o->oWaterLevelTriggerAmbientWaves) * 20.0f;
+        gEnvironmentRegions[6] =
+            gEnvironmentLevels[0] + sins(o->oWaterLevelTriggerAmbientWaves) * 20.0f;
         o->oWaterLevelTriggerAmbientWaves += 0x200;
     }
 }

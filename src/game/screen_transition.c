@@ -23,7 +23,6 @@ void *sTextureTransitionID[] = {
     texture_transition_bowser_half,
 };
 
-
 s32 set_and_reset_transition_fade_timer(u8 transTime) {
     sTransitionFadeTimer++;
 
@@ -36,8 +35,13 @@ s32 set_and_reset_transition_fade_timer(u8 transTime) {
     return FALSE;
 }
 
-void make_tex_transition_vertex(Vtx *verts, s32 n, f32 centerTransX, f32 centerTransY,
-                                f32 vertX, f32 vertY, s16 tx, s16 ty) {
+static inline f32 transition_progress(u8 transTime) {
+    // Zero- and one-frame transitions reach the endpoint on their only draw.
+    return transTime <= 1 ? 1.0f : (f32) sTransitionFadeTimer / (f32) (transTime - 1);
+}
+
+void make_tex_transition_vertex(Vtx *verts, s32 n, f32 centerTransX, f32 centerTransY, f32 vertX,
+                                f32 vertY, s16 tx, s16 ty) {
     // Rotate around the center
     s16 angle = sTransitionTextureAngle;
     f32 x = vertX * coss(angle) - vertY * sins(angle) + centerTransX;
@@ -50,9 +54,9 @@ void make_tex_transition_vertex(Vtx *verts, s32 n, f32 centerTransX, f32 centerT
 }
 
 #define SOLID_COL_RADIUS 2000
-void make_tex_transition_vertices(Vtx *verts, f32 centerTransX, f32 centerTransY, f32 texTransRadius, 
+void make_tex_transition_vertices(Vtx *verts, f32 centerTransX, f32 centerTransY, f32 texTransRadius,
                                   s8 transTexType) {
-    
+
     s16 leftUV, rightUV, downUV, upUV;
 
     if (transTexType == TRANS_TYPE_MIRROR) {
@@ -60,8 +64,7 @@ void make_tex_transition_vertices(Vtx *verts, f32 centerTransX, f32 centerTransY
         rightUV = 31;
         downUV = 0;
         upUV = 63;
-    }
-    else {
+    } else {
         leftUV = 0;
         rightUV = 63;
         downUV = 0;
@@ -69,27 +72,34 @@ void make_tex_transition_vertices(Vtx *verts, f32 centerTransX, f32 centerTransY
     }
 
     // Shape texture
-    make_tex_transition_vertex(verts, 0, centerTransX, centerTransY, -texTransRadius, -texTransRadius, leftUV, upUV);
-    make_tex_transition_vertex(verts, 1, centerTransX, centerTransY, texTransRadius, -texTransRadius, rightUV, upUV);
-    make_tex_transition_vertex(verts, 2, centerTransX, centerTransY, texTransRadius, texTransRadius, rightUV, downUV);
-    make_tex_transition_vertex(verts, 3, centerTransX, centerTransY, -texTransRadius, texTransRadius, leftUV, downUV);
+    make_tex_transition_vertex(verts, 0, centerTransX, centerTransY, -texTransRadius, -texTransRadius,
+                               leftUV, upUV);
+    make_tex_transition_vertex(verts, 1, centerTransX, centerTransY, texTransRadius, -texTransRadius,
+                               rightUV, upUV);
+    make_tex_transition_vertex(verts, 2, centerTransX, centerTransY, texTransRadius, texTransRadius,
+                               rightUV, downUV);
+    make_tex_transition_vertex(verts, 3, centerTransX, centerTransY, -texTransRadius, texTransRadius,
+                               leftUV, downUV);
 
     // Solid color
-    make_tex_transition_vertex(verts, 4, centerTransX, centerTransY, -SOLID_COL_RADIUS, -SOLID_COL_RADIUS, 0, 0);
-    make_tex_transition_vertex(verts, 5, centerTransX, centerTransY, SOLID_COL_RADIUS, -SOLID_COL_RADIUS, 0, 0);
-    make_tex_transition_vertex(verts, 6, centerTransX, centerTransY, SOLID_COL_RADIUS, SOLID_COL_RADIUS, 0, 0);
-    make_tex_transition_vertex(verts, 7, centerTransX, centerTransY, -SOLID_COL_RADIUS, SOLID_COL_RADIUS, 0, 0);
+    make_tex_transition_vertex(verts, 4, centerTransX, centerTransY, -SOLID_COL_RADIUS,
+                               -SOLID_COL_RADIUS, 0, 0);
+    make_tex_transition_vertex(verts, 5, centerTransX, centerTransY, SOLID_COL_RADIUS,
+                               -SOLID_COL_RADIUS, 0, 0);
+    make_tex_transition_vertex(verts, 6, centerTransX, centerTransY, SOLID_COL_RADIUS, SOLID_COL_RADIUS,
+                               0, 0);
+    make_tex_transition_vertex(verts, 7, centerTransX, centerTransY, -SOLID_COL_RADIUS,
+                               SOLID_COL_RADIUS, 0, 0);
 }
 
 f32 calc_tex_transition_radius(u8 transTime, struct WarpTransitionData *transData) {
-    f32 amount = (f32) sTransitionFadeTimer / (f32) (transTime - 1);
+    f32 amount = transition_progress(transTime);
 
 #ifdef POLISHED_TRANSITIONS
     return smoothstep(transData->startTexRadius, transData->endTexRadius, amount);
 #else
     return lerpf(transData->startTexRadius, transData->endTexRadius, amount);
 #endif
-
 }
 
 f32 center_tex_transition_x(struct WarpTransitionData *transData, f32 posDistance, u16 texTransDir) {
@@ -104,7 +114,7 @@ f32 center_tex_transition_y(struct WarpTransitionData *transData, f32 posDistanc
     return y;
 }
 
-f32 calc_tex_transition_pos_distance(s8 transTime, struct WarpTransitionData *transData) {
+f32 calc_tex_transition_pos_distance(u8 transTime, struct WarpTransitionData *transData) {
     f32 startX = transData->startTexX;
     f32 startY = transData->startTexY;
     f32 endX = transData->endTexX;
@@ -112,7 +122,7 @@ f32 calc_tex_transition_pos_distance(s8 transTime, struct WarpTransitionData *tr
 
     f32 distance = sqrtf(sqr(startX - endX) + sqr(startY - endY));
 
-    f32 amount = (f32) sTransitionFadeTimer / (f32)(transTime - 1);
+    f32 amount = transition_progress(transTime);
 
     return distance * amount;
 }
@@ -128,7 +138,8 @@ u16 calc_tex_transition_direction(struct WarpTransitionData *transData) {
  * Called during render_screen_transition.
  * Handles shape transitions (such as the star, circle and Mario and bowser´s heads).
  */
-s32 render_textured_transition(u8 transTime, struct WarpTransitionData *transData, s8 texID, s8 transTexType) {
+s32 render_textured_transition(u8 transTime, struct WarpTransitionData *transData, s8 texID,
+                               s8 transTexType) {
     u16 texTransDir = calc_tex_transition_direction(transData);
 
     f32 posDistance = calc_tex_transition_pos_distance(transTime, transData);
@@ -156,20 +167,22 @@ s32 render_textured_transition(u8 transTime, struct WarpTransitionData *transDat
         gSPDisplayList(tempGfxHead++, dl_transition_draw_filled_region);
         gDPPipeSync(tempGfxHead++);
 
-        gDPSetCombineLERP(tempGfxHead++, 0, 0, 0, PRIMITIVE, 0, 0, 0, TEXEL0, 
-                                              0, 0, 0, PRIMITIVE, 0, 0, 0, TEXEL0);
+        gDPSetCombineLERP(tempGfxHead++, 0, 0, 0, PRIMITIVE, 0, 0, 0, TEXEL0, 0, 0, 0, PRIMITIVE, 0, 0,
+                          0, TEXEL0);
 
         gDPSetRenderMode(tempGfxHead++, G_RM_AA_XLU_SURF, G_RM_AA_XLU_SURF2);
         gDPSetTextureFilter(tempGfxHead++, G_TF_BILERP);
 
         switch (transTexType) {
             case TRANS_TYPE_MIRROR:
-                gDPLoadTextureBlock(tempGfxHead++, sTextureTransitionID[texID], G_IM_FMT_IA, G_IM_SIZ_8b, 32, 64, 0,
-                    G_TX_WRAP | G_TX_MIRROR, G_TX_WRAP | G_TX_MIRROR, 5, 6, G_TX_NOLOD, G_TX_NOLOD);
+                gDPLoadTextureBlock(tempGfxHead++, sTextureTransitionID[texID], G_IM_FMT_IA,
+                                    G_IM_SIZ_8b, 32, 64, 0, G_TX_WRAP | G_TX_MIRROR,
+                                    G_TX_WRAP | G_TX_MIRROR, 5, 6, G_TX_NOLOD, G_TX_NOLOD);
                 break;
             case TRANS_TYPE_CLAMP:
-                gDPLoadTextureBlock(tempGfxHead++, sTextureTransitionID[texID], G_IM_FMT_IA, G_IM_SIZ_8b, 64, 64, 0,
-                    G_TX_CLAMP, G_TX_CLAMP, 6, 6, G_TX_NOLOD, G_TX_NOLOD);
+                gDPLoadTextureBlock(tempGfxHead++, sTextureTransitionID[texID], G_IM_FMT_IA,
+                                    G_IM_SIZ_8b, 64, 64, 0, G_TX_CLAMP, G_TX_CLAMP, 6, 6, G_TX_NOLOD,
+                                    G_TX_NOLOD);
                 break;
         }
         gSPTexture(tempGfxHead++, 0xFFFF, 0xFFFF, 0, G_TX_RENDERTILE, G_ON);
@@ -220,17 +233,16 @@ s32 dl_transition_color(u8 transTime, struct WarpTransitionData *transData, u8 a
 }
 
 u8 set_transition_color_fade_alpha(s8 fadeType, u8 transTime) {
-    u8 time = 0;
-    f32 amount = (f32) sTransitionFadeTimer / (f32) (transTime - 1);
+    f32 amount = transition_progress(transTime);
+    // Preserve the original truncation to 8-bit alpha at intermediate frames.
     switch (fadeType) {
         case COLOR_TRANS_FADE_INTO_COLOR:
-            time = lerpf(0.f, 255.0f, amount);
-            break;
+            return (u8) lerpf(0.f, 255.0f, amount);
         case COLOR_TRANS_FADE_FROM_COLOR:
-            time = lerpf(255.0f, 0.f, amount);
-            break;
+            return (u8) lerpf(255.0f, 0.f, amount);
+        default:
+            return 0;
     }
-    return roundf(time);
 }
 
 s32 render_fade_transition_from_color(u8 transTime, struct WarpTransitionData *transData) {
@@ -247,42 +259,37 @@ s32 render_fade_transition_into_color(u8 transTime, struct WarpTransitionData *t
 
 /*
  * Called during rendering if gWarpTransition.isActive is on.
- * Handles solid colour transitions and shape transitions 
+ * Handles solid colour transitions and shape transitions
  * (such as the star, circle and Mario and bowser´s heads).
  */
 s32 render_screen_transition(s8 transType, u8 transTime, struct WarpTransitionData *transData) {
     switch (transType) {
         case WARP_TRANSITION_FADE_FROM_COLOR:
             return render_fade_transition_from_color(transTime, transData);
-            break;
         case WARP_TRANSITION_FADE_INTO_COLOR:
             return render_fade_transition_into_color(transTime, transData);
-            break;
-        
+
         case WARP_TRANSITION_FADE_FROM_STAR:
         case WARP_TRANSITION_FADE_INTO_STAR:
             return render_textured_transition(transTime, transData, TEX_TRANS_STAR, TRANS_TYPE_MIRROR);
-            break;
-        
+
         case WARP_TRANSITION_FADE_FROM_CIRCLE:
         case WARP_TRANSITION_FADE_INTO_CIRCLE:
-            return render_textured_transition(transTime, transData, TEX_TRANS_CIRCLE, TRANS_TYPE_MIRROR);
-            break;
-        
+            return render_textured_transition(transTime, transData, TEX_TRANS_CIRCLE,
+                                              TRANS_TYPE_MIRROR);
+
         case WARP_TRANSITION_FADE_FROM_MARIO:
         case WARP_TRANSITION_FADE_INTO_MARIO:
             return render_textured_transition(transTime, transData, TEX_TRANS_MARIO, TRANS_TYPE_CLAMP);
-            break;
-        
+
         case WARP_TRANSITION_FADE_FROM_BOWSER:
         case WARP_TRANSITION_FADE_INTO_BOWSER:
-            return render_textured_transition(transTime, transData, TEX_TRANS_BOWSER, TRANS_TYPE_MIRROR);
-            break;
+            return render_textured_transition(transTime, transData, TEX_TRANS_BOWSER,
+                                              TRANS_TYPE_MIRROR);
     }
 
     return FALSE;
 }
-
 
 Gfx *render_cannon_circle_base(void) {
 #ifdef WIDESCREEN
@@ -297,10 +304,10 @@ Gfx *render_cannon_circle_base(void) {
     if (verts != NULL && dlist != NULL) {
         gDPSetPrimColor(gDisplayListHead++, 0, 0, 0, 0, 0, 255);
 
-        make_simple_vertex(verts, 0,            0,             0, -1, -1152, 1824);
-        make_simple_vertex(verts, 1, SCREEN_WIDTH,             0, -1,  1152, 1824);
-        make_simple_vertex(verts, 2, SCREEN_WIDTH, SCREEN_HEIGHT, -1,  1152,  192);
-        make_simple_vertex(verts, 3,            0, SCREEN_HEIGHT, -1, -1152,  192);
+        make_simple_vertex(verts, 0, 0, 0, -1, -1152, 1824);
+        make_simple_vertex(verts, 1, SCREEN_WIDTH, 0, -1, 1152, 1824);
+        make_simple_vertex(verts, 2, SCREEN_WIDTH, SCREEN_HEIGHT, -1, 1152, 192);
+        make_simple_vertex(verts, 3, 0, SCREEN_HEIGHT, -1, -1152, 192);
 
 #ifdef WIDESCREEN
         // Render black rectangles outside the 4:3 area.
@@ -313,8 +320,9 @@ Gfx *render_cannon_circle_base(void) {
         gSPDisplayList(g++, dl_proj_mtx_fullscreen);
         gDPSetCombineMode(g++, G_CC_MODULATEIA_PRIM, G_CC_MODULATEIA_PRIM);
         gDPSetTextureFilter(g++, G_TF_BILERP);
-        gDPLoadTextureBlock(g++, sTextureTransitionID[TEX_TRANS_CIRCLE], G_IM_FMT_IA, G_IM_SIZ_8b, 32, 64, 0,
-            G_TX_WRAP | G_TX_MIRROR, G_TX_WRAP | G_TX_MIRROR, 5, 6, G_TX_NOLOD, G_TX_NOLOD);
+        gDPLoadTextureBlock(g++, sTextureTransitionID[TEX_TRANS_CIRCLE], G_IM_FMT_IA, G_IM_SIZ_8b, 32,
+                            64, 0, G_TX_WRAP | G_TX_MIRROR, G_TX_WRAP | G_TX_MIRROR, 5, 6, G_TX_NOLOD,
+                            G_TX_NOLOD);
         gSPTexture(g++, 0xFFFF, 0xFFFF, 0, G_TX_RENDERTILE, G_ON);
         gSPVertex(g++, VIRTUAL_TO_PHYSICAL(verts), 4, 0);
         gSPDisplayList(g++, dl_draw_quad_verts_0123);

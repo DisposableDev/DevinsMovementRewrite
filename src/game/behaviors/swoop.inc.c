@@ -26,7 +26,8 @@ static struct ObjectHitbox sSwoopHitbox = {
 static void swoop_act_idle(void) {
     cur_obj_init_animation_with_sound(1);
 
-    if (approach_f32_ptr(&o->header.gfx.scale[0], 1.0f, 0.05f) && o->oDistanceToMario < 1500.0f) {
+    if (approach_f32_ptr(&o->header.gfx.scale[0], 1.0f, 0.05f) && o->oDistanceToMario < 1500.0f
+        && !mario_is_using_door()) {
         if (cur_obj_rotate_yaw_toward(o->oAngleToMario, 800)) {
             cur_obj_play_sound_2(SOUND_OBJ2_SWOOP_WAKE_UP);
             o->oAction = SWOOP_ACT_MOVE;
@@ -62,7 +63,7 @@ static void swoop_act_move(void) {
     } else {
         if (o->oSwoopBonkCountdown != 0) {
             o->oSwoopBonkCountdown--;
-        } else if (o->oVelY != 0.0f) {
+        } else if (o->oVelY != 0.0f && !mario_is_using_door()) {
             // If we're not done swooping, turn toward mario. When between
             // 0 and 200 units above mario, increase speed and stop swooping
             o->oSwoopTargetYaw = o->oAngleToMario;
@@ -86,11 +87,11 @@ static void swoop_act_move(void) {
         obj_move_pitch_approach(o->oSwoopTargetPitch, 140);
 
         // Jitter yaw a bit
-        cur_obj_rotate_yaw_toward(o->oSwoopTargetYaw + (s32)(3000 * coss(4000 * gGlobalTimer)), 1200);
+        cur_obj_rotate_yaw_toward(o->oSwoopTargetYaw + (s32) (3000 * coss(4000 * gGlobalTimer)), 1200);
         obj_roll_to_match_yaw_turn(o->oSwoopTargetYaw, 0x3000, 500);
 
         // Jitter roll a bit
-        o->oFaceAngleRoll += (s32)(1000 * coss(20000 * gGlobalTimer));
+        o->oFaceAngleRoll += (s32) (1000 * coss(20000 * gGlobalTimer));
     }
 }
 
@@ -102,6 +103,15 @@ void bhv_swoop_update(void) {
 
     if (!(o->activeFlags & ACTIVE_FLAG_IN_DIFFERENT_ROOM)) {
         o->oDeathSound = SOUND_OBJ_SWOOP_DEATH;
+
+        if (o->oGroundTwirlStunDuration != 0) {
+            // Resolve the displaced hit or hazard before native AI can return home.
+            o->oGroundTwirlStunDuration = 0;
+            obj_check_attacks(&sSwoopHitbox, o->oAction);
+            if (o->activeFlags == ACTIVE_FLAG_DEACTIVATED) {
+                return;
+            }
+        }
 
         cur_obj_update_floor_and_walls();
 

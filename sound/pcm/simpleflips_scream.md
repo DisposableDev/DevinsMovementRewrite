@@ -23,8 +23,8 @@ ffmpeg -v error -i "$HOME/Documents/simpleflipsscream.wav" -ac 1 -ar 32000 -c:a 
 ffmpeg -v error -i "$HOME/Documents/simpleflipsscream.wav" -ac 1 -ar 30000 -c:a pcm_s16be -f s16be sound/pcm/simpleflips_scream_30k.s16be
 ```
 
-Only the matching output-rate variant is linked. `sound_data.s` provides the
-existing 1,296-byte zero tail for final mixer chunks and complete DMA fetches.
+The mixer uses the [active output rate](README.md). `sound_data.s` provides
+a 1,296-byte zero tail for final mixer chunks and complete DMA fetches.
 The clip streams from ROM into both dry channels; it does not allocate a full
 clip RAM buffer or consume a stealable SFX voice. Its independent audio-thread
 position has no game stop API, so ordinary voice stops, pause exits, warps and
@@ -33,7 +33,7 @@ other PCM quotes cannot cancel or restart it. Actual game reset clears it.
 The existing heavy-fall warning eligibility and once-per-fall flag precede the
 1/8192 roll. A successful start spends a game-thread latch until actual loading
 of a different save file or game reset. Same-file reloads, deaths, levels and
-character changes do not rearm it; the latch is not stored in EEPROM. Demo
+character changes do not rearm it. The latch exists only in RAM. Demo
 playback never rolls. An unavailable/busy stream falls back to the ordinary
 voice without spending the latch. The current US/JP/EU PCM path supports this
 clip; Shindou's separate audio ABI retains the ordinary scream.

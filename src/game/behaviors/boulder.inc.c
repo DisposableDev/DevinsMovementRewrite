@@ -67,7 +67,7 @@ void bhv_big_boulder_generator_loop(void) {
 #ifdef ENABLE_VANILLA_LEVEL_SPECIFIC_CHECKS
     if (!current_mario_room_check(4)
         || is_point_within_radius_of_mario(o->oPosX, o->oPosY, o->oPosZ, 1500)) {
-#else 
+#else
     if (is_point_within_radius_of_mario(o->oPosX, o->oPosY, o->oPosZ, 1500)) {
 #endif
         return;
@@ -76,12 +76,12 @@ void bhv_big_boulder_generator_loop(void) {
     if (is_point_within_radius_of_mario(o->oPosX, o->oPosY, o->oPosZ, 6000)) {
         if (!(o->oTimer & 0x3F)) {
             boulderObj = spawn_object(o, MODEL_HMC_ROLLING_ROCK, bhvBigBoulder);
-            boulderObj->oMoveAngleYaw = random_float() * 4096.0f;
+            boulderObj->oMoveAngleYaw = rng_bounded(RNG_ENVIRONMENT, 4096);
         }
     } else {
         if (!(o->oTimer & 0x7F)) {
             boulderObj = spawn_object(o, MODEL_HMC_ROLLING_ROCK, bhvBigBoulder);
-            boulderObj->oMoveAngleYaw = random_float() * 4096.0f;
+            boulderObj->oMoveAngleYaw = rng_bounded(RNG_ENVIRONMENT, 4096);
         }
     }
 }

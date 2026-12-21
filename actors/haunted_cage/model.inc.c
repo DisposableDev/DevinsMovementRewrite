@@ -6,12 +6,20 @@
 
 // 0x0500C288
 ALIGNED8 static const Texture haunted_cage_seg5_texture_0500C288[] = {
-#include "actors/haunted_cage/bbh_cage_floor.rgba16.inc.c"
+#include "actors/haunted_cage/bbh_cage_floor.rgba16.lossless_ci8.inc.c"
+};
+
+ALIGNED8 static const Texture haunted_cage_seg5_texture_0500C288_tlut[] = {
+#include "actors/haunted_cage/bbh_cage_floor.rgba16.lossless_ci8.pal"
 };
 
 // 0x0500CA88
 ALIGNED8 static const Texture haunted_cage_seg5_texture_0500CA88[] = {
-#include "actors/haunted_cage/bbh_cage_double_ornament.rgba16.inc.c"
+#include "actors/haunted_cage/bbh_cage_double_ornament.rgba16.lossless_ci8.inc.c"
+};
+
+ALIGNED8 static const Texture haunted_cage_seg5_texture_0500CA88_tlut[] = {
+#include "actors/haunted_cage/bbh_cage_double_ornament.rgba16.lossless_ci8.pal"
 };
 
 // 0x0500D288
@@ -26,7 +34,11 @@ ALIGNED8 static const Texture haunted_cage_seg5_texture_0500D688[] = {
 
 // 0x0500DA88
 ALIGNED8 static const Texture haunted_cage_seg5_texture_0500DA88[] = {
-#include "actors/haunted_cage/bbh_cage_bars.rgba16.inc.c"
+#include "actors/haunted_cage/bbh_cage_bars.rgba16.lossless_ci8.inc.c"
+};
+
+ALIGNED8 static const Texture haunted_cage_seg5_texture_0500DA88_tlut[] = {
+#include "actors/haunted_cage/bbh_cage_bars.rgba16.lossless_ci8.pal"
 };
 
 // 0x0500EA88
@@ -282,9 +294,10 @@ const Gfx haunted_cage_seg5_dl_0500F4C8[] = {
 
 // 0x0500F660 - 0x0500F760
 const Gfx haunted_cage_seg5_dl_0500F660[] = {
-    gsDPSetTextureImage(G_IM_FMT_RGBA, G_IM_SIZ_16b, 1, haunted_cage_seg5_texture_0500CA88),
-    gsDPLoadSync(),
-    gsDPLoadBlock(G_TX_LOADTILE, 0, 0, 32 * 32 - 1, CALC_DXT(32, G_IM_SIZ_16b_BYTES)),
+    gsDPPipeSync(),
+    gsDPLoadTLUT_pal256(haunted_cage_seg5_texture_0500CA88_tlut),
+    gsDPSetTextureLUT(G_TT_RGBA16),
+    gsDPLoadTextureBlock(haunted_cage_seg5_texture_0500CA88, G_IM_FMT_CI, G_IM_SIZ_8b, 32, 32, 0, G_TX_WRAP | G_TX_NOMIRROR, G_TX_CLAMP, 5, 5, G_TX_NOLOD, G_TX_NOLOD),
     gsSPVertex(haunted_cage_seg5_vertex_0500F008, 16, 0),
     gsSP2Triangles( 0,  1,  2, 0x0,  3,  4,  5, 0x0),
     gsSP2Triangles( 6,  7,  8, 0x0,  3,  9,  4, 0x0),
@@ -301,20 +314,29 @@ const Gfx haunted_cage_seg5_dl_0500F660[] = {
     gsSP2Triangles( 0,  1,  2, 0x0,  3,  4,  5, 0x0),
     gsSP2Triangles( 6,  7,  8, 0x0,  9, 10, 11, 0x0),
     gsSP2Triangles(12, 13, 14, 0x0, 15, 12, 14, 0x0),
+    gsDPPipeSync(),
+    gsDPSetTextureLUT(G_TT_NONE),
+    gsDPSetTile(G_IM_FMT_RGBA, G_IM_SIZ_16b, 0, 0, G_TX_LOADTILE, 0, G_TX_WRAP | G_TX_NOMIRROR, G_TX_NOMASK, G_TX_NOLOD, G_TX_WRAP | G_TX_NOMIRROR, G_TX_NOMASK, G_TX_NOLOD),
+    gsDPSetTile(G_IM_FMT_RGBA, G_IM_SIZ_16b, 8, 0, G_TX_RENDERTILE, 0, G_TX_CLAMP, 5, G_TX_NOLOD, G_TX_WRAP | G_TX_NOMIRROR, 5, G_TX_NOLOD),
     gsSPEndDisplayList(),
 };
 
 // 0x0500F760 - 0x0500F7D8
 const Gfx haunted_cage_seg5_dl_0500F760[] = {
-    gsDPSetTextureImage(G_IM_FMT_RGBA, G_IM_SIZ_16b, 1, haunted_cage_seg5_texture_0500C288),
-    gsDPLoadSync(),
-    gsDPLoadBlock(G_TX_LOADTILE, 0, 0, 32 * 32 - 1, CALC_DXT(32, G_IM_SIZ_16b_BYTES)),
+    gsDPPipeSync(),
+    gsDPLoadTLUT_pal256(haunted_cage_seg5_texture_0500C288_tlut),
+    gsDPSetTextureLUT(G_TT_RGBA16),
+    gsDPLoadTextureBlock(haunted_cage_seg5_texture_0500C288, G_IM_FMT_CI, G_IM_SIZ_8b, 32, 32, 0, G_TX_WRAP | G_TX_NOMIRROR, G_TX_WRAP | G_TX_NOMIRROR, 5, 5, G_TX_NOLOD, G_TX_NOLOD),
     gsSPVertex(haunted_cage_seg5_vertex_0500F408, 12, 0),
     gsSP2Triangles( 0,  1,  2, 0x0,  0,  3,  1, 0x0),
     gsSP2Triangles( 0,  4,  5, 0x0,  0,  5,  3, 0x0),
     gsSP2Triangles( 0,  6,  7, 0x0,  0,  8,  6, 0x0),
     gsSP2Triangles( 0,  7,  9, 0x0,  0, 10,  8, 0x0),
     gsSP2Triangles( 0, 11, 10, 0x0,  0,  2, 11, 0x0),
+    gsDPPipeSync(),
+    gsDPSetTextureLUT(G_TT_NONE),
+    gsDPSetTile(G_IM_FMT_RGBA, G_IM_SIZ_16b, 0, 0, G_TX_LOADTILE, 0, G_TX_WRAP | G_TX_NOMIRROR, G_TX_NOMASK, G_TX_NOLOD, G_TX_WRAP | G_TX_NOMIRROR, G_TX_NOMASK, G_TX_NOLOD),
+    gsDPSetTile(G_IM_FMT_RGBA, G_IM_SIZ_16b, 8, 0, G_TX_RENDERTILE, 0, G_TX_WRAP | G_TX_NOMIRROR, 5, G_TX_NOLOD, G_TX_WRAP | G_TX_NOMIRROR, 5, G_TX_NOLOD),
     gsSPEndDisplayList(),
 };
 
@@ -514,9 +536,10 @@ static const Vtx haunted_cage_seg5_vertex_0500FF80[] = {
 
 // 0x0500FFF0 - 0x05010100
 const Gfx haunted_cage_seg5_dl_0500FFF0[] = {
-    gsDPSetTextureImage(G_IM_FMT_RGBA, G_IM_SIZ_16b, 1, haunted_cage_seg5_texture_0500DA88),
-    gsDPLoadSync(),
-    gsDPLoadBlock(G_TX_LOADTILE, 0, 0, 32 * 32 - 1, CALC_DXT(32, G_IM_SIZ_16b_BYTES)),
+    gsDPPipeSync(),
+    gsDPLoadTLUT_pal256(haunted_cage_seg5_texture_0500DA88_tlut),
+    gsDPSetTextureLUT(G_TT_RGBA16),
+    gsDPLoadTextureBlock(haunted_cage_seg5_texture_0500DA88, G_IM_FMT_CI, G_IM_SIZ_8b, 32, 32, 0, G_TX_WRAP | G_TX_NOMIRROR, G_TX_WRAP | G_TX_NOMIRROR, 5, 5, G_TX_NOLOD, G_TX_NOLOD),
     gsSPLightColor(LIGHT_1, 0xb2b2b2ff),
     gsSPLightColor(LIGHT_2, 0x2c2c2cff),
     gsSPVertex(haunted_cage_seg5_vertex_0500FCB0, 15, 0),
@@ -536,6 +559,10 @@ const Gfx haunted_cage_seg5_dl_0500FFF0[] = {
     gsSPVertex(haunted_cage_seg5_vertex_0500FF80, 7, 0),
     gsSP2Triangles( 0,  1,  2, 0x0,  3,  4,  5, 0x0),
     gsSP1Triangle( 3,  5,  6, 0x0),
+    gsDPPipeSync(),
+    gsDPSetTextureLUT(G_TT_NONE),
+    gsDPSetTile(G_IM_FMT_RGBA, G_IM_SIZ_16b, 0, 0, G_TX_LOADTILE, 0, G_TX_WRAP | G_TX_NOMIRROR, G_TX_NOMASK, G_TX_NOLOD, G_TX_WRAP | G_TX_NOMIRROR, G_TX_NOMASK, G_TX_NOLOD),
+    gsDPSetTile(G_IM_FMT_RGBA, G_IM_SIZ_16b, 8, 0, G_TX_RENDERTILE, 0, G_TX_WRAP | G_TX_NOMIRROR, 5, G_TX_NOLOD, G_TX_WRAP | G_TX_NOMIRROR, 5, G_TX_NOLOD),
     gsSPEndDisplayList(),
 };
 

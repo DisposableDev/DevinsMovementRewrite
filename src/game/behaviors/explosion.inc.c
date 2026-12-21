@@ -1,7 +1,8 @@
 // explosion.inc.c
 
 void bhv_explosion_init(void) {
-    s32 punchBlast = o->oBehParams2ndByte == HE_THICC_PUNCH_EXPLOSION && o->parentObj == gMarioObject;
+    s32 punchBlast =
+        o->oBehParams2ndByte == NEW_BROTHER_PUNCH_EXPLOSION && o->parentObj == gMarioObject;
     // Mario-triggered Bowser mines already applied their contact damage.
     if (punchBlast
         || (o->oBehParams2ndByte == 1 && o->parentObj != NULL
@@ -9,8 +10,14 @@ void bhv_explosion_init(void) {
         o->oInteractType = 0;
         cur_obj_become_intangible();
     }
-    create_sound_spawner(SOUND_GENERAL2_BOBOMB_EXPLOSION);
-    // The punch already owns its tuned HE THICC impact shake.
+    if (punchBlast && particle_budget_free_slots() == 0
+        && particle_budget_select(PARTICLE_PRIORITY_REQUIRED, o) == NULL) {
+        // The optional visual may take the last slot; Mario keeps this fallback source alive.
+        play_sound(SOUND_GENERAL2_BOBOMB_EXPLOSION, gMarioObject->header.gfx.cameraToObject);
+    } else {
+        create_sound_spawner(SOUND_GENERAL2_BOBOMB_EXPLOSION);
+    }
+    // The punch already owns its tuned new brother impact shake.
     if (!punchBlast) {
         set_environmental_camera_shake(SHAKE_ENV_EXPLOSION);
     }
@@ -53,10 +60,10 @@ void bhv_bobomb_bully_death_smoke_init(void) {
 void bhv_bobomb_explosion_bubble_init(void) {
     obj_scale_xyz(o, 2.0f, 2.0f, 1.0f);
 
-    o->oBobombExpBubGfxExpRateX = (s32)(random_float() * 2048.0f) + 0x800;
-    o->oBobombExpBubGfxExpRateY = (s32)(random_float() * 2048.0f) + 0x800;
+    o->oBobombExpBubGfxExpRateX = (s32) (random_float() * 2048.0f) + 0x800;
+    o->oBobombExpBubGfxExpRateY = (s32) (random_float() * 2048.0f) + 0x800;
     o->oTimer = random_float() * 10.0f;
-    o->oVelY = (s32)(random_float() * 4.0f) + 4;
+    o->oVelY = (s32) (random_float() * 4.0f) + 4;
 }
 
 void bhv_bobomb_explosion_bubble_loop(void) {

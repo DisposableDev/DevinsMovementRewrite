@@ -64,7 +64,7 @@ void yoshi_walk_loop(void) {
 
 void yoshi_idle_loop(void) {
     if (o->oTimer > 90) {
-        s16 chosenHome = random_float() * 3.99f;
+        s16 chosenHome = rng_bounded(RNG_GAMEPLAY, 4);
 
         if (o->oYoshiChosenHome == chosenHome) {
             return;
@@ -85,8 +85,8 @@ void yoshi_idle_loop(void) {
     }
 
     // Credits; Yoshi appears at this position overlooking the castle near the end of the credits
-    if (gPlayerCameraState->cameraEvent == CAM_EVENT_START_ENDING ||
-        gPlayerCameraState->cameraEvent == CAM_EVENT_START_END_WAVING) {
+    if (gPlayerCameraState->cameraEvent == CAM_EVENT_START_ENDING
+        || gPlayerCameraState->cameraEvent == CAM_EVENT_START_END_WAVING) {
         o->oAction = YOSHI_ACT_CREDITS;
         o->oPosX = -1798.0f;
         o->oPosY = 3174.0f;

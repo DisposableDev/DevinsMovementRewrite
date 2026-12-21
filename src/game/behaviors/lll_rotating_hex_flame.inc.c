@@ -1,7 +1,8 @@
 // lll_rotating_hex_flame.inc.c
 
 void bhv_lll_rotating_hex_flame_loop(void) {
-    cur_obj_set_pos_relative(o->parentObj, o->oLllRotatingHexFlameRelativePosX, o->oLllRotatingHexFlameRelativePosY, o->oLllRotatingHexFlameRelativePosZ);
+    cur_obj_set_pos_relative(o->parentObj, o->oLllRotatingHexFlameRelativePosX,
+                             o->oLllRotatingHexFlameRelativePosY, o->oLllRotatingHexFlameRelativePosZ);
 
     o->oPosY = o->parentObj->oPosY + 100.0f;
 

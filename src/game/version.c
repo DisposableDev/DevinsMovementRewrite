@@ -5,4 +5,4 @@
 char __username__[] = __USERNAME__;
 #endif
 char __compiler__[] = __COMPILER__;
-char __linker__[]   = __LINKER__;
+char __linker__[] = __LINKER__;

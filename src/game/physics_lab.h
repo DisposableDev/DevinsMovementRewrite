@@ -42,6 +42,8 @@ s32 physics_lab_enemy_in_view(const struct PhysicsLabRenderSection *bounds);
 // Shared audited enemy sleeping; extra aggressive policies remain Lab-only.
 void enemy_sleep_init(struct Object *obj);
 s32 enemy_should_sleep(struct Object *obj);
+// After a required update, keep distant idle enemies hidden until they enter wake range.
+s32 enemy_should_defer_reveal(struct Object *obj);
 // Refresh the validated owner's visibility history; TRUE means this model must stay hidden.
 // Call before enemy_should_sleep so its reveal guards read current history.
 s32 physics_lab_update_enemy_hidden_state(struct Object *obj);

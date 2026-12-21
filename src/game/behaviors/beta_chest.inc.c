@@ -21,7 +21,7 @@ void bhv_beta_chest_bottom_init(void) {
     // a point with different yaws. Maybe this feature was lazily
     // cancelled by setting the yaw to 0, right before this beta
     // object was discarded?
-    o->oMoveAngleYaw = random_u16();
+    o->oMoveAngleYaw = rng_u16(RNG_GAMEPLAY);
     o->oMoveAngleYaw = 0;
 
     // Spawn the chest lid 97 units in the +Y direction and 77 units in the -Z direction.

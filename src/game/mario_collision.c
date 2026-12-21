@@ -7,6 +7,7 @@
 #include "engine/surface_load.h"
 #include "engine/surface_query.h"
 #include "mario_collision.h"
+#include "level_update.h"
 #include "object_list_processor.h"
 
 // Reject empty stretches of the movement corridor before using the more
@@ -89,8 +90,8 @@ static s32 mario_wall_near_movement_path(struct MarioState *m, f32 dx, f32 dy, f
 #define MARIO_WALL_CACHE_Y_MARGIN 64.0f
 #define MARIO_WALL_CACHE_XZ_MARGIN 50.0f
 #define MARIO_WALL_CACHE_MAX_RADIUS 50.0f
-// The edge solver grows its effective reach by 0.01 per hit. A cache holds
-// at most 256 nodes, so two extra units cover every push in one cached query.
+// Edge reach starts one unit inside the radius and grows by 0.01 per hit.
+// At most 256 copied nodes keep the extra reach below two units per query.
 #define MARIO_WALL_CACHE_EDGE_MARGIN 2.0f
 
 // This is reset for each ground or air movement pass. Keeping the copied nodes
@@ -164,10 +165,11 @@ static s32 mario_cache_wall_list(struct SurfaceQueryIterator candidates, struct 
 static void mario_build_wall_candidate_cache(Vec3f pos) {
     s32 x = pos[0];
     s32 z = pos[2];
-    s32 minCellX = GET_CELL_COORD(x - 50.0f);
-    s32 maxCellX = GET_CELL_COORD(x + 50.0f);
-    s32 minCellZ = GET_CELL_COORD(z - 50.0f);
-    s32 maxCellZ = GET_CELL_COORD(z + 50.0f);
+    s32 minCellX = GET_CELL_COORD(x - MARIO_WALL_CACHE_MAX_RADIUS);
+    s32 maxCellX = GET_CELL_COORD(x + MARIO_WALL_CACHE_MAX_RADIUS);
+    s32 minCellZ = GET_CELL_COORD(z - MARIO_WALL_CACHE_MAX_RADIUS);
+    s32 maxCellZ = GET_CELL_COORD(z + MARIO_WALL_CACHE_MAX_RADIUS);
+    const s32 boundaryRadius = (s32) MARIO_WALL_CACHE_MAX_RADIUS;
     s32 cellX, cellZ;
 
     sMarioWallCandidateCache.initialized = TRUE;
@@ -194,7 +196,8 @@ static void mario_build_wall_candidate_cache(Vec3f pos) {
     sMarioWallCandidateCache.view.cellCountZ = maxCellZ - minCellZ + 1;
     sMarioWallCandidateCache.view.cells = sMarioWallCandidateCache.cells;
 
-    if (is_outside_level_bounds(x - 50, z - 50) || is_outside_level_bounds(x + 50, z + 50)
+    if (is_outside_level_bounds(x - boundaryRadius, z - boundaryRadius)
+        || is_outside_level_bounds(x + boundaryRadius, z + boundaryRadius)
         || sMarioWallCandidateCache.view.cellCountX <= 0
         || sMarioWallCandidateCache.view.cellCountZ <= 0
         || sMarioWallCandidateCache.view.cellCountX * sMarioWallCandidateCache.view.cellCountZ
@@ -490,6 +493,12 @@ s32 mario_resolve_air_step_floor_side(struct MarioState *m, Vec3f nextPos,
 void mario_resolve_air_step_walls(struct MarioState *m, Vec3f nextPos, s32 checkCrossedWalls,
                                   struct WallCollisionData *lowerWall,
                                   struct WallCollisionData *upperWall) {
+#ifdef ENABLE_VANILLA_LEVEL_SPECIFIC_CHECKS
+    if (castle_stairs_painting_step(m, nextPos)) {
+        mario_skip_wall_collisions(lowerWall, upperWall);
+        return;
+    }
+#endif
     if (checkCrossedWalls) {
         mario_resolve_wall_collisions(nextPos, 150.0f, 50.0f, upperWall);
         mario_resolve_wall_collisions(nextPos, 30.0f, 50.0f, lowerWall);

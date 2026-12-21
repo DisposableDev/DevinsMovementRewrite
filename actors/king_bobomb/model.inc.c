@@ -43,7 +43,11 @@ UNUSED ALIGNED8 static const Texture king_bobomb_seg5_texture_eyes_blink[] = {
 
 // 0x05005878
 ALIGNED8 static const Texture king_bobomb_seg5_texture_hand[] = {
-#include "actors/king_bobomb/king_bob-omb_hand.rgba16.inc.c"
+#include "actors/king_bobomb/king_bob-omb_hand.rgba16.lossless_ci8.inc.c"
+};
+
+ALIGNED8 static const Texture king_bobomb_seg5_texture_hand_tlut[] = {
+#include "actors/king_bobomb/king_bob-omb_hand.rgba16.lossless_ci8.pal"
 };
 
 // 0x05006078
@@ -58,12 +62,20 @@ ALIGNED8 static const Texture king_bobomb_seg5_texture_crown_rim[] = {
 
 // 0x05008478
 ALIGNED8 static const Texture king_bobomb_seg5_texture_left_side[] = {
-#include "actors/king_bobomb/king_bob-omb_left_side.rgba16.inc.c"
+#include "actors/king_bobomb/king_bob-omb_left_side.rgba16.lossless_ci8.inc.c"
+};
+
+ALIGNED8 static const Texture king_bobomb_seg5_texture_left_side_tlut[] = {
+#include "actors/king_bobomb/king_bob-omb_left_side.rgba16.lossless_ci8.pal"
 };
 
 // 0x05009478
 ALIGNED8 static const Texture king_bobomb_seg5_texture_right_side[] = {
-#include "actors/king_bobomb/king_bob-omb_right_side.rgba16.inc.c"
+#include "actors/king_bobomb/king_bob-omb_right_side.rgba16.lossless_ci8.inc.c"
+};
+
+ALIGNED8 static const Texture king_bobomb_seg5_texture_right_side_tlut[] = {
+#include "actors/king_bobomb/king_bob-omb_right_side.rgba16.lossless_ci8.pal"
 };
 
 // 0x0500A478
@@ -148,11 +160,16 @@ static const Vtx king_bobomb_seg5_vertex_0500A648[] = {
 
 // 0x0500A688 - 0x0500A6C0
 const Gfx king_bobomb_seg5_dl_0500A688[] = {
-    gsDPSetTextureImage(G_IM_FMT_RGBA, G_IM_SIZ_16b, 1, king_bobomb_seg5_texture_hand),
-    gsDPLoadSync(),
-    gsDPLoadBlock(G_TX_LOADTILE, 0, 0, 32 * 32 - 1, CALC_DXT(32, G_IM_SIZ_16b_BYTES)),
+    gsDPPipeSync(),
+    gsDPLoadTLUT_pal256(king_bobomb_seg5_texture_hand_tlut),
+    gsDPSetTextureLUT(G_TT_RGBA16),
+    gsDPLoadTextureBlock(king_bobomb_seg5_texture_hand, G_IM_FMT_CI, G_IM_SIZ_8b, 32, 32, 0, G_TX_CLAMP, G_TX_CLAMP, 5, 5, G_TX_NOLOD, G_TX_NOLOD),
     gsSPVertex(king_bobomb_seg5_vertex_0500A648, 4, 0),
     gsSP2Triangles( 0,  1,  2, 0x0,  0,  2,  3, 0x0),
+    gsDPPipeSync(),
+    gsDPSetTextureLUT(G_TT_NONE),
+    gsDPSetTile(G_IM_FMT_RGBA, G_IM_SIZ_16b, 0, 0, G_TX_LOADTILE, 0, G_TX_WRAP | G_TX_NOMIRROR, G_TX_NOMASK, G_TX_NOLOD, G_TX_WRAP | G_TX_NOMIRROR, G_TX_NOMASK, G_TX_NOLOD),
+    gsDPSetTile(G_IM_FMT_RGBA, G_IM_SIZ_16b, 8, 0, G_TX_RENDERTILE, 0, G_TX_CLAMP, 5, G_TX_NOLOD, G_TX_CLAMP, 5, G_TX_NOLOD),
     gsSPEndDisplayList(),
 };
 
@@ -256,11 +273,16 @@ static const Vtx king_bobomb_seg5_vertex_0500A900[] = {
 
 // 0x0500A940 - 0x0500A978
 const Gfx king_bobomb_seg5_dl_0500A940[] = {
-    gsDPSetTextureImage(G_IM_FMT_RGBA, G_IM_SIZ_16b, 1, king_bobomb_seg5_texture_hand),
-    gsDPLoadSync(),
-    gsDPLoadBlock(G_TX_LOADTILE, 0, 0, 32 * 32 - 1, CALC_DXT(32, G_IM_SIZ_16b_BYTES)),
+    gsDPPipeSync(),
+    gsDPLoadTLUT_pal256(king_bobomb_seg5_texture_hand_tlut),
+    gsDPSetTextureLUT(G_TT_RGBA16),
+    gsDPLoadTextureBlock(king_bobomb_seg5_texture_hand, G_IM_FMT_CI, G_IM_SIZ_8b, 32, 32, 0, G_TX_CLAMP, G_TX_CLAMP, 5, 5, G_TX_NOLOD, G_TX_NOLOD),
     gsSPVertex(king_bobomb_seg5_vertex_0500A900, 4, 0),
     gsSP2Triangles( 0,  1,  2, 0x0,  0,  2,  3, 0x0),
+    gsDPPipeSync(),
+    gsDPSetTextureLUT(G_TT_NONE),
+    gsDPSetTile(G_IM_FMT_RGBA, G_IM_SIZ_16b, 0, 0, G_TX_LOADTILE, 0, G_TX_WRAP | G_TX_NOMIRROR, G_TX_NOMASK, G_TX_NOLOD, G_TX_WRAP | G_TX_NOMIRROR, G_TX_NOMASK, G_TX_NOLOD),
+    gsDPSetTile(G_IM_FMT_RGBA, G_IM_SIZ_16b, 8, 0, G_TX_RENDERTILE, 0, G_TX_CLAMP, 5, G_TX_NOLOD, G_TX_CLAMP, 5, G_TX_NOLOD),
     gsSPEndDisplayList(),
 };
 
@@ -452,21 +474,31 @@ static const Vtx king_bobomb_seg5_vertex_body_right_side[] = {
 
 // 0x0500B118 - 0x0500B150
 const Gfx king_bobomb_seg5_sub_dl_body_left_side[] = {
-    gsDPSetTextureImage(G_IM_FMT_RGBA, G_IM_SIZ_16b, 1, king_bobomb_seg5_texture_left_side),
-    gsDPLoadSync(),
-    gsDPLoadBlock(G_TX_LOADTILE, 0, 0, 32 * 64 - 1, CALC_DXT(32, G_IM_SIZ_16b_BYTES)),
+    gsDPPipeSync(),
+    gsDPLoadTLUT_pal256(king_bobomb_seg5_texture_left_side_tlut),
+    gsDPSetTextureLUT(G_TT_RGBA16),
+    gsDPLoadTextureBlock(king_bobomb_seg5_texture_left_side, G_IM_FMT_CI, G_IM_SIZ_8b, 32, 64, 0, G_TX_CLAMP, G_TX_CLAMP, 5, 6, G_TX_NOLOD, G_TX_NOLOD),
     gsSPVertex(king_bobomb_seg5_vertex_body_left_side, 4, 0),
     gsSP2Triangles( 0,  1,  2, 0x0,  0,  3,  1, 0x0),
+    gsDPPipeSync(),
+    gsDPSetTextureLUT(G_TT_NONE),
+    gsDPSetTile(G_IM_FMT_RGBA, G_IM_SIZ_16b, 0, 0, G_TX_LOADTILE, 0, G_TX_WRAP | G_TX_NOMIRROR, G_TX_NOMASK, G_TX_NOLOD, G_TX_WRAP | G_TX_NOMIRROR, G_TX_NOMASK, G_TX_NOLOD),
+    gsDPSetTile(G_IM_FMT_RGBA, G_IM_SIZ_16b, 8, 0, G_TX_RENDERTILE, 0, G_TX_CLAMP, 6, G_TX_NOLOD, G_TX_CLAMP, 5, G_TX_NOLOD),
     gsSPEndDisplayList(),
 };
 
 // 0x0500B150 - 0x0500B188
 const Gfx king_bobomb_seg5_sub_dl_body_right_side[] = {
-    gsDPSetTextureImage(G_IM_FMT_RGBA, G_IM_SIZ_16b, 1, king_bobomb_seg5_texture_right_side),
-    gsDPLoadSync(),
-    gsDPLoadBlock(G_TX_LOADTILE, 0, 0, 32 * 64 - 1, CALC_DXT(32, G_IM_SIZ_16b_BYTES)),
+    gsDPPipeSync(),
+    gsDPLoadTLUT_pal256(king_bobomb_seg5_texture_right_side_tlut),
+    gsDPSetTextureLUT(G_TT_RGBA16),
+    gsDPLoadTextureBlock(king_bobomb_seg5_texture_right_side, G_IM_FMT_CI, G_IM_SIZ_8b, 32, 64, 0, G_TX_CLAMP, G_TX_CLAMP, 5, 6, G_TX_NOLOD, G_TX_NOLOD),
     gsSPVertex(king_bobomb_seg5_vertex_body_right_side, 4, 0),
     gsSP2Triangles( 0,  1,  2, 0x0,  0,  3,  1, 0x0),
+    gsDPPipeSync(),
+    gsDPSetTextureLUT(G_TT_NONE),
+    gsDPSetTile(G_IM_FMT_RGBA, G_IM_SIZ_16b, 0, 0, G_TX_LOADTILE, 0, G_TX_WRAP | G_TX_NOMIRROR, G_TX_NOMASK, G_TX_NOLOD, G_TX_WRAP | G_TX_NOMIRROR, G_TX_NOMASK, G_TX_NOLOD),
+    gsDPSetTile(G_IM_FMT_RGBA, G_IM_SIZ_16b, 8, 0, G_TX_RENDERTILE, 0, G_TX_CLAMP, 6, G_TX_NOLOD, G_TX_CLAMP, 5, G_TX_NOLOD),
     gsSPEndDisplayList(),
 };
 

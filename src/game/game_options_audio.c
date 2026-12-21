@@ -9,13 +9,16 @@ f32 game_options_music_gain(void) {
     return game_options_get(GO_MUSIC_VOLUME) * 0.01f;
 }
 
-f32 game_options_effects_gain(s32 voice) {
-    (void) voice;
+f32 game_options_effects_gain(void) {
     return game_options_get(GO_SFX_VOLUME) * 0.01f;
 }
 
+f32 game_options_mario_voice_gain(void) {
+    return game_options_get(GO_VOICE_VOLUME) * 0.01f;
+}
+
 f32 game_options_health_warning_gain(void) {
-    return game_options_get(GO_HEALTH_WARNING) ? game_options_effects_gain(0) : 0.0f;
+    return game_options_get(GO_HEALTH_WARNING) ? game_options_effects_gain() : 0.0f;
 }
 
 f32 game_options_pause_gain(void) {

@@ -20,46 +20,50 @@ Gfx *geo_envfx_main(s32 callContext, struct GraphNode *node, Mat4 mtxf) {
     Vec3s marioPos;
     Vec3s camFrom;
     Vec3s camTo;
-    void *particleList;
+    Gfx *particleList;
     Gfx *gfx = NULL;
 
     if (callContext == GEO_CONTEXT_RENDER && gCurGraphNodeCamera != NULL) {
         struct GraphNodeGenerated *execNode = (struct GraphNodeGenerated *) node;
-        u32 *params = &execNode->parameter; // accessed a s32 as 2 u16s by pointing to the variable and
-                                            // casting to a local struct as necessary.
+        // The upper half tracks the last update, the lower half holds the effect mode.
+        u32 *params = &execNode->parameter;
 
         if (GET_HIGH_U16_OF_32(*params) != gAreaUpdateCounter) {
-            s32 snowMode = GET_LOW_U16_OF_32(*params);
+            s32 effectMode = GET_LOW_U16_OF_32(*params);
 
+            // A skipped draw must not advance particles again during a second render pass.
+            SET_HIGH_U16_OF_32(*params, gAreaUpdateCounter);
             // Mission 1 has no emitter. In later missions, a distant emitter
             // also requests zero bubbles; neither case needs effect setup.
-            if (gCurrLevelNum == LEVEL_JRB && snowMode == ENVFX_JETSTREAM_BUBBLES
+            if (gCurrLevelNum == LEVEL_JRB && effectMode == ENVFX_JETSTREAM_BUBBLES
                 && (gCurrActNum == 1 || gEnvFxBubbleConfig[ENVFX_STATE_PARTICLECOUNT] == 0)) {
-                SET_HIGH_U16_OF_32(*params, gAreaUpdateCounter);
                 return NULL;
             }
 
             vec3f_to_vec3s(camTo, gCurGraphNodeCamera->focus);
             vec3f_to_vec3s(camFrom, gCurGraphNodeCamera->pos);
             vec3f_to_vec3s(marioPos, gPlayerCameraState->pos);
-            particleList = envfx_update_particles(snowMode, marioPos, camTo, camFrom);
+            particleList = envfx_update_particles(effectMode, marioPos, camTo, camFrom);
             if (particleList != NULL) {
-                Mtx *mtx = alloc_display_list(sizeof(*mtx));
-
-                gfx = alloc_display_list(2 * sizeof(*gfx));
-                mtxf_to_mtx(mtx, mtxf);
-                gSPMatrix(&gfx[0], VIRTUAL_TO_PHYSICAL(mtx), G_MTX_MODELVIEW | G_MTX_LOAD | G_MTX_NOPUSH);
+                struct {
+                    Gfx commands[2];
+                    Mtx modelview;
+                } *draw = alloc_display_list(sizeof(*draw));
+                if (draw == NULL) {
+                    return NULL;
+                }
+                gfx = draw->commands;
+                mtxf_to_mtx(&draw->modelview, mtxf);
+                gSPMatrix(&gfx[0], VIRTUAL_TO_PHYSICAL(&draw->modelview),
+                          G_MTX_MODELVIEW | G_MTX_LOAD | G_MTX_NOPUSH);
                 gSPBranchList(&gfx[1], VIRTUAL_TO_PHYSICAL(particleList));
                 SET_GRAPH_NODE_LAYER(execNode->fnNode.node.flags, LAYER_OCCLUDE_SILHOUETTE_ALPHA);
             }
-            SET_HIGH_U16_OF_32(*params, gAreaUpdateCounter);
         }
-    } else if (callContext == GEO_CONTEXT_AREA_INIT) {
-        // Give these arguments some dummy values. Not used in ENVFX_MODE_NONE
-        vec3s_copy(camTo, gVec3sZero);
-        vec3s_copy(camFrom, gVec3sZero);
-        vec3s_copy(marioPos, gVec3sZero);
-        envfx_update_particles(ENVFX_MODE_NONE, marioPos, camTo, camFrom);
+    } else if (callContext == GEO_CONTEXT_AREA_INIT
+               || (callContext == GEO_CONTEXT_AREA_UNLOAD && gCurrLevelNum == LEVEL_DDD)) {
+        // DDD's instant warp changes jet timing without changing the effect mode.
+        envfx_reset();
     }
 
     return gfx;
@@ -80,7 +84,8 @@ Gfx *geo_skybox_main(s32 callContext, struct GraphNode *node, UNUSED Mat4 *mtx) 
         struct GraphNodeCamera *camNode = (struct GraphNodeCamera *) gCurGraphNodeRoot->views[0];
         struct GraphNodePerspective *camFrustum =
             (struct GraphNodePerspective *) camNode->fnNode.node.parent;
-        gfx = create_skybox_facing_camera(0, backgroundNode->background, camFrustum->fov, gLakituState.pos, gLakituState.focus);
+        gfx = create_skybox_facing_camera(0, backgroundNode->background, camFrustum->fov,
+                                          gLakituState.pos, gLakituState.focus);
 #endif
     }
 

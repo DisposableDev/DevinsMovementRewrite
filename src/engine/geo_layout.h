@@ -7,35 +7,24 @@
 #include "macros.h"
 #include "types.h"
 
-enum GeoCommandFlags {
-    GEO_CMD_FLAGS_RESET,
-    GEO_CMD_FLAGS_SET,
-    GEO_CMD_FLAGS_CLEAR
-};
+enum GeoCommandFlags { GEO_CMD_FLAGS_RESET, GEO_CMD_FLAGS_SET, GEO_CMD_FLAGS_CLEAR };
 
 #define CMD_SIZE_SHIFT (sizeof(void *) >> 3)
 #define CMD_PROCESS_OFFSET(offset) (((offset) & 3) | (((offset) & ~3) << CMD_SIZE_SHIFT))
 
-#define cur_geo_cmd_u8(offset) \
-    (gGeoLayoutCommand[CMD_PROCESS_OFFSET(offset)])
+#define cur_geo_cmd_u8(offset) (gGeoLayoutCommand[CMD_PROCESS_OFFSET(offset)])
 
-#define cur_geo_cmd_s16(offset) \
-    (*(s16 *) &gGeoLayoutCommand[CMD_PROCESS_OFFSET(offset)])
+#define cur_geo_cmd_s16(offset) (*(s16 *) &gGeoLayoutCommand[CMD_PROCESS_OFFSET(offset)])
 
-#define cur_geo_cmd_u16(offset) \
-    (*(u16 *) &gGeoLayoutCommand[CMD_PROCESS_OFFSET(offset)])
+#define cur_geo_cmd_u16(offset) (*(u16 *) &gGeoLayoutCommand[CMD_PROCESS_OFFSET(offset)])
 
-#define cur_geo_cmd_s32(offset) \
-    (*(s32 *) &gGeoLayoutCommand[CMD_PROCESS_OFFSET(offset)])
+#define cur_geo_cmd_s32(offset) (*(s32 *) &gGeoLayoutCommand[CMD_PROCESS_OFFSET(offset)])
 
-#define cur_geo_cmd_u32(offset) \
-    (*(u32 *) &gGeoLayoutCommand[CMD_PROCESS_OFFSET(offset)])
+#define cur_geo_cmd_u32(offset) (*(u32 *) &gGeoLayoutCommand[CMD_PROCESS_OFFSET(offset)])
 
-#define cur_geo_cmd_f32(offset) \
-    (*(f32 *) &gGeoLayoutCommand[CMD_PROCESS_OFFSET(offset)])
+#define cur_geo_cmd_f32(offset) (*(f32 *) &gGeoLayoutCommand[CMD_PROCESS_OFFSET(offset)])
 
-#define cur_geo_cmd_ptr(offset) \
-    (*(void **) &gGeoLayoutCommand[CMD_PROCESS_OFFSET(offset)])
+#define cur_geo_cmd_ptr(offset) (*(void **) &gGeoLayoutCommand[CMD_PROCESS_OFFSET(offset)])
 
 extern struct AllocOnlyPool *gGraphNodePool;
 extern struct GraphNode *gCurRootGraphNode;
@@ -84,5 +73,7 @@ void geo_layout_cmd_node_held_obj(void);
 void geo_layout_cmd_node_culling_radius(void);
 
 struct GraphNode *process_geo_layout(struct AllocOnlyPool *pool, void *segptr);
+// Build a detached subtree without replacing the enclosing layout interpreter state.
+struct GraphNode *process_geo_layout_subtree(struct AllocOnlyPool *pool, void *segptr);
 
 #endif // GEO_LAYOUT_H

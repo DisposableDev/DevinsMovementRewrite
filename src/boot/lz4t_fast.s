@@ -4,8 +4,8 @@
 ##############################################
 
 # NOTE: to optimize for speed, this decompressor can write up to 8 bytes
-# after the end of the output buffer. The outut buffer must have been sized
-# accordingly to accomodate for this.
+# after the end of the output buffer. The caller reserves LZ4T_WILD_COPY_PADDING
+# bytes for the final store.
 
 #define MINMATCH    4
 
@@ -30,7 +30,7 @@
 
     .section .text.lz4t_unpack_fast
 	.p2align 5
-    .globl lz4t_unpack_fast 
+    .globl lz4t_unpack_fast
     .func lz4t_unpack_fast
     .set at
     .set noreorder
@@ -66,7 +66,7 @@ lz4t_unpack_fast:
 
     bnez nibbles, .Lprocess_nibbles
      li match_lim, 7
-     
+
 .Lload_nibbles:
     lwl nibbles, 0(inbuf)
     lwr nibbles, 3(inbuf)
@@ -99,7 +99,7 @@ lz4t_unpack_fast:
 
     bnez nibbles, .Lprocess_ex_match_nibble
      li match_lim, 15
-     
+
 .Lload_nibbles2:
     lwl nibbles, 0(inbuf)
     lwr nibbles, 3(inbuf)

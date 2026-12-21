@@ -6,8 +6,8 @@
 struct MarioState;
 
 enum MarioAppearance { MARIO_APPEARANCE_NORMAL, MARIO_APPEARANCE_SIMPLIFIED };
-enum MarioPalette { MARIO_PALETTE_STANDARD, MARIO_PALETTE_HE_THICC };
-enum MarioTextStyle { MARIO_TEXT_STANDARD, MARIO_TEXT_HE_THICC };
+enum MarioPalette { MARIO_PALETTE_STANDARD, MARIO_PALETTE_NEW_BROTHER };
+enum MarioTextStyle { MARIO_TEXT_STANDARD, MARIO_TEXT_NEW_BROTHER };
 
 struct MarioMovementProfile {
     f32 walkTarget;       // World units/frame.

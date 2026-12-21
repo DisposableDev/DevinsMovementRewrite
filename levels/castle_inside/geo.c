@@ -28,3 +28,28 @@
 
 #include "levels/castle_inside/areas/4/guest_geos.inc.c"
 #include "levels/castle_inside/areas/4/geo.inc.c"
+#include "levels/castle_inside/areas/6/geo.inc.c"
+
+const GeoLayout castle_mirror_void_geo[] = {
+    GEO_NODE_SCREEN_AREA(10, SCREEN_CENTER_X, SCREEN_CENTER_Y, SCREEN_CENTER_X, SCREEN_CENTER_Y),
+    GEO_OPEN_NODE(),
+    GEO_ZBUFFER(0),
+    GEO_OPEN_NODE(),
+    GEO_NODE_ORTHO(100),
+    GEO_OPEN_NODE(),
+    GEO_BACKGROUND_COLOR(0x0001),
+    GEO_CLOSE_NODE(),
+    GEO_CLOSE_NODE(),
+    GEO_ZBUFFER(1),
+    GEO_OPEN_NODE(),
+    GEO_CAMERA_FRUSTUM_WITH_FUNC(64, 50, 8000, geo_camera_fov),
+    GEO_OPEN_NODE(),
+    GEO_CAMERA(CAMERA_MODE_FREE_ROAM, 0, 1000, 1000, 0, 0, 0, geo_camera_main),
+    GEO_OPEN_NODE(),
+    GEO_RENDER_OBJ(),
+    GEO_CLOSE_NODE(),
+    GEO_CLOSE_NODE(),
+    GEO_CLOSE_NODE(),
+    GEO_CLOSE_NODE(),
+    GEO_END(),
+};

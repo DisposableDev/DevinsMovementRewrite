@@ -8,6 +8,7 @@
 #include "behavior_script.h"
 #include "behavior_data.h"
 #include "debugger/assert.h"
+#include "level_table.h"
 #include "game/memory.h"
 #include "game/object_helpers.h"
 #include "game/macro_special_objects.h"
@@ -32,7 +33,15 @@
  */
 SpatialPartitionCell gStaticSurfacePartition[NUM_CELLS][NUM_CELLS];
 SpatialPartitionCell gDynamicSurfacePartition[NUM_CELLS][NUM_CELLS];
+u8 gEmptyDynamicWallFloorCells[NUM_CELLS][NUM_CELLS];
 u32 gStaticSurfaceGeneration;
+#if COMPACT_STATIC_SURFACE_LISTS
+struct CompactStaticSurfaceLists gCompactStaticSurfaceLists;
+static s32 sBuildingCompactTerrain;
+static u32 sCompactTerrainSurfaceCapacity;
+#endif
+// Set only when an object-owned floor is inserted into the static partition.
+u8 gStaticObjectFloorCells[NUM_CELLS][NUM_CELLS];
 #if STATIC_WALL_HEIGHT_GROUPS
 struct StaticWallHeightIndex gStaticWallHeightIndex;
 #endif
@@ -46,16 +55,97 @@ static union {
     u8 bytes[DYNAMIC_SURFACE_INDEX_BYTES];
 } sDynamicSurfaceIndexData;
 #endif
-static u8 sWaterCellMayContainWater[NUM_CELLS][NUM_CELLS];
+static u16 sWaterCellUniformRegion[NUM_CELLS][NUM_CELLS];
 static s32 sWaterCellMapReady;
 
-s32 water_cell_may_contain_water(s32 x, s32 z) {
-    // Terrain loading and out-of-bounds queries keep the original lookup path.
+#if ROCKING_SHIP_LAZY_COLLISION
+#define ROCKING_SHIP_VERTICES 79
+#define ROCKING_SHIP_FACES 140
+#define ROCKING_SHIP_COLUMNS 4
+u32 gRockingShipPendingRows[NUM_CELLS];
+
+struct RockingShipCollision {
+    struct Object *object;
+    TerrainData *faces;
+    Vec3t world[ROCKING_SHIP_VERTICES];
+    struct Surface *reserved;
+    uintptr_t nativeAfter;
+    u8 built[ROCKING_SHIP_FACES];
+    s32 pending;
+};
+
+struct RockingShipColumns {
+    const TerrainData *faces;
+    s16 x[ROCKING_SHIP_VERTICES];
+    u8 wallFlags[ROCKING_SHIP_FACES];
+    s32 first;
+    s32 last;
+    struct {
+        u8 face[ROCKING_SHIP_FACES];
+        u8 count;
+    } column[ROCKING_SHIP_COLUMNS];
+};
+
+static struct RockingShipCache {
+    struct RockingShipCollision mesh;
+    struct RockingShipColumns columns;
+} *sRockingShipCache;
+
+// Keep the state observed by ordinary loaders independent of the optional cache.
+static struct Surface *sRockingShipDestination;
+static s32 sRockingShipInserting;
+
+static void reset_rocking_ship_cells(void) {
+    if (sRockingShipCache != NULL) {
+        if (sRockingShipCache->mesh.pending) {
+            bzero(gRockingShipPendingRows, sizeof(gRockingShipPendingRows));
+            sRockingShipCache->mesh.pending = FALSE;
+        }
+        sRockingShipCache->mesh.object = NULL;
+    }
+}
+#endif
+
+// Survive terrain replacement until the next ordinary dynamic-floor cleanup.
+static s32 sDynamicFloorReferencesPending;
+
+// Environmental boxes store ID, min X/Z, max X/Z and height; IDs below 50 are water.
+#define ENVIRONMENT_REGION_RECORD_SIZE 6
+#define ENVIRONMENT_REGION_WATER_ID_LIMIT 50
+
+// Resolve dry/uniform/complex status from one cell calculation. Heights remain
+// live in the environment record because water boxes may move vertically.
+s32 classify_water_cell(s32 x, s32 z, s32 *height) {
     if (!sWaterCellMapReady || is_outside_level_bounds(x, z)) {
-        return TRUE;
+        return WATER_CELL_COMPLEX;
     }
 
-    return sWaterCellMayContainWater[GET_CELL_COORD(z)][GET_CELL_COORD(x)];
+    s32 cellX = GET_CELL_COORD(x);
+    s32 cellZ = GET_CELL_COORD(z);
+    u16 regionIndex = sWaterCellUniformRegion[cellZ][cellX];
+    if (regionIndex == 0) {
+        return WATER_CELL_DRY;
+    }
+    if (regionIndex == 0xFFFF || gEnvironmentRegions == NULL) {
+        return WATER_CELL_COMPLEX;
+    }
+
+    if (height == NULL) {
+        return WATER_CELL_UNIFORM;
+    }
+    TerrainData *region =
+        gEnvironmentRegions + 1 + ((regionIndex - 1) * ENVIRONMENT_REGION_RECORD_SIZE);
+    s32 minX = cellX * CELL_SIZE - LEVEL_BOUNDARY_MAX;
+    s32 minZ = cellZ * CELL_SIZE - LEVEL_BOUNDARY_MAX;
+    s32 maxX = minX + CELL_SIZE - 1;
+    s32 maxZ = minZ + CELL_SIZE - 1;
+    if (region[0] >= ENVIRONMENT_REGION_WATER_ID_LIMIT || region[1] >= minX || region[2] >= minZ
+        || region[3] <= maxX || region[4] <= maxZ) {
+        return WATER_CELL_COMPLEX;
+    }
+
+    *height = region[5];
+    return WATER_CELL_UNIFORM;
 }
 
 static void build_water_cell_map(void) {
@@ -63,17 +153,24 @@ static void build_water_cell_map(void) {
 
     for (s32 cellZ = 0; cellZ < NUM_CELLS; cellZ++) {
         for (s32 cellX = 0; cellX < NUM_CELLS; cellX++) {
-            sWaterCellMayContainWater[cellZ][cellX] =
-                gStaticSurfacePartition[cellZ][cellX][SPATIAL_PARTITION_WATER] != NULL;
+#if COMPACT_STATIC_SURFACE_LISTS
+            sWaterCellUniformRegion[cellZ][cellX] =
+                surface_query_cell_is_empty(cellX, cellZ, SPATIAL_PARTITION_WATER, SURFACE_QUERY_STATIC)
+                    ? 0
+                    : 0xFFFF;
+#else
+            sWaterCellUniformRegion[cellZ][cellX] =
+                gStaticSurfacePartition[cellZ][cellX][SPATIAL_PARTITION_WATER] != NULL ? 0xFFFF : 0;
+#endif
         }
     }
 
     if (region != NULL) {
         s32 numRegions = *region++;
 
-        for (s32 i = 0; i < numRegions; i++, region += 6) {
+        for (s32 i = 0; i < numRegions; i++, region += ENVIRONMENT_REGION_RECORD_SIZE) {
             // Water box heights can move, but their X/Z bounds do not.
-            if (region[0] >= 50) {
+            if (region[0] >= ENVIRONMENT_REGION_WATER_ID_LIMIT) {
                 continue;
             }
 
@@ -90,7 +187,15 @@ static void build_water_cell_map(void) {
                     // Include box edges: find_water_level and the shadow lookup
                     // use different inclusive/strict edge rules.
                     if (region[3] >= minX && region[1] <= maxX) {
-                        sWaterCellMayContainWater[cellZ][cellX] = TRUE;
+                        s32 regionIndex = i + 1;
+                        s32 coversCell = region[1] < minX && region[3] > maxX && region[2] < minZ
+                                         && region[4] > maxZ;
+                        if (sWaterCellUniformRegion[cellZ][cellX] == 0 && coversCell
+                            && regionIndex < 0xFFFF) {
+                            sWaterCellUniformRegion[cellZ][cellX] = regionIndex;
+                        } else {
+                            sWaterCellUniformRegion[cellZ][cellX] = 0xFFFF;
+                        }
                     }
                 }
             }
@@ -131,6 +236,7 @@ void *gDynamicSurfacePool;
  */
 void *gCurrStaticSurfacePoolEnd;
 void *gDynamicSurfacePoolEnd;
+static uintptr_t sStaticSurfacePoolLimit;
 
 /**
  * The amount of data currently allocated to static surfaces.
@@ -271,30 +377,87 @@ static void build_static_surface_index(u32 poolCapacity) {
     gStaticSurfaceIndex.generation = gStaticSurfaceGeneration;
     gStaticSurfaceIndex.offsets = offsets;
 }
+
+// Terrain temporarily owns the entire free pool. Keep room for a pause image,
+// the wall height index and 32 KiB of later area allocations before packing.
+#define STATIC_SURFACE_INDEX_RESERVE                                                                   \
+    (SCREEN_WIDTH * SCREEN_HEIGHT * sizeof(u16) + STATIC_WALL_HEIGHT_MAX_BYTES + 0x8000)
+
+static void index_area_terrain(u32 poolCapacity) {
+#if COMPACT_STATIC_SURFACE_LISTS
+    if (gCompactStaticSurfaceLists.offsets != NULL) {
+        return;
+    }
+#endif
+    if (poolCapacity <= STATIC_SURFACE_INDEX_RESERVE) {
+        return;
+    }
+    poolCapacity -= STATIC_SURFACE_INDEX_RESERVE;
+
+    // Only pack a grid if at least one list can skip a whole aligned group,
+    // regardless of how far through a group the previous cell ended.
+    for (s32 z = 0; z < NUM_CELLS; z++) {
+        for (s32 x = 0; x < NUM_CELLS; x++) {
+            for (s32 partition = 0; partition < NUM_SPATIAL_PARTITIONS; partition++) {
+                u32 count = 0;
+                for (struct SurfaceNode *node = gStaticSurfacePartition[z][x][partition]; node != NULL;
+                     node = node->next) {
+                    count++;
+                    if (count == 2 * STATIC_SURFACE_GROUP_SIZE) {
+                        build_static_surface_index(poolCapacity);
+                        return;
+                    }
+                }
+            }
+        }
+    }
+}
 #endif
 
 // Publication is cleared before the terrain pool can be reused. Late static
 // additions keep live linked scans until the next complete terrain load.
 void invalidate_static_wall_height_index(void) {
 #if STATIC_WALL_HEIGHT_GROUPS
+#if STATIC_SURFACE_INDEX
+    gWallBands = NULL;
+#endif
     gStaticWallHeightIndex.cells = NULL;
 #endif
 }
 
 #if STATIC_WALL_HEIGHT_GROUPS
+static struct SurfaceQueryIterator static_wall_height_list(s32 x, s32 z) {
+#if COMPACT_STATIC_SURFACE_LISTS
+    if (gCompactStaticSurfaceLists.offsets != NULL) {
+        return surface_query_cell(x, z, SPATIAL_PARTITION_WALLS, SURFACE_QUERY_STATIC);
+    }
+#endif
+    return surface_query_list(gStaticSurfacePartition[z][x][SPATIAL_PARTITION_WALLS]);
+}
+
 // Lists whose groups all overlap at one height seldom help movement there.
 // Index only lists with disjoint group ranges, preserving the cheap live scan
 // for dense single-height geometry as well as short lists.
-static u32 static_wall_height_list_group_count(struct SurfaceNode *node) {
+static u32 static_wall_height_list_group_count(struct SurfaceQueryIterator list) {
+#if COMPACT_STATIC_SURFACE_LISTS
+    // Compact terrain groups store index cursors. Any linked object walls in
+    // such an area require the ordinary scan, even in an empty terrain cell.
+    if (gCompactStaticSurfaceLists.offsets != NULL && list.next.node != NULL) {
+        return 0;
+    }
+#endif
     u32 nodes = 0, groups = 0;
     s32 minimumUpperY = 32767, maximumLowerY = -32768;
-    while (node != NULL) {
+    while (!surface_query_is_empty(list)) {
         s32 lowerY = 32767, upperY = -32768;
-        for (s32 i = 0; i < STATIC_WALL_HEIGHT_GROUP_SIZE && node != NULL; i++) {
-            lowerY = MIN(lowerY, node->surface->lowerY);
-            upperY = MAX(upperY, node->surface->upperY);
+        for (s32 i = 0; i < STATIC_WALL_HEIGHT_GROUP_SIZE; i++) {
+            struct Surface *surface = surface_query_next(&list);
+            if (surface == NULL) {
+                break;
+            }
+            lowerY = MIN(lowerY, surface->lowerY);
+            upperY = MAX(upperY, surface->upperY);
             nodes++;
-            node = node->next;
         }
         minimumUpperY = MIN(minimumUpperY, upperY);
         maximumLowerY = MAX(maximumLowerY, lowerY);
@@ -303,22 +466,98 @@ static u32 static_wall_height_list_group_count(struct SurfaceNode *node) {
     return nodes >= STATIC_WALL_HEIGHT_MIN_NODES && maximumLowerY > minimumUpperY ? groups : 0;
 }
 
-// Append only useful-length wall lists, sized exactly to this terrain. Failure
-// leaves both the pool end and the ordinary collision path untouched.
+#if STATIC_SURFACE_INDEX
+struct StaticWallBands *gWallBands;
+
+// Reuse the packed terrain order. Count intersections first so a cell that exceeds
+// the pool or reference budget can fall back without publishing a partial list.
+static s32 build_wall_bands(u32 capacity, u32 poolStart) {
+    u32 *offsets = gStaticSurfaceIndex.offsets;
+    if (offsets == NULL || gStaticSurfaceIndex.generation != gStaticSurfaceGeneration) {
+        return FALSE;
+    }
+    if (poolStart > capacity || sizeof(struct StaticWallBands) > capacity - poolStart) {
+        return FALSE;
+    }
+    struct StaticWallBands *bands = (void *) ((u8 *) gCurrStaticSurfacePool + poolStart);
+    u32 limit = MIN((capacity - poolStart - sizeof(*bands)) / sizeof(struct Surface *),
+                    STATIC_WALL_BAND_MAX_REFS);
+    u32 rows = 0, count = 0;
+    for (s32 i = 0; i < NUM_CELLS * NUM_CELLS; i++) {
+        u32 idx = i * NUM_SPATIAL_PARTITIONS + SPATIAL_PARTITION_WALLS;
+        u32 start = offsets[idx], end = offsets[idx + 1];
+        bands->id[i] = 0;
+        if (end - start < STATIC_WALL_BAND_MIN_NODES || end - start > 0xFFFF
+            || rows == STATIC_WALL_BAND_MAX_CELLS) {
+            continue;
+        }
+        u16 *row = bands->offset[rows];
+        for (s32 b = 0; b < STATIC_WALL_BAND_COUNT; b++) {
+            row[b] = 0;
+        }
+        for (u32 k = start; k < end; k++) {
+            struct Surface *s = gStaticSurfaceIndex.surfaces[k];
+            s32 lo = MAX((s->lowerY + STATIC_WALL_BAND_LIMIT) >> STATIC_WALL_BAND_SHIFT, 0);
+            s32 hi = MIN((s->upperY + STATIC_WALL_BAND_LIMIT) >> STATIC_WALL_BAND_SHIFT,
+                         STATIC_WALL_BAND_COUNT - 1);
+            for (s32 b = lo; b <= hi; b++) {
+                row[b]++;
+            }
+        }
+        u32 total = count;
+        for (s32 b = 0; b < STATIC_WALL_BAND_COUNT; b++) {
+            total += row[b];
+            if (total > limit) {
+                break;
+            }
+            row[b] = total;
+        }
+        if (total > limit) {
+            continue;
+        }
+        count = total;
+        // Backfill each span from its exclusive end. Push order affects the final X/Z.
+        for (u32 k = end; k > start; k--) {
+            struct Surface *s = gStaticSurfaceIndex.surfaces[k - 1];
+            s32 lo = MAX((s->lowerY + STATIC_WALL_BAND_LIMIT) >> STATIC_WALL_BAND_SHIFT, 0);
+            s32 hi = MIN((s->upperY + STATIC_WALL_BAND_LIMIT) >> STATIC_WALL_BAND_SHIFT,
+                         STATIC_WALL_BAND_COUNT - 1);
+            for (s32 b = lo; b <= hi; b++) {
+                bands->refs[--row[b]] = s;
+            }
+        }
+        row[STATIC_WALL_BAND_COUNT] = count;
+        bands->id[i] = ++rows;
+    }
+    if (!rows) {
+        return FALSE;
+    }
+    gCurrStaticSurfacePoolEnd = bands->refs + count;
+    gWallBands = bands;
+    return TRUE;
+}
+
+#endif
+
+// Use the existing height groups if no dense cells qualify or the packed index is absent.
 static void build_static_wall_height_index(u32 poolCapacity) {
     u32 groupCount = 0;
     u32 cellBytes = NUM_CELLS * NUM_CELLS * sizeof(struct StaticWallHeightCell);
     u32 used = (uintptr_t) gCurrStaticSurfacePoolEnd - (uintptr_t) gCurrStaticSurfacePool;
     u32 start = ALIGN(used, sizeof(struct SurfaceNode *));
     invalidate_static_wall_height_index();
+#if STATIC_SURFACE_INDEX
+    if (build_wall_bands(poolCapacity, start)) {
+        return;
+    }
+#endif
     if (cellBytes >= STATIC_WALL_HEIGHT_MAX_BYTES) {
         return;
     }
 
     for (s32 z = 0; z < NUM_CELLS; z++) {
         for (s32 x = 0; x < NUM_CELLS; x++) {
-            groupCount += static_wall_height_list_group_count(
-                gStaticSurfacePartition[z][x][SPATIAL_PARTITION_WALLS]);
+            groupCount += static_wall_height_list_group_count(static_wall_height_list(x, z));
             if (groupCount
                 > (STATIC_WALL_HEIGHT_MAX_BYTES - cellBytes) / sizeof(struct StaticWallHeightGroup)) {
                 return;
@@ -336,23 +575,33 @@ static void build_static_wall_height_index(u32 poolCapacity) {
     for (s32 z = 0; z < NUM_CELLS; z++) {
         for (s32 x = 0; x < NUM_CELLS; x++) {
             struct StaticWallHeightCell *cell = &cells[z * NUM_CELLS + x];
-            struct SurfaceNode *node = gStaticSurfacePartition[z][x][SPATIAL_PARTITION_WALLS];
+            struct SurfaceQueryIterator list = static_wall_height_list(x, z);
             cell->start = groupCount;
             cell->count = 0;
-            if (static_wall_height_list_group_count(node) == 0) {
+            if (static_wall_height_list_group_count(list) == 0) {
                 continue;
             }
-            while (node != NULL) {
+            while (!surface_query_is_empty(list)) {
                 struct StaticWallHeightGroup *group = &groups[groupCount++];
-                group->first = node;
+#if COMPACT_STATIC_SURFACE_LISTS
+                if (list.compactNext != list.compactEnd) {
+                    group->firstCompact = list.compactNext;
+                } else
+#endif
+                {
+                    group->first = list.next.node;
+                }
                 group->lowerY = 32767;
                 group->upperY = -32768;
                 group->count = 0;
-                for (s32 i = 0; i < STATIC_WALL_HEIGHT_GROUP_SIZE && node != NULL; i++) {
-                    group->lowerY = MIN(group->lowerY, node->surface->lowerY);
-                    group->upperY = MAX(group->upperY, node->surface->upperY);
+                for (s32 i = 0; i < STATIC_WALL_HEIGHT_GROUP_SIZE; i++) {
+                    struct Surface *surface = surface_query_next(&list);
+                    if (surface == NULL) {
+                        break;
+                    }
+                    group->lowerY = MIN(group->lowerY, surface->lowerY);
+                    group->upperY = MAX(group->upperY, surface->upperY);
                     group->count++;
-                    node = node->next;
                 }
                 cell->count++;
             }
@@ -365,14 +614,38 @@ static void build_static_wall_height_index(u32 poolCapacity) {
 }
 #endif
 
-/**
- * Allocate the part of the surface node pool to contain a surface node.
- */
-static struct SurfaceNode *alloc_surface_node(u32 dynamic) {
-    struct SurfaceNode **poolEnd = (struct SurfaceNode **)(dynamic ? &gDynamicSurfacePoolEnd : &gCurrStaticSurfacePoolEnd);
+static ALWAYS_INLINE u32 reserve_static_surface_pool(void) {
+    u32 available = main_pool_available();
+    u32 capacity = available > 0x10 ? available - 0x10 : 0;
+    gCurrStaticSurfacePool = main_pool_alloc(capacity, MEMORY_POOL_LEFT);
+    if (gCurrStaticSurfacePool == NULL) {
+        main_pool_report_exhaustion("Reserve static collision pool", 0x10);
+        error("Unable to reserve static collision pool");
+    }
+    gCurrStaticSurfacePoolEnd = gCurrStaticSurfacePool;
+    sStaticSurfacePoolLimit = (uintptr_t) gCurrStaticSurfacePool + capacity;
+    return capacity;
+}
 
-    struct SurfaceNode *node = *poolEnd;
-    (*poolEnd)++;
+// Surfaces and list nodes share a cursor. Check each allocation before publishing it.
+static ALWAYS_INLINE void *alloc_surface_space(u32 dynamic, u32 size) {
+    void **poolEnd = dynamic ? &gDynamicSurfacePoolEnd : &gCurrStaticSurfacePoolEnd;
+    uintptr_t limit =
+        dynamic ? (uintptr_t) gDynamicSurfacePool + DYNAMIC_SURFACE_POOL_SIZE : sStaticSurfacePoolLimit;
+    void *block = *poolEnd;
+    uintptr_t next = (uintptr_t) block + size;
+    if (next > limit) {
+        if (!dynamic) {
+            main_pool_report_exhaustion("Build static collision", size);
+        }
+        error(dynamic ? "Dynamic collision pool exhausted" : "Static collision pool exhausted");
+    }
+    *poolEnd = (void *) next;
+    return block;
+}
+
+static struct SurfaceNode *alloc_surface_node(u32 dynamic) {
+    struct SurfaceNode *node = alloc_surface_space(dynamic, sizeof(*node));
     gSurfaceNodesAllocated++;
 #if COLLISION_PROFILING
     if (dynamic) {
@@ -385,15 +658,8 @@ static struct SurfaceNode *alloc_surface_node(u32 dynamic) {
     return node;
 }
 
-/**
- * Allocate the part of the surface pool to contain a surface and
- * initialize the surface.
- */
 static struct Surface *alloc_surface(u32 dynamic) {
-    struct Surface **poolEnd = (struct Surface **)(dynamic ? &gDynamicSurfacePoolEnd : &gCurrStaticSurfacePoolEnd);
-    
-    struct Surface *surface = *poolEnd;
-    (*poolEnd)++;
+    struct Surface *surface = alloc_surface_space(dynamic, sizeof(*surface));
     gSurfacesAllocated++;
 #if COLLISION_PROFILING
     if (dynamic) {
@@ -410,6 +676,21 @@ static struct Surface *alloc_surface(u32 dynamic) {
     return surface;
 }
 
+static ALWAYS_INLINE s32 surface_partition(const struct Surface *surface) {
+    if (SURFACE_IS_NEW_WATER(surface->type)) {
+        return SPATIAL_PARTITION_WATER;
+    }
+    if (!(surface->flags & SURFACE_FLAG_KEEP_LOCAL_WALL)) {
+        if (surface->normal.y > NORMAL_FLOOR_THRESHOLD) {
+            return SPATIAL_PARTITION_FLOORS;
+        }
+        if (surface->normal.y < NORMAL_CEIL_THRESHOLD) {
+            return SPATIAL_PARTITION_CEILS;
+        }
+    }
+    return SPATIAL_PARTITION_WALLS;
+}
+
 /**
  * Add a surface to the correct cell list of surfaces.
  * @param dynamic Determines whether the surface is static or dynamic
@@ -421,21 +702,10 @@ static void add_surface_to_cell(s32 dynamic, s32 cellX, s32 cellZ, struct Surfac
     struct SurfaceNode **list;
     struct DynamicWallTail *wallTail = NULL;
     s32 priority;
-    s32 sortDir = 1; // highest to lowest, then insertion order (water and floors)
-    s32 listIndex;
-
-    if (SURFACE_IS_NEW_WATER(surface->type)) {
-        listIndex = SPATIAL_PARTITION_WATER;
-    } else if (surface->normal.y > NORMAL_FLOOR_THRESHOLD) {
-        listIndex = SPATIAL_PARTITION_FLOORS;
-    } else if (surface->normal.y < NORMAL_CEIL_THRESHOLD) {
-        listIndex = SPATIAL_PARTITION_CEILS;
-        sortDir = -1; // lowest to highest, then insertion order
-    } else {
-        listIndex = SPATIAL_PARTITION_WALLS;
-        sortDir = 0; // insertion order
-    }
-
+    s32 listIndex = surface_partition(surface);
+    s32 sortDir = listIndex == SPATIAL_PARTITION_WALLS   ? 0
+                  : listIndex == SPATIAL_PARTITION_CEILS ? -1
+                                                         : 1;
     s32 surfacePriority = surface->upperY * sortDir;
 
     struct SurfaceNode *newNode = alloc_surface_node(dynamic);
@@ -444,6 +714,8 @@ static void add_surface_to_cell(s32 dynamic, s32 cellX, s32 cellZ, struct Surfac
     if (dynamic) {
         list = &gDynamicSurfacePartition[cellZ][cellX][listIndex];
         if (*list == NULL) {
+            // A nonempty wall or floor list already rules out a proof.
+            gEmptyDynamicWallFloorCells[cellZ][cellX] = FALSE;
             if (sNumCellsUsed < sizeof(sCellsUsed) / sizeof(sCellsUsed[0])) {
                 sCellsUsed[sNumCellsUsed].z = cellZ;
                 sCellsUsed[sNumCellsUsed].x = cellX;
@@ -455,11 +727,35 @@ static void add_surface_to_cell(s32 dynamic, s32 cellX, s32 cellZ, struct Surfac
         }
     } else {
         list = &gStaticSurfacePartition[cellZ][cellX][listIndex];
+        if (listIndex == SPATIAL_PARTITION_FLOORS && surface->object != NULL) {
+            gStaticObjectFloorCells[cellZ][cellX] = TRUE;
+        }
         // Static object collision can be added after the terrain map is built.
         if (sWaterCellMapReady && listIndex == SPATIAL_PARTITION_WATER) {
-            sWaterCellMayContainWater[cellZ][cellX] = TRUE;
+            sWaterCellUniformRegion[cellZ][cellX] = 0xFFFF;
         }
     }
+
+#if ROCKING_SHIP_LAZY_COLLISION
+    if (dynamic && sRockingShipInserting) {
+        // The reserved surface addresses mark the ship's original publication
+        // order. Preserve equal-height and wall ordering across native objects.
+        while (*list != NULL) {
+            struct Surface *existing = (*list)->surface;
+            priority = existing->upperY * sortDir;
+            uintptr_t address = (uintptr_t) existing;
+            if (priority < surfacePriority
+                || (priority == surfacePriority && address >= sRockingShipCache->mesh.nativeAfter
+                    && address < (uintptr_t) gDynamicSurfacePoolEnd)) {
+                break;
+            }
+            list = &(*list)->next;
+        }
+        newNode->next = *list;
+        *list = newNode;
+        return;
+    }
+#endif
 
     if (dynamic && listIndex == SPATIAL_PARTITION_WALLS) {
         wallTail = &sDynamicWallTails[(cellX & 3) | ((cellZ & 3) << 2)];
@@ -510,6 +806,9 @@ static void add_surface_to_cell(s32 dynamic, s32 cellX, s32 cellZ, struct Surfac
 }
 
 void record_persistent_surface_counts(u32 surfaces, u32 nodes) {
+    if (surfaces != 0) {
+        sDynamicFloorReferencesPending = TRUE;
+    }
     gSurfacesAllocated += surfaces;
     gSurfaceNodesAllocated += nodes;
 #if COLLISION_PROFILING
@@ -519,6 +818,10 @@ void record_persistent_surface_counts(u32 surfaces, u32 nodes) {
 }
 
 void publish_dynamic_surface_cell(s32 cellX, s32 cellZ, s32 partition, struct SurfaceNode *head) {
+#if ROCKING_SHIP_LAZY_COLLISION
+    // Publish earlier ship faces before a later owner merges into this cell.
+    prepare_rocking_ship_cell(cellX, cellZ);
+#endif
 #if DYNAMIC_SURFACE_INDEX
     if (gDynamicSurfaceIndex.active) {
         invalidate_dynamic_surface_index();
@@ -526,6 +829,7 @@ void publish_dynamic_surface_cell(s32 cellX, s32 cellZ, s32 partition, struct Su
 #endif
     struct SurfaceNode **list = &gDynamicSurfacePartition[cellZ][cellX][partition];
     if (*list == NULL) {
+        gEmptyDynamicWallFloorCells[cellZ][cellX] = FALSE;
         if (sNumCellsUsed < sizeof(sCellsUsed) / sizeof(sCellsUsed[0])) {
             sCellsUsed[sNumCellsUsed].z = cellZ;
             sCellsUsed[sNumCellsUsed].x = cellX;
@@ -594,37 +898,194 @@ static s32 upper_cell_index(s32 coord) {
     return MIN((NUM_CELLS - 1), index);
 }
 
-/**
- * Every level is split into 16x16 cells, this takes a surface, finds
- * the appropriate cells (with a buffer), and adds the surface to those
- * cells.
- * @param surface The surface to check
- * @param dynamic Boolean determining whether the surface is static or dynamic
- */
-static void add_surface(struct Surface *surface, s32 dynamic) {
-    s32 cellZ, cellX;
-    s32 minX, maxX, minZ, maxZ;
+// Preserve the shared integer extrema rules without out-of-line loader calls.
+static ALWAYS_INLINE void surface_min_max_3i(s32 a, s32 b, s32 c, s32 *min, s32 *max) {
+    if (b < a) {
+        *max = a;
+        *min = b;
+    } else {
+        *min = a;
+        *max = b;
+    }
+    if (c < *min) {
+        *min = c;
+    }
+    if (c > *max) {
+        *max = c;
+    }
+}
 
+static ALWAYS_INLINE void surface_min_max_3s(s16 a, s16 b, s16 c, s16 *min, s16 *max) {
+    if (b < a) {
+        *max = a;
+        *min = b;
+    } else {
+        *min = a;
+        *max = b;
+    }
+    if (c < *min) {
+        *min = c;
+    }
+    if (c > *max) {
+        *max = c;
+    }
+}
+
+struct SurfaceCellRange {
+    s32 minX, maxX, minZ, maxZ;
+};
+
+static ALWAYS_INLINE struct SurfaceCellRange surface_cell_range(const struct Surface *surface) {
+    s32 minX, maxX, minZ, maxZ;
+    surface_min_max_3i(surface->vertex1[0], surface->vertex2[0], surface->vertex3[0], &minX, &maxX);
+    surface_min_max_3i(surface->vertex1[2], surface->vertex2[2], surface->vertex3[2], &minZ, &maxZ);
+
+    return (struct SurfaceCellRange){
+        lower_cell_index(minX),
+        upper_cell_index(maxX),
+        lower_cell_index(minZ),
+        upper_cell_index(maxZ),
+    };
+}
+
+// Publish a surface to each cell its bounds intersect.
+static void add_surface(struct Surface *surface, s32 dynamic) {
 #if DYNAMIC_SURFACE_INDEX
     if (dynamic && gDynamicSurfaceIndex.active) {
         invalidate_dynamic_surface_index();
     }
 #endif
 
-    min_max_3i(surface->vertex1[0], surface->vertex2[0], surface->vertex3[0], &minX, &maxX);
-    min_max_3i(surface->vertex1[2], surface->vertex2[2], surface->vertex3[2], &minZ, &maxZ);
-
-    s32 minCellX = lower_cell_index(minX);
-    s32 maxCellX = upper_cell_index(maxX);
-    s32 minCellZ = lower_cell_index(minZ);
-    s32 maxCellZ = upper_cell_index(maxZ);
-
-    for (cellZ = minCellZ; cellZ <= maxCellZ; cellZ++) {
-        for (cellX = minCellX; cellX <= maxCellX; cellX++) {
+    struct SurfaceCellRange cells = surface_cell_range(surface);
+    for (s32 cellZ = cells.minZ; cellZ <= cells.maxZ; cellZ++) {
+        for (s32 cellX = cells.minX; cellX <= cells.maxX; cellX++) {
             add_surface_to_cell(dynamic, cellX, cellZ, surface);
         }
     }
 }
+
+#if COMPACT_STATIC_SURFACE_LISTS
+static s32 should_compact_static_surface_lists(s32 level, s32 area) {
+    switch (level) {
+        case LEVEL_PHYSICS_LAB:
+        case LEVEL_HMC:
+        case LEVEL_BBH:
+        case LEVEL_CASTLE:
+        case LEVEL_BOB:
+        case LEVEL_CASTLE_GROUNDS:
+            return TRUE;
+        case LEVEL_WF:
+            return !STATIC_SURFACE_INDEX;
+        case LEVEL_TTM:
+            return area == 1;
+        default:
+            return FALSE;
+    }
+}
+
+// The surface records stay stable for the life of the terrain. Each two-byte
+// reference replaces a pointer and next link, without changing Surface users.
+static s32 build_compact_static_surface_lists(u32 capacity) {
+    const u32 cellLists = NUM_CELLS * NUM_CELLS * NUM_SPATIAL_PARTITIONS;
+    const u32 offsetsBytes = (cellLists + 1) * sizeof(u16);
+    struct Surface *surfaces = gCurrStaticSurfacePool;
+    u32 size = (u8 *) gCurrStaticSurfacePoolEnd - (u8 *) surfaces;
+    if (gSurfacesAllocated > 0xFFFF || size > capacity || offsetsBytes > capacity - size) {
+        return FALSE;
+    }
+
+    u16 *offsets = gCurrStaticSurfacePoolEnd;
+    u16 *indices = offsets + cellLists + 1;
+    u32 references = 0;
+    bzero(offsets, offsetsBytes);
+    for (s32 id = 0; id < gSurfacesAllocated; id++) {
+        const struct Surface *surface = &surfaces[id];
+        struct SurfaceCellRange cells = surface_cell_range(surface);
+        s32 partition = surface_partition(surface);
+        for (s32 z = cells.minZ; z <= cells.maxZ; z++) {
+            for (s32 x = cells.minX; x <= cells.maxX; x++) {
+                if (++references > 0xFFFF) {
+                    return FALSE;
+                }
+                offsets[surface_cell_list_index(x, z, partition) + 1]++;
+            }
+        }
+    }
+    if (references * sizeof(u16) > capacity - size - offsetsBytes) {
+        return FALSE;
+    }
+
+    for (u32 cell = 0; cell < cellLists; cell++) {
+        offsets[cell + 1] += offsets[cell];
+    }
+    for (s32 id = 0; id < gSurfacesAllocated; id++) {
+        const struct Surface *surface = &surfaces[id];
+        struct SurfaceCellRange cells = surface_cell_range(surface);
+        s32 partition = surface_partition(surface);
+        for (s32 z = cells.minZ; z <= cells.maxZ; z++) {
+            for (s32 x = cells.minX; x <= cells.maxX; x++) {
+                s32 cell = surface_cell_list_index(x, z, partition);
+                indices[offsets[cell]++] = id;
+            }
+        }
+    }
+    // The insertion cursors ended at the next cell's offset. Restore the starts.
+    for (u32 cell = cellLists; cell > 0; cell--) {
+        offsets[cell] = offsets[cell - 1];
+    }
+    offsets[0] = 0;
+    for (u32 cell = 0; cell < cellLists; cell++) {
+        s32 direction = surface_sort_direction(cell % NUM_SPATIAL_PARTITIONS);
+        if (direction == 0) {
+            continue;
+        }
+        for (u32 i = offsets[cell] + 1; i < offsets[cell + 1]; i++) {
+            u16 id = indices[i];
+            s32 priority = surfaces[id].upperY * direction;
+            u32 j = i;
+            while (j > offsets[cell] && surfaces[indices[j - 1]].upperY * direction < priority) {
+                indices[j] = indices[j - 1];
+                j--;
+            }
+            indices[j] = id;
+        }
+    }
+
+    gCurrStaticSurfacePoolEnd = indices + references;
+    gCompactStaticSurfaceLists = (struct CompactStaticSurfaceLists){ surfaces, offsets, indices };
+    gSurfaceNodesAllocated += references;
+    return TRUE;
+}
+
+// Restore the native lists if a selected terrain exceeds the compact limits.
+// The compact builder leaves the pool end at the surface records on failure.
+static s32 build_linked_static_surface_lists(u32 capacity) {
+    struct Surface *surfaces = gCurrStaticSurfacePool;
+    u32 size = (u8 *) gCurrStaticSurfacePoolEnd - (u8 *) surfaces;
+    u32 references = 0;
+    if (size > capacity) {
+        return FALSE;
+    }
+    u32 maxReferences = (capacity - size) / sizeof(struct SurfaceNode);
+
+    for (s32 id = 0; id < gSurfacesAllocated; id++) {
+        struct SurfaceCellRange cells = surface_cell_range(&surfaces[id]);
+        u32 cellCount = (cells.maxX - cells.minX + 1) * (cells.maxZ - cells.minZ + 1);
+        if (references > maxReferences || cellCount > maxReferences - references) {
+            return FALSE;
+        }
+        references += cellCount;
+    }
+
+    gCompactStaticSurfaceLists.offsets = NULL;
+    gCurrStaticSurfacePoolEnd = (u8 *) surfaces + size;
+    gSurfaceNodesAllocated = 0;
+    for (s32 id = 0; id < gSurfacesAllocated; id++) {
+        add_surface(&surfaces[id], FALSE);
+    }
+    return TRUE;
+}
+#endif
 
 /**
  * Initializes a Surface struct using the given vertex data
@@ -632,7 +1093,8 @@ static void add_surface(struct Surface *surface, s32 dynamic) {
  * @param vertexIndices Helper which tells positions in vertexData to start reading vertices
  * @param dynamic If the surface belongs to an object or not
  */
-static struct Surface *read_surface_data(TerrainData *vertexData, TerrainData **vertexIndices, u32 dynamic) {
+static struct Surface *read_surface_data(TerrainData *vertexData, TerrainData **vertexIndices,
+                                         u32 dynamic) {
     Vec3t v[3];
     Vec3f n;
     Vec3t offset;
@@ -657,7 +1119,19 @@ static struct Surface *read_surface_data(TerrainData *vertexData, TerrainData **
     mag = 1.0f / sqrtf(mag);
     vec3_scale(n, mag);
 
-    struct Surface *surface = alloc_surface(dynamic);
+    struct Surface *surface;
+#if ROCKING_SHIP_LAZY_COLLISION
+    if (sRockingShipDestination != NULL) {
+        surface = sRockingShipDestination;
+        gSurfacesAllocated++;
+#if COLLISION_PROFILING
+        COLLISION_PROFILE_COUNT(COLLISION_PROFILE_DYNAMIC_SURFACES);
+#endif
+    } else
+#endif
+    {
+        surface = alloc_surface(dynamic);
+    }
 
     vec3s_copy(surface->vertex1, v[0]);
     vec3s_copy(surface->vertex2, v[1]);
@@ -669,7 +1143,7 @@ static struct Surface *read_surface_data(TerrainData *vertexData, TerrainData **
 
     surface->originOffset = -vec3_dot(n, v[0]);
 
-    min_max_3s(v[0][1], v[1][1], v[2][1], &min, &max);
+    surface_min_max_3s(v[0][1], v[1][1], v[2][1], &min, &max);
     surface->lowerY = (min - SURFACE_VERTICAL_BUFFER);
     surface->upperY = (max + SURFACE_VERTICAL_BUFFER);
 
@@ -724,11 +1198,19 @@ s32 surf_has_no_cam_collision(s32 surfaceType) {
     return flags;
 }
 
+// With an exact up normal the height is -originOffset. Keep the full plane
+// calculation at zero, where the signs of the products can affect the result.
+static ALWAYS_INLINE s32 static_floor_has_fixed_height(const struct Surface *surface) {
+    return surface->normal.y == 1.0f && surface->normal.x == 0.0f && surface->normal.z == 0.0f
+           && surface->originOffset != 0.0f;
+}
+
 /**
  * Load in the surfaces for a given surface type. This includes setting the flags,
  * exertion, and room.
  */
-static void load_static_surfaces(TerrainData **data, TerrainData *vertexData, s32 surfaceType, RoomData **surfaceRooms) {
+static void load_static_surfaces(TerrainData **data, TerrainData *vertexData, s32 surfaceType,
+                                 RoomData **surfaceRooms) {
     s32 i;
     struct Surface *surface;
     RoomData room = 0;
@@ -739,6 +1221,13 @@ static void load_static_surfaces(TerrainData **data, TerrainData *vertexData, s3
 
     s32 numSurfaces = *(*data)++;
 
+#if COMPACT_STATIC_SURFACE_LISTS
+    if (sBuildingCompactTerrain) {
+        aggressf((u32) gSurfacesAllocated <= sCompactTerrainSurfaceCapacity
+                     && (u32) numSurfaces <= sCompactTerrainSurfaceCapacity - gSurfacesAllocated,
+                 "Compact terrain surfaces exceed available memory");
+    }
+#endif
     for (i = 0; i < numSurfaces; i++) {
         if (*surfaceRooms != NULL) {
             room = *(*surfaceRooms)++;
@@ -749,6 +1238,9 @@ static void load_static_surfaces(TerrainData **data, TerrainData *vertexData, s3
             surface->room = room;
             surface->type = surfaceType;
             surface->flags = flags;
+            if (static_floor_has_fixed_height(surface)) {
+                surface->flags |= SURFACE_FLAG_FIXED_HEIGHT;
+            }
 
 #ifdef ALL_SURFACES_HAVE_FORCE
             surface->force = *(*data + 3);
@@ -760,7 +1252,13 @@ static void load_static_surfaces(TerrainData **data, TerrainData *vertexData, s3
             }
 #endif
 
+#if COMPACT_STATIC_SURFACE_LISTS
+            if (!sBuildingCompactTerrain) {
+                add_surface(surface, FALSE);
+            }
+#else
             add_surface(surface, FALSE);
+#endif
         }
 
 #ifdef ALL_SURFACES_HAVE_FORCE
@@ -807,12 +1305,38 @@ static void load_environmental_regions(TerrainData **data) {
 void alloc_surface_pools(void) {
 #if DYNAMIC_SURFACE_INDEX
     invalidate_dynamic_surface_index();
+    gDynamicSurfaceIndex.enabled = FALSE;
 #endif
     gDynamicSurfacePool = main_pool_alloc(DYNAMIC_SURFACE_POOL_SIZE, MEMORY_POOL_LEFT);
+    if (gDynamicSurfacePool == NULL) {
+        main_pool_report_exhaustion("Create dynamic collision pool", DYNAMIC_SURFACE_POOL_SIZE);
+        error("Unable to allocate dynamic collision pool");
+    }
     gDynamicSurfacePoolEnd = gDynamicSurfacePool;
+
+    persistent_surfaces_prepare_level(gCurrLevelNum);
+#if ROCKING_SHIP_LAZY_COLLISION
+    if (gCurrLevelNum == LEVEL_JRB) {
+        sRockingShipCache = main_pool_alloc(sizeof(*sRockingShipCache), MEMORY_POOL_LEFT);
+        if (sRockingShipCache != NULL) {
+            bzero(sRockingShipCache, sizeof(*sRockingShipCache));
+        }
+    }
+#endif
 
     gCCMEnteredSlide = FALSE;
     reset_red_coins_collected();
+}
+
+void release_level_collision_caches(void) {
+#if COMPACT_STATIC_SURFACE_LISTS
+    gCompactStaticSurfaceLists.offsets = NULL;
+#endif
+    persistent_surfaces_release_level();
+#if ROCKING_SHIP_LAZY_COLLISION
+    reset_rocking_ship_cells();
+    sRockingShipCache = NULL;
+#endif
 }
 
 #ifdef NO_SEGMENTED_MEMORY
@@ -871,7 +1395,6 @@ u32 get_area_terrain_size(TerrainData *data) {
 }
 #endif
 
-
 /**
  * Process the level file, loading in vertices, surfaces, some objects, and environmental
  * boxes (water, gas, JRB fog).
@@ -882,12 +1405,25 @@ void load_area_terrain(s32 index, TerrainData *data, RoomData *surfaceRooms, s16
     TerrainData *vertexData = NULL;
     u32 surfacePoolData;
 
+#if COMPACT_STATIC_SURFACE_LISTS
+    gCompactStaticSurfaceLists.offsets = NULL;
+    sBuildingCompactTerrain = should_compact_static_surface_lists(gCurrLevelNum, index);
+#endif
+    // Drop pool-owned metadata before replacement terrain can reuse its storage.
     persistent_surfaces_reset();
+#if ROCKING_SHIP_LAZY_COLLISION
+    reset_rocking_ship_cells();
+    if (sRockingShipCache != NULL) {
+        sRockingShipCache->columns.faces = NULL;
+    }
+#endif
 
     invalidate_static_wall_height_index();
     gStaticSurfaceGeneration++;
 #if DYNAMIC_SURFACE_INDEX
     invalidate_dynamic_surface_index();
+    // Dynamic lists qualify independently by query frequency, length and arena space.
+    gDynamicSurfaceIndex.enabled = TRUE;
 #endif
 #if STATIC_SURFACE_INDEX
     gStaticSurfaceIndex.offsets = NULL;
@@ -900,16 +1436,24 @@ void load_area_terrain(s32 index, TerrainData *data, RoomData *surfaceRooms, s16
     bzero(sDynamicWallTails, sizeof(sDynamicWallTails));
     bzero(&sCellsUsed, sizeof(sCellsUsed));
     sNumCellsUsed = 0;
-    sClearAllCells = TRUE;
+    // Spawn-time floor queries precede the first object update. No list from
+    // the previous area's pool may remain reachable, including during time stop.
+    bzero(gDynamicSurfacePartition, sizeof(gDynamicSurfacePartition));
+    bzero(gEmptyDynamicWallFloorCells, sizeof(gEmptyDynamicWallFloorCells));
+    sClearAllCells = FALSE;
 
     // Clear the static (level) surface partitions for new use.
     bzero(gStaticSurfacePartition, sizeof(gStaticSurfacePartition));
+    bzero(gStaticObjectFloorCells, sizeof(gStaticObjectFloorCells));
     gTotalStaticSurfaceData = 0;
 
     // Initialise a new surface pool for this block of static surface data
-    u32 surfacePoolCapacity = main_pool_available() - 0x10;
-    gCurrStaticSurfacePool = main_pool_alloc(surfacePoolCapacity, MEMORY_POOL_LEFT);
-    gCurrStaticSurfacePoolEnd = gCurrStaticSurfacePool;
+    u32 surfacePoolCapacity = reserve_static_surface_pool();
+#if COMPACT_STATIC_SURFACE_LISTS
+    if (sBuildingCompactTerrain) {
+        sCompactTerrainSurfaceCapacity = surfacePoolCapacity / sizeof(struct Surface);
+    }
+#endif
 
     // A while loop iterating through each section of the level data. Sections of data
     // are prefixed by a terrain "type." This type is reused for surfaces as the surface
@@ -935,6 +1479,16 @@ void load_area_terrain(s32 index, TerrainData *data, RoomData *surfaceRooms, s16
         }
     }
 
+#if COMPACT_STATIC_SURFACE_LISTS
+    if (sBuildingCompactTerrain) {
+        sBuildingCompactTerrain = FALSE;
+        s32 built = build_compact_static_surface_lists(surfacePoolCapacity);
+        if (!built) {
+            built = build_linked_static_surface_lists(surfacePoolCapacity);
+            aggressf(built, "Static collision lists exceed available memory");
+        }
+    }
+#endif
     build_water_cell_map();
 
     if (macroObjects != NULL && *macroObjects != -1) {
@@ -950,12 +1504,12 @@ void load_area_terrain(s32 index, TerrainData *data, RoomData *surfaceRooms, s16
     }
 
 #if STATIC_SURFACE_INDEX
-    build_static_surface_index(surfacePoolCapacity);
+    index_area_terrain(surfacePoolCapacity);
 #endif
 #if STATIC_WALL_HEIGHT_GROUPS
     build_static_wall_height_index(surfacePoolCapacity);
 #endif
-    surfacePoolData = (uintptr_t)gCurrStaticSurfacePoolEnd - (uintptr_t)gCurrStaticSurfacePool;
+    surfacePoolData = (uintptr_t) gCurrStaticSurfacePoolEnd - (uintptr_t) gCurrStaticSurfacePool;
     gTotalStaticSurfaceData += surfacePoolData;
     main_pool_realloc(gCurrStaticSurfacePool, surfacePoolData);
 
@@ -970,11 +1524,17 @@ void load_area_terrain(s32 index, TerrainData *data, RoomData *surfaceRooms, s16
 void clear_dynamic_surfaces(void) {
     PUPPYPRINT_GET_COLLISION_SNAPSHOT();
     if (!(gTimeStopState & TIME_STOP_ACTIVE)) {
+#if ROCKING_SHIP_LAZY_COLLISION
+        reset_rocking_ship_cells();
+#endif
 #if DYNAMIC_SURFACE_INDEX
         invalidate_dynamic_surface_index();
 #endif
         bzero(sDynamicWallTails, sizeof(sDynamicWallTails));
-        clear_dynamic_surface_references();
+        if (sDynamicFloorReferencesPending) {
+            clear_dynamic_surface_references();
+            sDynamicFloorReferencesPending = FALSE;
+        }
 
         gSurfacesAllocated = gNumStaticSurfaces;
         gSurfaceNodesAllocated = gNumStaticSurfaceNodes;
@@ -983,7 +1543,8 @@ void clear_dynamic_surfaces(void) {
             bzero(gDynamicSurfacePartition, sizeof(gDynamicSurfacePartition));
         } else {
             for (u32 i = 0; i < sNumCellsUsed; i++) {
-                gDynamicSurfacePartition[sCellsUsed[i].z][sCellsUsed[i].x][sCellsUsed[i].partition] = NULL;
+                gDynamicSurfacePartition[sCellsUsed[i].z][sCellsUsed[i].x][sCellsUsed[i].partition] =
+                    NULL;
             }
         }
         sNumCellsUsed = 0;
@@ -1016,6 +1577,28 @@ static s32 transform_dorrie_collision_vertices(Mat4 transform, TerrainData *vert
     return TRUE;
 }
 
+#if ROCKING_SHIP_LAZY_COLLISION
+static s32 transform_pitch_collision_vertices(Mat4 transform, TerrainData *vertices,
+                                              TerrainData *vertexData, s32 numVertices) {
+    if (transform[0][0] != 1.0f || transform[0][1] != 0.0f || transform[0][2] != 0.0f
+        || transform[1][0] != 0.0f || transform[2][0] != 0.0f) {
+        return FALSE;
+    }
+    while (numVertices--) {
+        f32 y = vertices[1];
+        f32 z = vertices[2];
+        PUPPYPRINT_ADD_COUNTER(gPuppyCallCounter.matrix);
+        vertexData[0] = vertices[0];
+        vertexData[1] = transform[1][1] * y + transform[2][1] * z;
+        vertexData[2] = transform[1][2] * y + transform[2][2] * z;
+        vec3_add(vertexData, transform[3]);
+        vertices += 3;
+        vertexData += 3;
+    }
+    return TRUE;
+}
+#endif
+
 /**
  * Applies an object's transformation to the object's vertices.
  */
@@ -1040,6 +1623,14 @@ void transform_object_vertices(TerrainData **data, TerrainData *vertexData) {
         return;
     }
 
+#if ROCKING_SHIP_LAZY_COLLISION
+    if (sRockingShipCache != NULL && vertexData == &sRockingShipCache->mesh.world[0][0]
+        && transform_pitch_collision_vertices(transform, vertices, vertexData, numVertices)) {
+        *data = vertices + numVertices * 3;
+        return;
+    }
+#endif
+
     // Go through all vertices, rotating and translating them to transform the object.
     Vec3f pos;
     while (numVertices--) {
@@ -1055,6 +1646,11 @@ void transform_object_vertices(TerrainData **data, TerrainData *vertexData) {
     *data = vertices;
 }
 
+s32 surface_preserves_local_walls(const struct Object *object) {
+    return object->behavior == segmented_to_virtual(bhvInSunkenShip3)
+           || object->behavior == segmented_to_virtual(bhvJrbSlidingBox);
+}
+
 /**
  * Load in the surfaces for the o. This includes setting the flags, exertion, and room.
  */
@@ -1064,11 +1660,17 @@ void load_object_surfaces(TerrainData **data, TerrainData *vertexData, u32 dynam
     s32 surfaceType = *(*data)++;
     s32 numSurfaces = *(*data)++;
 
+    if (dynamic && numSurfaces > 0) {
+        sDynamicFloorReferencesPending = TRUE;
+    }
+
 #ifndef ALL_SURFACES_HAVE_FORCE
     TerrainData hasForce = surface_has_force(surfaceType);
 #endif
 
     s32 flags = surf_has_no_cam_collision(surfaceType) | (dynamic ? SURFACE_FLAG_DYNAMIC : 0);
+    const TerrainData *localVertices =
+        dynamic && surface_preserves_local_walls(o) ? (const TerrainData *) o->collisionData + 2 : NULL;
 
     // The DDD warp is initially loaded at the origin and moved to the proper
     // position in paintings.c and doesn't update its room, so set it here.
@@ -1092,6 +1694,9 @@ void load_object_surfaces(TerrainData **data, TerrainData *vertexData, u32 dynam
 #endif
 
             surface->flags |= flags;
+            if (localVertices != NULL) {
+                surface->flags |= surface_local_wall_flag(localVertices, *data);
+            }
             surface->room = room;
             add_surface(surface, dynamic);
         }
@@ -1119,11 +1724,156 @@ static void get_optimal_coll_dist(struct Object *obj) {
     while (vertsLeft) {
         vec3_prod(v, collisionData, obj->header.gfx.scale);
         thisVertDist = vec3_sumsq(v);
-        if (thisVertDist > maxDist) maxDist = thisVertDist;
+        if (thisVertDist > maxDist) {
+            maxDist = thisVertDist;
+        }
         collisionData += 3;
         vertsLeft--;
     }
     obj->oCollisionDistance = (sqrtf(maxDist) + 100.0f);
+}
+#endif
+
+#if ROCKING_SHIP_LAZY_COLLISION
+static void cache_rocking_ship_columns(const TerrainData *faces, const TerrainData *localVertices,
+                                       s32 first, s32 last) {
+    struct RockingShipColumns *columns = &sRockingShipCache->columns;
+    Vec3t *world = sRockingShipCache->mesh.world;
+    s32 same = columns->faces == faces;
+    if (!same) {
+        for (s32 i = 0; i < ROCKING_SHIP_FACES; i++) {
+            columns->wallFlags[i] = surface_local_wall_flag(localVertices, faces + i * 4);
+        }
+    }
+    for (s32 i = 0; i < ROCKING_SHIP_VERTICES; i++) {
+        s16 x = world[i][0];
+        same &= columns->x[i] == x;
+        columns->x[i] = x;
+    }
+    if (same) {
+        return;
+    }
+    columns->faces = faces;
+    columns->first = first;
+    columns->last = last;
+    if (last - first >= ROCKING_SHIP_COLUMNS) {
+        return;
+    }
+    for (s32 x = first; x <= last; x++) {
+        columns->column[x - first].count = 0;
+    }
+    for (s32 i = 0; i < ROCKING_SHIP_FACES; i++, faces += 4) {
+        s32 minX, maxX;
+        surface_min_max_3i(world[faces[0]][0], world[faces[1]][0], world[faces[2]][0], &minX, &maxX);
+        for (s32 x = lower_cell_index(minX); x <= upper_cell_index(maxX); x++) {
+            s32 c = x - first;
+            columns->column[c].face[columns->column[c].count++] = i;
+        }
+    }
+}
+
+static s32 stage_rocking_ship_cells(TerrainData *data) {
+    // One bounded native mesh and a single default-surface group.
+    if (sRockingShipCache == NULL || sRockingShipCache->mesh.object != NULL
+        || data[0] != TERRAIN_LOAD_VERTICES || data[1] != ROCKING_SHIP_VERTICES) {
+        return FALSE;
+    }
+    TerrainData *group = data + 2 + ROCKING_SHIP_VERTICES * 3;
+    if (group[0] != SURFACE_DEFAULT || group[1] != ROCKING_SHIP_FACES
+        || group[2 + ROCKING_SHIP_FACES * 4] != TERRAIN_LOAD_CONTINUE) {
+        return FALSE;
+    }
+    if ((uintptr_t) gDynamicSurfacePoolEnd + sizeof(struct Surface) * ROCKING_SHIP_FACES
+        > (uintptr_t) gDynamicSurfacePool + DYNAMIC_SURFACE_POOL_SIZE) {
+        return FALSE;
+    }
+
+    struct RockingShipCollision *mesh = &sRockingShipCache->mesh;
+    const TerrainData *localVertices = data + 2;
+    data++;
+    transform_object_vertices(&data, &mesh->world[0][0]);
+    s32 minX = mesh->world[0][0], maxX = minX;
+    s32 minZ = mesh->world[0][2], maxZ = minZ;
+    for (s32 i = 1; i < ROCKING_SHIP_VERTICES; i++) {
+        s32 x = mesh->world[i][0];
+        s32 z = mesh->world[i][2];
+        minX = MIN(minX, x);
+        maxX = MAX(maxX, x);
+        minZ = MIN(minZ, z);
+        maxZ = MAX(maxZ, z);
+    }
+    s32 firstX = lower_cell_index(minX), lastX = upper_cell_index(maxX);
+    s32 firstZ = lower_cell_index(minZ), lastZ = upper_cell_index(maxZ);
+    if (firstX > lastX || firstZ > lastZ) {
+        return FALSE;
+    }
+    u32 bits = (0xffffffffu >> (31 - lastX)) & (0xffffffffu << firstX);
+    for (s32 z = firstZ; z <= lastZ; z++) {
+        gRockingShipPendingRows[z] = bits;
+        // Pending faces must be materialized before these cells can be proved empty.
+        bzero(&gEmptyDynamicWallFloorCells[z][firstX], lastX - firstX + 1);
+    }
+    bzero(mesh->built, sizeof(mesh->built));
+
+    mesh->object = o;
+    mesh->faces = group + 2;
+    cache_rocking_ship_columns(mesh->faces, localVertices, firstX, lastX);
+    mesh->reserved = gDynamicSurfacePoolEnd;
+    gDynamicSurfacePoolEnd = mesh->reserved + ROCKING_SHIP_FACES;
+    mesh->nativeAfter = (uintptr_t) gDynamicSurfacePoolEnd;
+    mesh->pending = TRUE;
+    sDynamicFloorReferencesPending = TRUE;
+    return TRUE;
+}
+
+void materialize_rocking_ship_cell(s32 x, s32 z) {
+    struct RockingShipCollision *mesh = &sRockingShipCache->mesh;
+    const struct RockingShipColumns *columns = &sRockingShipCache->columns;
+    gRockingShipPendingRows[z] &= ~(1u << x);
+    sRockingShipInserting = TRUE;
+    s32 column = x - columns->first;
+    s32 packed = columns->last - columns->first < ROCKING_SHIP_COLUMNS;
+    const u8 *ordinals = packed ? columns->column[column].face : NULL;
+    s32 count = packed ? columns->column[column].count : ROCKING_SHIP_FACES;
+    for (s32 k = 0; k < count; k++) {
+        s32 i = packed ? ordinals[k] : k;
+        TerrainData *face = mesh->faces + i * 4;
+        const TerrainData *a = mesh->world[face[0]];
+        const TerrainData *b = mesh->world[face[1]];
+        const TerrainData *c = mesh->world[face[2]];
+        s32 minX, maxX, minZ, maxZ;
+        if (!packed) {
+            surface_min_max_3i(a[0], b[0], c[0], &minX, &maxX);
+            if (x < lower_cell_index(minX) || x > upper_cell_index(maxX)) {
+                continue;
+            }
+        }
+        surface_min_max_3i(a[2], b[2], c[2], &minZ, &maxZ);
+        if (z < lower_cell_index(minZ) || z > upper_cell_index(maxZ)) {
+            continue;
+        }
+        struct Surface *surface = &mesh->reserved[i];
+        if (mesh->built[i] == 0) {
+            TerrainData *indices = face;
+            sRockingShipDestination = surface;
+            struct Surface *loaded = read_surface_data(&mesh->world[0][0], &indices, TRUE);
+            sRockingShipDestination = NULL;
+            if (loaded == NULL) {
+                mesh->built[i] = 2;
+                continue;
+            }
+            surface->type = SURFACE_DEFAULT;
+            surface->force = face[3];
+            surface->flags = SURFACE_FLAG_DYNAMIC | columns->wallFlags[i];
+            surface->room = 0;
+            surface->object = mesh->object;
+            mesh->built[i] = 1;
+        }
+        if (mesh->built[i] == 1) {
+            add_surface_to_cell(TRUE, x, z, surface);
+        }
+    }
+    sRockingShipInserting = FALSE;
 }
 #endif
 
@@ -1149,6 +1899,23 @@ static s32 bowser_platform_only_needs_top(void) {
 }
 
 static void load_bowser_platform_top(TerrainData **data, TerrainData *vertices) {
+    // The platform mesh is immutable between static-surface generations. Keep
+    // the filtered top-face stream so later reloads avoid repeating plane tests.
+    static struct {
+        u32 generation;
+        const TerrainData *mesh;
+        TerrainData faces[50];
+    } cache[10];
+    u32 cacheIndex = o->oBehParams2ndByte - 1;
+    if (cacheIndex < 10 && cache[cacheIndex].generation == gStaticSurfaceGeneration
+        && cache[cacheIndex].mesh == *data) {
+        *data += 2 + (*data)[1] * 4;
+        TerrainData *cursor = cache[cacheIndex].faces;
+        if (cursor[1] != 0) {
+            load_object_surfaces(&cursor, vertices, TRUE);
+        }
+        return;
+    }
     // Shipped pieces have twelve triangles. Keep native floor construction and
     // ordering. Airborne Mario and below-floor cameras retain the full mesh.
     TerrainData filtered[2 + 12 * 4];
@@ -1169,6 +1936,11 @@ static void load_bowser_platform_top(TerrainData **data, TerrainData *vertices) 
             memcpy(&filtered[2 + filtered[1] * 4], faces, 4 * sizeof(*faces));
             filtered[1]++;
         }
+    }
+    if (cacheIndex < 10) {
+        cache[cacheIndex].generation = gStaticSurfaceGeneration;
+        cache[cacheIndex].mesh = *data;
+        memcpy(cache[cacheIndex].faces, filtered, (2 + filtered[1] * 4) * sizeof(*filtered));
     }
     *data += 2 + count * 4;
     if (filtered[1] != 0) {
@@ -1235,6 +2007,17 @@ void load_object_collision_model(void) {
                 persistent_surfaces_publish_dorrie(o, collisionData, o->transform, o->header.gfx.scale);
         }
 #endif
+#if WDW_STATIONARY_SURFACES && defined(ALL_SURFACES_HAVE_FORCE)
+        if (gCurrLevelNum == LEVEL_WDW
+            && o->behavior == segmented_to_virtual(bhvWdwSquareFloatingPlatform)) {
+            if (o->header.gfx.throwMatrix == NULL) {
+                o->header.gfx.throwMatrix = &o->transform;
+                obj_build_transform_from_pos_and_angle(o, O_POS_INDEX, O_FACE_ANGLE_INDEX);
+            }
+            persistent = persistent_surfaces_publish_wdw_platform(o, collisionData, o->transform,
+                                                                  o->header.gfx.scale);
+        }
+#endif
 #if JRB_STATIONARY_SURFACES && defined(ALL_SURFACES_HAVE_FORCE)
         if (o->behavior == segmented_to_virtual(bhvInSunkenShip)
             || o->behavior == segmented_to_virtual(bhvInSunkenShip2)) {
@@ -1263,6 +2046,19 @@ void load_object_collision_model(void) {
         }
 #endif
 
+#if COMPACT_PLATFORM_SURFACES && defined(ALL_SURFACES_HAVE_FORCE)
+        if (!persistent && collisionData[1] == 8 && gCurrLevelNum != LEVEL_WDW
+            && o->behavior != segmented_to_virtual(bhvFallingBowserPlatform)
+            && o->behavior != segmented_to_virtual(bhvDddWarp)) {
+            if (o->header.gfx.throwMatrix == NULL) {
+                o->header.gfx.throwMatrix = &o->transform;
+                obj_build_transform_from_pos_and_angle(o, O_POS_INDEX, O_FACE_ANGLE_INDEX);
+            }
+            persistent =
+                persistent_surfaces_publish_box(o, collisionData, o->transform, o->header.gfx.scale);
+        }
+#endif
+
 #if PERSISTENT_DYNAMIC_SURFACES && defined(ALL_SURFACES_HAVE_FORCE)
         // Keep a successful specialized publication; tiny meshes stay native.
         if (!persistent && collisionData[1] >= 64
@@ -1278,6 +2074,11 @@ void load_object_collision_model(void) {
             mtxf_scale_vec3f(transform, o->transform, o->header.gfx.scale);
             RoomData room = (o->behavior == segmented_to_virtual(bhvDddWarp)) ? 5 : 0;
             persistent = persistent_surfaces_publish(o, collisionData, transform, room);
+        }
+#endif
+#if ROCKING_SHIP_LAZY_COLLISION
+        if (!persistent && o->behavior == segmented_to_virtual(bhvInSunkenShip3)) {
+            persistent = stage_rocking_ship_cells(collisionData);
         }
 #endif
         if (!persistent) {
@@ -1324,6 +2125,7 @@ void load_object_static_model(void) {
     u32 surfacePoolData;
 
     invalidate_static_wall_height_index();
+    bzero(gEmptyDynamicWallFloorCells, sizeof(gEmptyDynamicWallFloorCells));
     gStaticSurfaceGeneration++;
 #if STATIC_SURFACE_INDEX
     // This addition can change any sorted list. Keep using the live linked
@@ -1331,8 +2133,7 @@ void load_object_static_model(void) {
     gStaticSurfaceIndex.offsets = NULL;
 #endif
     // Initialise a new surface pool for this block of surface data
-    gCurrStaticSurfacePool = main_pool_alloc(main_pool_available() - 0x10, MEMORY_POOL_LEFT);
-    gCurrStaticSurfacePoolEnd = gCurrStaticSurfacePool;
+    reserve_static_surface_pool();
     gSurfaceNodesAllocated = gNumStaticSurfaceNodes;
     gSurfacesAllocated = gNumStaticSurfaces;
 
@@ -1344,7 +2145,7 @@ void load_object_static_model(void) {
         load_object_surfaces(&collisionData, sVertexData, FALSE);
     }
 
-    surfacePoolData = (uintptr_t)gCurrStaticSurfacePoolEnd - (uintptr_t)gCurrStaticSurfacePool;
+    surfacePoolData = (uintptr_t) gCurrStaticSurfacePoolEnd - (uintptr_t) gCurrStaticSurfacePool;
     gTotalStaticSurfaceData += surfacePoolData;
     main_pool_realloc(gCurrStaticSurfacePool, surfacePoolData);
 

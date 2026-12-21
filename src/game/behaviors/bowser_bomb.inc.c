@@ -38,8 +38,8 @@ void bhv_bowser_bomb_loop(void) {
     }
 
     if (obj_check_if_collided_with_object(o, gMarioObject) == TRUE) {
-        // Damage was handled by the mine's normal Mario interaction. The child
-        // supplies effects only, so it cannot deal a second explosion hit.
+        // Current fights already applied mine contact damage, so tag their child
+        // as effects-only. Original fights retain the child's explosion damage.
         struct Object *explosion = spawn_object(o, MODEL_EXPLOSION, bhvExplosion);
         if (explosion != NULL) {
             explosion->oBehParams2ndByte = game_options_get(GO_BOWSER_FIGHTS) == 0 ? 1 : 0;
@@ -62,10 +62,18 @@ void bhv_bowser_bomb_explosion_loop(void) {
     cur_obj_scale((f32) o->oTimer / 14.0f * 9.0f + 1.0f);
 
     if ((o->oTimer % 4 == 0) && (o->oTimer < 20)) {
-        struct Object *mineSmoke = spawn_object(o, MODEL_BOWSER_SMOKE, bhvBowserBombSmoke);
-        mineSmoke->oPosX += random_float() * 600.0f - 400.0f;
-        mineSmoke->oPosZ += random_float() * 600.0f - 400.0f;
-        mineSmoke->oVelY += random_float() * 10.0f;
+        struct Object *mineSmoke =
+            try_spawn_particle(o, MODEL_BOWSER_SMOKE, bhvBowserBombSmoke, PARTICLE_PRIORITY_AMBIENT);
+        if (mineSmoke != NULL) {
+            mineSmoke->oPosX += random_float() * 600.0f - 400.0f;
+            mineSmoke->oPosZ += random_float() * 600.0f - 400.0f;
+            mineSmoke->oVelY += random_float() * 10.0f;
+        } else {
+            // Keep the visual RNG sequence when the particle reserve skips a puff.
+            random_float();
+            random_float();
+            random_float();
+        }
     }
 
     if (o->oTimer % 2 == 0) {

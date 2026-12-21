@@ -55,16 +55,19 @@ extern const BehaviorScript bhvWarpPipe[];
 extern const BehaviorScript bhvWhitePuffExplosion[];
 extern const BehaviorScript bhvSpawnedStar[];
 extern const BehaviorScript bhvSpawnedStarNoLevelExit[];
+#define MR_I_COIN_LOOP_INDEX 17
 extern const BehaviorScript bhvMrIBlueCoin[];
 extern const BehaviorScript bhvCoinInsideBoo[];
 extern const BehaviorScript bhvCoinFormationSpawnedCoin[];
 #define bhvCoinFormationSpawn bhvCoinFormationSpawnedCoin // backwards compatibility
 extern const BehaviorScript bhvCoinFormation[];
 extern const BehaviorScript bhvOneCoin[];
+#define YELLOW_COIN_LOOP_INDEX 6
 extern const BehaviorScript bhvYellowCoin[];
 extern const BehaviorScript bhvTemporaryYellowCoin[];
 extern const BehaviorScript bhvThreeCoinsSpawn[];
 extern const BehaviorScript bhvTenCoinsSpawn[];
+#define SPAWNED_COIN_LOOP_INDEX 10
 extern const BehaviorScript bhvSingleCoinGetsSpawned[];
 extern const BehaviorScript bhvCoinSparkles[];
 extern const BehaviorScript bhvCoinSparklesSpawner[];
@@ -242,6 +245,7 @@ extern const BehaviorScript bhvWhitePuff2[];
 extern const BehaviorScript bhvWhitePuffSmoke2[];
 extern const BehaviorScript bhvPurpleSwitchHiddenBoxes[];
 extern const BehaviorScript bhvBlueCoinSwitch[];
+#define HIDDEN_BLUE_COIN_LOOP_INDEX 10
 extern const BehaviorScript bhvHiddenBlueCoin[];
 extern const BehaviorScript bhvOpenableCageDoor[];
 extern const BehaviorScript bhvOpenableGrill[];
@@ -270,6 +274,7 @@ extern const BehaviorScript bhvMerryGoRound[];
 extern const BehaviorScript bhvBetaBowserAnchor[];
 extern const BehaviorScript bhvStaticCheckeredPlatform[];
 extern const BehaviorScript bhvStar[];
+extern const BehaviorScript bhvFakeLobbyDoor[];
 extern const BehaviorScript bhvStaticObject[];
 // Static object stubs for backwards compatibility
 #define bhvLllHexagonalMesh bhvStaticObject
@@ -415,6 +420,7 @@ extern const BehaviorScript bhvVanishCap[];
 extern const BehaviorScript bhvStar[];
 extern const BehaviorScript bhvStarSpawnCoordinates[];
 extern const BehaviorScript bhvHiddenRedCoinStar[];
+#define RED_COIN_LOOP_INDEX 8
 extern const BehaviorScript bhvRedCoin[];
 extern const BehaviorScript bhvBowserCourseRedCoinStar[];
 extern const BehaviorScript bhvHiddenStar[];

@@ -13,13 +13,7 @@ s32 game_options_is_cheating(void) {
     if (gDebugLevelSelect || (gMarioState && gMarioState->action == ACT_DEBUG_FREE_MOVE)) {
         return TRUE;
     }
-    // Enabling a cheat preference counts even before its master permission is on.
-    for (s32 id = 0; id < GO_COUNT; id++) {
-        if (gGameOptionDefinitions[id].category == GO_CHEATS && game_options_get(id)) {
-            return TRUE;
-        }
-    }
-    return FALSE;
+    return game_options_get(GO_CHEATS_ENABLED) || game_options_get(GO_DEBUG_MODE);
 #endif
 }
 
@@ -31,9 +25,9 @@ void game_options_runtime_restart(void) {
     // The Grand Star and ending screens continue the Bowser visit's eligibility.
     s32 endingCheated =
         (gCurrCreditsEntry != NULL || gCurrLevelNum == LEVEL_ENDING) && game_options_secrets_blocked();
-    // A full reload ends the old flight before timers and objects check the new visit.
+    // End the old flight, but keep Mario initialized so warp entry still spawns him.
     if (gMarioState && gMarioState->action == ACT_DEBUG_FREE_MOVE) {
-        gMarioState->action = ACT_UNINITIALIZED;
+        gMarioState->action = ACT_IDLE;
     }
     game_options_restart();
     game_options_visit_cheating(endingCheated);

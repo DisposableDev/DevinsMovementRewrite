@@ -1,6 +1,7 @@
 #include <PR/ultratypes.h>
 
 #include "sm64.h"
+#include "behavior_data.h"
 #include "mario_actions_object.h"
 #include "mario_punch.h"
 #include "types.h"
@@ -12,12 +13,18 @@
 #include "audio/external.h"
 #include "interaction.h"
 #include "engine/math_util.h"
+#include "memory.h"
 #include "rumble_init.h"
 #include "bowser_throw.h"
 
 #define THROW_CARRY_SPEED_LIMIT 12.0f
 #define THROW_GROUND_DECEL 1.5f
+// Release timers count gameplay updates; recovery windows count native animation frames.
+#define THROW_LIGHT_RELEASE_UPDATE 7
+#define THROW_HEAVY_RELEASE_UPDATE 13
+#define THROW_RECOVERY_CANCEL_ANIM_FRAMES 7
 #define DIVE_PICKUP_CANCEL_EARLY_FRAMES 10
+#define BOWSER_RELEASE_CANCEL_AFTER_ANIM_FRAME 22
 
 void animated_stationary_ground_step(struct MarioState *m, s32 animation, u32 endAction) {
     stationary_ground_step(m);
@@ -43,12 +50,12 @@ s32 act_punching(struct MarioState *m) {
     apply_punch_ground_drag(m);
     perform_ground_step(m);
     if (mario_check_punch_lunge_grab(m)) {
-        return TRUE;
+        return mario_finish_punch_lunge_grab(m);
     }
     return FALSE;
 }
 
-s32 act_picking_up(struct MarioState *m) {
+static s32 update_picking_up(struct MarioState *m, s32 groundStepDone) {
     if (m->input & INPUT_STOMPED) {
         return drop_and_set_mario_action(m, ACT_SHOCKWAVE_BOUNCE, 0);
     }
@@ -63,7 +70,10 @@ s32 act_picking_up(struct MarioState *m) {
         return set_mario_action(m, ACT_IDLE, 0);
     }
 
-    if (m->actionState == ACT_STATE_PICKING_UP_GRAB && is_anim_at_end(m)) {
+    // Start King Bob-omb's heavy lift as soon as Mario's grab connects.
+    if (m->actionState == ACT_STATE_PICKING_UP_GRAB
+        && (is_anim_at_end(m)
+            || (m->usedObj != NULL && m->usedObj->behavior == segmented_to_virtual(bhvKingBobomb)))) {
         mario_grab_used_object(m);
         play_sound_if_no_flag(m, SOUND_MARIO_HRMM, MARIO_MARIO_SOUND_PLAYED);
         m->actionState = ACT_STATE_PICKING_UP_HOLDING;
@@ -85,7 +95,26 @@ s32 act_picking_up(struct MarioState *m) {
         }
     }
 
-    stationary_ground_step(m);
+    if (groundStepDone) {
+        // The punch already moved; retain pickup's velocity reset and forces.
+        mario_set_forward_vel(m, 0.0f);
+        mario_update_moving_sand(m);
+        mario_update_windy_ground(m);
+    } else {
+        stationary_ground_step(m);
+    }
+    return FALSE;
+}
+
+s32 act_picking_up(struct MarioState *m) {
+    return update_picking_up(m, FALSE);
+}
+
+s32 mario_finish_punch_lunge_grab(struct MarioState *m) {
+    if (m->action != ACT_PICKING_UP) {
+        return TRUE;
+    }
+    update_picking_up(m, TRUE);
     return FALSE;
 }
 
@@ -143,7 +172,7 @@ s32 act_dive_picking_up(struct MarioState *m) {
         mario_set_forward_vel(m, 0.0f);
     }
     if (is_anim_at_end(m)) {
-        return set_mario_action(m, m->forwardVel != 0.0f ? ACT_HOLD_DECELERATING : ACT_HOLD_IDLE, 0);
+        set_mario_action(m, m->forwardVel != 0.0f ? ACT_HOLD_DECELERATING : ACT_HOLD_IDLE, 0);
     }
     return FALSE;
 }
@@ -200,7 +229,8 @@ static s32 throw_ground_step(struct MarioState *m, s32 animation) {
         mario_update_windy_ground(m);
         switch (perform_ground_step(m)) {
             case GROUND_STEP_LEFT_GROUND:
-                return drop_and_set_mario_action(m, ACT_FREEFALL, 0);
+                drop_and_set_mario_action(m, ACT_FREEFALL, 0);
+                return FALSE;
             case GROUND_STEP_HIT_WALL:
                 mario_set_forward_vel(m, 0.0f);
                 break;
@@ -232,14 +262,14 @@ s32 act_throwing(struct MarioState *m) {
         m->heldObj->oForwardVel = MAX(0.0f, m->forwardVel);
     }
 
-    if (++m->actionTimer == 7) {
+    if (++m->actionTimer == THROW_LIGHT_RELEASE_UPDATE) {
         mario_throw_held_object(m);
         play_sound_if_no_flag(m, SOUND_MARIO_WAH2, MARIO_MARIO_SOUND_PLAYED);
         play_sound_if_no_flag(m, SOUND_ACTION_THROW, MARIO_ACTION_SOUND_PLAYED);
         queue_rumble_data(3, 50);
     }
 
-    if (cancel_throw_recovery(m, MARIO_ANIM_GROUND_THROW, 7)) {
+    if (cancel_throw_recovery(m, MARIO_ANIM_GROUND_THROW, THROW_RECOVERY_CANCEL_ANIM_FRAMES)) {
         return TRUE;
     }
     return throw_ground_step(m, MARIO_ANIM_GROUND_THROW);
@@ -254,14 +284,14 @@ s32 act_heavy_throw(struct MarioState *m) {
         return drop_and_set_mario_action(m, ACT_FREEFALL, 0);
     }
 
-    if (++m->actionTimer == 13) {
+    if (++m->actionTimer == THROW_HEAVY_RELEASE_UPDATE) {
         mario_drop_held_object(m);
         play_sound_if_no_flag(m, SOUND_MARIO_WAH2, MARIO_MARIO_SOUND_PLAYED);
         play_sound_if_no_flag(m, SOUND_ACTION_THROW, MARIO_ACTION_SOUND_PLAYED);
         queue_rumble_data(3, 50);
     }
 
-    if (cancel_throw_recovery(m, MARIO_ANIM_HEAVY_THROW, 7)) {
+    if (cancel_throw_recovery(m, MARIO_ANIM_HEAVY_THROW, THROW_RECOVERY_CANCEL_ANIM_FRAMES)) {
         return TRUE;
     }
     return throw_ground_step(m, MARIO_ANIM_HEAVY_THROW);
@@ -285,7 +315,8 @@ s32 act_stomach_slide_stop(struct MarioState *m) {
     }
 
     if (coasting_ground_step(m) == GROUND_STEP_LEFT_GROUND) {
-        return set_mario_action(m, ACT_FREEFALL, 0);
+        set_mario_action(m, ACT_FREEFALL, 0);
+        return FALSE;
     }
     set_mario_animation(m, MARIO_ANIM_SLOW_LAND_FROM_DIVE);
     if (is_anim_at_end(m)) {
@@ -334,6 +365,7 @@ s32 act_holding_bowser(struct MarioState *m) {
         set_mario_animation(m, MARIO_ANIM_SWINGING_BOWSER);
     }
 
+    // Keep the previous release pose before this update changes spin and yaw.
     bowser_throw_record(m);
     bowser_update_spin(m);
 
@@ -374,7 +406,8 @@ s32 act_releasing_bowser(struct MarioState *m) {
 
     m->angleVel[1] = 0;
     struct AnimInfo *animInfo = &m->marioObj->header.gfx.animInfo;
-    if (animInfo->animID == MARIO_ANIM_RELEASE_BOWSER && animInfo->animFrame > 25) {
+    if (animInfo->animID == MARIO_ANIM_RELEASE_BOWSER
+        && animInfo->animFrame > BOWSER_RELEASE_CANCEL_AFTER_ANIM_FRAME) {
         if (m->automaticAFrames > 0) {
             m->input |= INPUT_A_PRESSED;
         }
@@ -404,7 +437,7 @@ s32 check_common_object_cancels(struct MarioState *m) {
         return drop_and_set_mario_action(m, ACT_SQUISHED, 0);
     }
 
-    if (m->health < 0x100) {
+    if (m->health == 0) {
         return drop_and_set_mario_action(m, ACT_STANDING_DEATH, 0);
     }
 

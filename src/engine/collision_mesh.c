@@ -7,6 +7,9 @@
 
 #define MESH_LEAF_TRIANGLES 4
 #define MESH_MAX_TRIANGLES 16384
+#define MESH_NORMAL_MIN_MAGNITUDE 1e-15f
+#define MESH_NORMAL_MAX_MAGNITUDE 1e15f
+#define MESH_POSITION_MAX_COMPONENT 1e38f
 #define MESH_ALIGN(bytes) (((bytes) + 7u) & ~7u)
 
 struct MeshLayout {
@@ -332,13 +335,50 @@ static s32 mesh_node_intersects(const struct CollisionMeshNode *node, const Vec3
     return 1;
 }
 
-static void mesh_world_normal(const struct CollisionMeshInstance *instance, const Vec3f local,
-                              Vec3f world) {
-    for (s32 axis = 0; axis < 3; axis++) {
-        world[axis] = instance->orientation
-                      * (instance->inverse[axis][0] * local[0] + instance->inverse[axis][1] * local[1]
-                         + instance->inverse[axis][2] * local[2]);
+// Keep ordinary normals unchanged; rescale only when squaring would lose their range.
+static s32 mesh_world_normal(const struct CollisionMeshInstance *instance, const Vec3f local,
+                             Vec3f world) {
+    s32 ordinary = 1;
+    for (s32 column = 0; column < 3; column++) {
+        for (s32 row = 0; row < 3; row++) {
+            if (__builtin_fabsf(instance->inverse[column][row]) > MESH_NORMAL_MAX_MAGNITUDE) {
+                ordinary = 0;
+            }
+        }
     }
+    if (ordinary) {
+        f32 largest = 0.0f;
+        for (s32 axis = 0; axis < 3; axis++) {
+            world[axis] =
+                instance->orientation
+                * (instance->inverse[axis][0] * local[0] + instance->inverse[axis][1] * local[1]
+                   + instance->inverse[axis][2] * local[2]);
+            if (__builtin_fabsf(world[axis]) > largest) {
+                largest = __builtin_fabsf(world[axis]);
+            }
+        }
+        if (largest >= MESH_NORMAL_MIN_MAGNITUDE && largest <= MESH_NORMAL_MAX_MAGNITUDE) {
+            return 1;
+        }
+    }
+    // Valid finite inverse matrices can still overflow or underflow a float normal.
+    double precise[3], scale = 0.0;
+    for (s32 axis = 0; axis < 3; axis++) {
+        precise[axis] = instance->orientation
+                        * ((double) instance->inverse[axis][0] * local[0]
+                           + (double) instance->inverse[axis][1] * local[1]
+                           + (double) instance->inverse[axis][2] * local[2]);
+        if (__builtin_fabs(precise[axis]) > scale) {
+            scale = __builtin_fabs(precise[axis]);
+        }
+    }
+    if (scale == 0.0) {
+        return 0;
+    }
+    for (s32 axis = 0; axis < 3; axis++) {
+        world[axis] = precise[axis] / scale;
+    }
+    return 1;
 }
 
 static s32 mesh_triangle_eligible(const struct CollisionMeshInstance *instance,
@@ -359,7 +399,9 @@ static s32 mesh_triangle_eligible(const struct CollisionMeshInstance *instance,
     }
     if (flags & COLLISION_MESH_FLOORS) {
         Vec3f normal;
-        mesh_world_normal(instance, face->normal, normal);
+        if (!mesh_world_normal(instance, face->normal, normal)) {
+            return 0;
+        }
         f32 squared = normal[0] * normal[0] + normal[1] * normal[1] + normal[2] * normal[2];
         return normal[1] > 0.0f && normal[1] * normal[1] > 0.0001f * squared;
     }
@@ -451,17 +493,24 @@ s32 collision_mesh_raycast(const struct CollisionMeshInstance *instance, const V
         return 0;
     }
     const struct CollisionMeshTriangle *face = &mesh->triangles[winner];
+    Vec3f normal;
+    if (!mesh_world_normal(instance, face->normal, normal)) {
+        return 0;
+    }
+    f32 inverse = 1.0f / sqrtf(normal[0] * normal[0] + normal[1] * normal[1] + normal[2] * normal[2]);
     hit->fraction = nearest;
     hit->triangle = winner;
     hit->type = face->type;
     hit->force = face->force;
-    mesh_world_normal(instance, face->normal, hit->normal);
-    f32 inverse = 1.0f
-                  / sqrtf(hit->normal[0] * hit->normal[0] + hit->normal[1] * hit->normal[1]
-                          + hit->normal[2] * hit->normal[2]);
     for (s32 axis = 0; axis < 3; axis++) {
-        hit->normal[axis] *= inverse;
-        hit->position[axis] = start[axis] + nearest * (end[axis] - start[axis]);
+        hit->normal[axis] = normal[axis] * inverse;
+        if (__builtin_fabsf(start[axis]) > MESH_POSITION_MAX_COMPONENT
+            || __builtin_fabsf(end[axis]) > MESH_POSITION_MAX_COMPONENT) {
+            // Avoid an overflowing float difference before evaluating the convex hit.
+            hit->position[axis] = (1.0 - (double) nearest) * start[axis] + (double) nearest * end[axis];
+        } else {
+            hit->position[axis] = start[axis] + nearest * (end[axis] - start[axis]);
+        }
     }
     return 1;
 }

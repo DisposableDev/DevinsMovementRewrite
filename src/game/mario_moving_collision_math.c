@@ -440,12 +440,12 @@ s32 moving_triangle_cast(struct MovingBodyProfile *profile, Vec3f start, Vec3f e
             return MOVING_CAST_INDETERMINATE;
         }
         if (distance <= MOVING_CONTACT_SKIN) {
+            // A moving face can turn away from its initial normal before contact.
+            if (!fixedTriangle && !moving_triangle_normal(vertices, faceNormal)) {
+                return MOVING_CAST_INDETERMINATE;
+            }
             if (distance == 0.0f) {
-                if (fixedTriangle) {
-                    vec3f_copy(normal, faceNormal);
-                } else if (!moving_triangle_normal(vertices, normal)) {
-                    return MOVING_CAST_INDETERMINATE;
-                }
+                vec3f_copy(normal, faceNormal);
             }
             // Edge normals behind a one-sided face do not become back walls.
             if (moving_dot(normal, faceNormal) < -0.01f) {

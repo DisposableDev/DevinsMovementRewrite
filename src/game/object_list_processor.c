@@ -3,18 +3,22 @@
 
 #include "sm64.h"
 #include "area.h"
+#include "audio/external.h"
 #include "behavior_data.h"
+#include "behavior_actions.h"
 #include "obj_behaviors_2.h"
 #include "camera.h"
 #include "compact_explosion_bubbles.h"
+#include "compact_water_droplets.h"
 #include "debug.h"
-#include "debugger/assert.h"
 #include "engine/behavior_script.h"
 #include "engine/graph_node.h"
 #include "engine/surface_collision.h"
 #include "engine/surface_load.h"
+#include "engine/surface_query.h"
 #include "engine/math_util.h"
 #include "interaction.h"
+#include "game_init.h"
 #include "level_update.h"
 #include "mario.h"
 #include "mario_actions_submerged.h"
@@ -27,19 +31,16 @@
 #include "physics_lab.h"
 #include "particle_budget.h"
 #include "spawn_object.h"
+#include "sound_init.h"
 #include "puppyprint.h"
 #include "profiling.h"
-
 
 /**
  * Flags controlling what debug info is displayed.
  */
 s32 gDebugInfoFlags;
 
-/**
- * The number of times per frame find_floor found no floor beneath an
- * object, and therefore either returned a dynamic floor or NULL.
- */
+// In-bounds floor queries that found no usable floor this frame.
 s32 gNumFindFloorMisses;
 
 /**
@@ -47,10 +48,7 @@ s32 gNumFindFloorMisses;
  */
 s32 gUnknownWallCount;
 
-/**
- * Roughly the number of objects that have been processed this frame so far.
- * A bug in update_terrain_objects makes this count inaccurate.
- */
+// Object-list visits accumulated this frame, including time-stopped entries.
 u32 gObjectCounter;
 
 /**
@@ -99,13 +97,6 @@ struct ObjectNode gFreeObjectList;
 struct Object *gMarioObject;
 
 /**
- * An object variable that may have been used to represent the planned
- * second player. This is speculation, based on its position and its usage in
- * shadow.c.
- */
-// struct Object *gLuigiObject;
-
-/**
  * The object whose behavior script is currently being updated.
  * This object is used frequently in object behavior code, and so is often
  * aliased as "o".
@@ -117,12 +108,7 @@ struct Object *gCurrentObject;
  */
 const BehaviorScript *gCurBhvCommand;
 
-/**
- * The number of objects that were processed last frame, which may miss some
- * objects that were spawned last frame and all objects that were spawned this
- * frame. It also includes objects that were unloaded last frame.
- * Besides this, a bug in update_terrain_objects makes this count inaccurate.
- */
+// The last completed frame's object-list visit count.
 s16 gPrevFrameObjectCount;
 
 /**
@@ -158,6 +144,41 @@ struct TransitionRoomData gDoorAdjacentRooms[MAX_NUM_TRANSITION_ROOMS];
 s16 gMarioCurrentRoom;
 s16 gTHIWaterDrained;
 s16 gTTCSpeedSetting;
+struct CastleClockState gCastleClock;
+static s32 sClockFrozen;
+static s32 sClockCaseOpen;
+
+s32 ttc_clock_is_broken(void) {
+    return gCastleClock.broken && !gCastleClock.blocked && gCurrLevelNum == LEVEL_TTC;
+}
+
+s32 castle_clock_is_pane(const struct Surface *wall) {
+    return MIN(wall->vertex1[2], MIN(wall->vertex2[2], wall->vertex3[2])) == 7027
+           && MIN(wall->vertex1[1], MIN(wall->vertex2[1], wall->vertex3[1])) == 2253;
+}
+
+// The pane and wooden lintel share each wall. Narrow the live vertical bounds
+// on break and after terrain reload. Cached broad-phase bounds stay conservative.
+static void castle_clock_set_case(s32 open) {
+    sClockCaseOpen = open;
+    for (s32 z = GET_CELL_COORD(7027); z <= GET_CELL_COORD(7130); z++) {
+        for (s32 x = GET_CELL_COORD(-409); x <= GET_CELL_COORD(0); x++) {
+            struct SurfaceQueryIterator walls =
+                surface_query_cell(x, z, SPATIAL_PARTITION_WALLS, SURFACE_QUERY_STATIC);
+            struct Surface *wall;
+            while ((wall = surface_query_next(&walls)) != NULL) {
+                if (castle_clock_is_pane(wall)) {
+                    wall->lowerY = open ? 2611 : 2248;
+                }
+            }
+        }
+    }
+}
+
+void castle_clock_open_case(void) {
+    castle_clock_set_case(TRUE);
+}
+
 s16 gMarioShotFromCannon;
 s16 gCCMEnteredSlide;
 s16 gNumRoomedObjectsInMarioRoom;
@@ -274,9 +295,10 @@ void spawn_particle(u32 activeParticleFlag, ModelID16 model, const BehaviorScrip
         particle = try_spawn_particle(gCurrentObject, model, behavior, priority);
         if (particle != NULL) {
             if (activeParticleFlag == ACTIVE_PARTICLE_V_STAR
-                && (mario_ground_twirl_is_active(gMarioState) || mario_air_twirl_is_active(gMarioState)
-                    || mario_swimming_roll_is_active())) {
-                // Capture the impact's twirl state before the spawner's next update.
+                && ((gCurrentObject->oMarioParticleFlags & PARTICLE_THREE_VERTICAL_STARS)
+                    || mario_ground_twirl_is_active(gMarioState)
+                    || mario_air_twirl_is_active(gMarioState) || mario_swimming_roll_is_active())) {
+                // Keep the requested count even if the twirl ended during this update.
                 particle->oBehParams2ndByte = 3;
             }
             particle_budget_own_flags(particle, gCurrentObject, activeParticleFlag);
@@ -291,6 +313,8 @@ void bhv_mario_update(void) {
     u32 particleFlags = 0;
     s32 i;
 
+    // Only the new action can supply floor alignment for this gameplay update.
+    gCurrentObject->header.gfx.throwMatrix = NULL;
     particleFlags = execute_mario_action(gCurrentObject);
     gCurrentObject->oMarioParticleFlags = particleFlags;
 
@@ -327,7 +351,8 @@ void bhv_ground_twirl_stun_star_loop(void) {
 
     size = CLAMP(MAX(enemy->hitboxRadius / 65.0f, enemy->hitboxHeight / 113.0f), 0.5f, 2.5f);
     radius = MAX(28.0f, enemy->hitboxRadius * 0.65f);
-    angle = o->oTimer * 0x800 + o->oBehParams2ndByte * 0x5555;
+    // Wrap the phase before multiplying; markers can outlive the launch timer.
+    angle = (u16) o->oTimer * 0x800 + o->oBehParams2ndByte * 0x5555;
     o->oPosX = enemy->oPosX + radius * sins(angle);
     o->oPosY = enemy->oPosY - enemy->hitboxDownOffset + enemy->hitboxHeight + 25.0f * size;
     o->oPosZ = enemy->oPosZ + radius * coss(angle);
@@ -502,6 +527,18 @@ static void update_ground_twirl_stunned_object(void) {
             fallingStun = !ground_twirl_support_raised_enemy(gCurrentObject, TRUE);
         } else {
             fallingStun = !object_platform_motion_supported(gCurrentObject);
+            // A sinking support can expose a hazard within the floor tolerance.
+            if (!fallingStun
+                && (gCurrentObject->oFloorType == SURFACE_BURNING
+                    || gCurrentObject->oFloorType == SURFACE_DEATH_PLANE
+                    || gCurrentObject->oFloorType == SURFACE_VERTICAL_WIND)
+                && ((gCurrentObject->activeFlags & ACTIVE_FLAG_IGNORE_ENV_BOXES)
+                    || find_water_level(gCurrentObject->oPosX, gCurrentObject->oPosZ)
+                           < gCurrentObject->oPosY)) {
+                // Resting stun may retain water flags after the water recedes.
+                gCurrentObject->oMoveFlags &= ~OBJ_MOVE_MASK_IN_WATER;
+                fallingStun = TRUE;
+            }
         }
         vec3_copy_y_off(gCurrentObject->header.gfx.pos, &gCurrentObject->oPosVec,
                         gCurrentObject->oGraphYOffset);
@@ -525,6 +562,12 @@ static void update_ground_twirl_stunned_object(void) {
         // Face yaw stayed fixed during stun; resume walking from that angle instead of the launch
         // angle.
         gCurrentObject->oMoveAngleYaw = gCurrentObject->oFaceAngleYaw;
+    }
+    // Native Mole/Snufit/Swoop updates consume their resume marker. Boos share
+    // this field with the push speed used throughout their bounce reaction.
+    if (!mario_ground_twirl_is_boo(gCurrentObject) && !obj_has_behavior(gCurrentObject, bhvMontyMole)
+        && !obj_has_behavior(gCurrentObject, bhvSnufit)
+        && !obj_has_behavior(gCurrentObject, bhvSwoop)) {
         gCurrentObject->oGroundTwirlStunDuration = 0;
     }
     gCurrentObject->header.gfx.node.flags |= GRAPH_RENDER_HAS_ANIMATION;
@@ -532,8 +575,11 @@ static void update_ground_twirl_stunned_object(void) {
 }
 
 static void update_object_with_ground_twirl_stun(void) {
-    bowser_arena_recover_enemy(gCurrentObject);
-    if (bowser_arena_phase_in(gCurrentObject)) {
+    if (gCurrentObject->bowserArenaOwner != NULL) {
+        bowser_arena_recover_enemy(gCurrentObject);
+    }
+    if ((gCurrentObject->bowserArenaOwner != NULL || gCurrentObject->bowserArenaFade)
+        && bowser_arena_phase_in(gCurrentObject)) {
         return;
     }
     if (!gCurrentObject->metalContactPendingDefeat && gCurrentObject->metalContactCooldown == 0
@@ -556,35 +602,59 @@ static void update_object_with_ground_twirl_stun(void) {
                     gCurrentObject->oFloorHeight + 10.0f * gCurrentObject->header.gfx.scale[1]);
         }
     }
-    bowser_arena_recover_enemy(gCurrentObject);
+    if (gCurrentObject->bowserArenaOwner != NULL) {
+        bowser_arena_recover_enemy(gCurrentObject);
+    }
 }
 
 // A saved dynamic support must publish before its dependent body runs.
-static void update_object_with_platform_motion(void) {
+// Pack updated objects in the low half and sleeping objects in the high half.
+// A list and its providers are bounded by the object pool, so addition cannot carry.
+static u32 update_object_with_platform_motion(void) {
+    const u32 sleeping = 1u << 16;
+    u32 counts = 1;
     struct Object *obj = gCurrentObject;
     s32 riderAtStart;
     u8 *updateStatus = object_platform_motion_start_update(obj, &riderAtStart);
     if (updateStatus == NULL) {
-        return;
+        return 0;
     }
-    if (bbh_merry_go_round_update_dormancy(obj)) {
-        profiler_count_object(TRUE);
+    if ((gCurrLevelNum == LEVEL_BBH || (obj->activeFlags & ACTIVE_FLAG_CAROUSEL_DORMANT))
+        && bbh_merry_go_round_update_dormancy(obj)) {
         *updateStatus = ENEMY_PLATFORM_UPDATE_COMPLETE;
-        return;
+        return sleeping;
     }
-    if (physics_lab_discard_distant_effect(obj)) {
-        profiler_count_object(TRUE);
+    if (gCurrLevelNum == LEVEL_PHYSICS_LAB && physics_lab_discard_distant_effect(obj)) {
         *updateStatus = ENEMY_PLATFORM_UPDATE_COMPLETE;
-        return;
+        return sleeping;
     }
     // Refresh owner history before Bob-omb/Chomp sleep guards read it.
-    physics_lab_update_enemy_hidden_state(obj);
+    const u32 visibilityFlags = OBJ_FLAG_HIDE_WHEN_SLEEPING | OBJ_FLAG_LAB_ENEMY_VISIBLE;
+    if (obj->oFlags & visibilityFlags) {
+        physics_lab_update_enemy_hidden_state(obj);
+    }
     // Eligible distant enemies sleep; the Lab also permits active-state freezing.
     // Surfaces still publish collision; scripts and animation clocks remain paused.
     if ((obj->oFlags & OBJ_FLAG_ALLOW_ENEMY_SLEEP) && enemy_should_sleep(obj)) {
         obj->activeFlags &= ~ACTIVE_FLAG_BLINKING;
         obj->header.gfx.node.flags &= ~GRAPH_RENDER_HAS_ANIMATION;
-        cur_obj_update_sleeping_visibility();
+        if ((obj->oFlags & OBJ_FLAG_HIDE_WHEN_SLEEPING) && obj->oRoom == -1
+            && obj->collisionData == NULL) {
+            // This group always finishes hidden. Distance and FAR_AWAY are the
+            // only visibility results the surrounding update can observe.
+            f32 distance = dist_between_objects(obj, gMarioObject);
+            obj->oDistanceToMario = distance;
+            if ((obj->oFlags & (OBJ_FLAG_COMPUTE_DIST_TO_MARIO | OBJ_FLAG_ACTIVE_FROM_AFAR))
+                == OBJ_FLAG_COMPUTE_DIST_TO_MARIO) {
+                if (distance > obj->oDrawingDistance) {
+                    obj->activeFlags |= ACTIVE_FLAG_FAR_AWAY;
+                } else if (obj->oHeldState == HELD_FREE) {
+                    obj->activeFlags &= ~ACTIVE_FLAG_FAR_AWAY;
+                }
+            }
+        } else {
+            cur_obj_update_sleeping_visibility();
+        }
         // Resting hazards retain collision publication and drawing-range updates.
         if (obj->collisionData != NULL) {
             load_object_collision_model();
@@ -593,11 +663,12 @@ static void update_object_with_platform_motion(void) {
         if (obj->oFlags & OBJ_FLAG_HIDE_WHEN_SLEEPING) {
             obj->header.gfx.node.flags &= ~GRAPH_RENDER_ACTIVE;
         }
-        profiler_count_object(TRUE);
         *updateStatus = ENEMY_PLATFORM_UPDATE_COMPLETE;
-        return;
+        return sleeping;
     }
-    profiler_count_object(FALSE);
+    s32 wasVisible = (obj->header.gfx.node.flags & GRAPH_RENDER_ACTIVE) != 0;
+    s32 wasEnemyVisible = wasVisible && (obj->oFlags & OBJ_FLAG_HIDE_WHEN_SLEEPING);
+    s32 wasOutOfDrawRange = (obj->activeFlags & ACTIVE_FLAG_FAR_AWAY) != 0;
     const BehaviorScript *behaviorBeforeUpdate = obj->behavior;
     // Publish a saved support first, even when its rider precedes it in SURFACE.
     // Cyclic/stale support is rejected by the provider query.
@@ -605,12 +676,15 @@ static void update_object_with_platform_motion(void) {
         struct Object *provider = object_platform_motion_provider(obj);
         if (provider != NULL && !(gTimeStopState & TIME_STOP_ACTIVE)) {
             gCurrentObject = provider;
-            update_object_with_platform_motion();
+            counts += update_object_with_platform_motion();
             gCurrentObject = obj;
         }
     }
-    // Restore a sleeping enemy before native behavior applies its visibility rules.
+    // Distance-managed enemies must enter at the normal cutoff. Restoring ACTIVE here
+    // would let a hidden enemy borrow the exit margin on its first awake update.
     if ((obj->oFlags & OBJ_FLAG_HIDE_WHEN_SLEEPING)
+        && (!(obj->oFlags & OBJ_FLAG_COMPUTE_DIST_TO_MARIO)
+            || (obj->oFlags & OBJ_FLAG_ACTIVE_FROM_AFAR))
         && !(obj->header.gfx.node.flags & GRAPH_RENDER_HAS_ANIMATION)) {
         obj->header.gfx.node.flags |= GRAPH_RENDER_ACTIVE;
     }
@@ -620,15 +694,36 @@ static void update_object_with_platform_motion(void) {
         object_platform_motion_apply(obj);
     }
     update_object_with_ground_twirl_stun();
-    // Mandatory behavior updates do not override the Lab's stable display range.
-    if (physics_lab_update_enemy_hidden_state(obj)) {
+    // An allocated node starts active even before its first enemy enrollment.
+    // A script can enroll or release the actor, so read its flags again.
+    if (((obj->oFlags & visibilityFlags) && physics_lab_update_enemy_hidden_state(obj))
+        || (!wasEnemyVisible && (obj->oFlags & OBJ_FLAG_HIDE_WHEN_SLEEPING)
+            && (obj->header.gfx.node.flags & GRAPH_RENDER_ACTIVE) && enemy_should_defer_reveal(obj))) {
         obj->header.gfx.node.flags &= ~GRAPH_RENDER_ACTIVE;
+    }
+    if (obj->header.gfx.node.flags & GRAPH_RENDER_ACTIVE) {
+        if (!wasVisible && (obj->oFlags & OBJ_FLAG_HIDE_WHEN_SLEEPING)) {
+            obj->enemyVisibilityFade = ENEMY_VISIBILITY_FADE_FRAMES - 1;
+            if (obj->appearanceFade != OBJECT_APPEARANCE_FADE_DISABLED) {
+                obj->appearanceFade = 0;
+            }
+        } else if (obj->enemyVisibilityFade > 0) {
+            obj->enemyVisibilityFade--;
+        }
+        if (!wasVisible && wasOutOfDrawRange && !(obj->activeFlags & ACTIVE_FLAG_FAR_AWAY)
+            && obj->enemyVisibilityFade == 0
+            && obj->appearanceFade != OBJECT_APPEARANCE_FADE_DISABLED) {
+            obj->appearanceFade = OBJECT_APPEARANCE_FADE_PENDING;
+        } else if (obj->appearanceFade > 0 && obj->appearanceFade <= OBJECT_APPEARANCE_FADE_FRAMES) {
+            obj->appearanceFade--;
+        }
     }
     // A native script may become a rider during this very update.
     if (riderAtStart || obj->behavior != behaviorBeforeUpdate) {
         object_platform_motion_finish(obj);
     }
     *updateStatus = ENEMY_PLATFORM_UPDATE_COMPLETE;
+    return counts;
 }
 
 /**
@@ -636,18 +731,37 @@ static void update_object_with_platform_motion(void) {
  * including firstObj itself. Return the number of objects that were updated.
  */
 s32 update_objects_starting_at(struct ObjectNode *objList, struct ObjectNode *firstObj) {
+    u32 counts = 0;
     s32 count = 0;
 
     while (objList != firstObj) {
         gCurrentObject = (struct Object *) firstObj;
 
-        update_object_with_platform_motion();
+        counts += update_object_with_platform_motion();
 
         firstObj = firstObj->next;
         count++;
     }
 
+    profiler_add_object_counts(counts);
     return count;
+}
+
+static void update_object_during_time_stop(void) {
+    if (!(gTimeStopState & TIME_STOP_ALL_OBJECTS)
+        && ((gCurrentObject == gMarioObject && !(gTimeStopState & TIME_STOP_MARIO_AND_DOORS))
+            || ((gCurrentObject->oInteractType & (INTERACT_DOOR | INTERACT_WARP_DOOR))
+                && !(gTimeStopState & TIME_STOP_MARIO_AND_DOORS))
+            || (gCurrentObject->activeFlags
+                & (ACTIVE_FLAG_UNIMPORTANT | ACTIVE_FLAG_INITIATED_TIME_STOP)))) {
+        u32 counts = update_object_with_platform_motion();
+        profiler_add_object_counts(counts);
+    } else {
+        if (gCurrentObject == gMarioObject) {
+            mario_buffer_forced_pause_input();
+        }
+        gCurrentObject->header.gfx.node.flags &= ~GRAPH_RENDER_HAS_ANIMATION;
+    }
 }
 
 /**
@@ -661,41 +775,313 @@ s32 update_objects_starting_at(struct ObjectNode *objList, struct ObjectNode *fi
  */
 s32 update_objects_during_time_stop(struct ObjectNode *objList, struct ObjectNode *firstObj) {
     s32 count = 0;
-    s32 unfrozen;
 
     while (objList != firstObj) {
         gCurrentObject = (struct Object *) firstObj;
-
-        unfrozen = FALSE;
-
-        // Selectively unfreeze certain objects
-        if (!(gTimeStopState & TIME_STOP_ALL_OBJECTS)) {
-            if (gCurrentObject == gMarioObject && !(gTimeStopState & TIME_STOP_MARIO_AND_DOORS)) {
-                unfrozen = TRUE;
-            }
-
-            if ((gCurrentObject->oInteractType & (INTERACT_DOOR | INTERACT_WARP_DOOR))
-                && !(gTimeStopState & TIME_STOP_MARIO_AND_DOORS)) {
-                unfrozen = TRUE;
-            }
-
-            if (gCurrentObject->activeFlags
-                & (ACTIVE_FLAG_UNIMPORTANT | ACTIVE_FLAG_INITIATED_TIME_STOP)) {
-                unfrozen = TRUE;
-            }
-        }
-
-        // Only update if unfrozen
-        if (unfrozen) {
-            update_object_with_platform_motion();
-        } else {
-            gCurrentObject->header.gfx.node.flags &= ~GRAPH_RENDER_HAS_ANIMATION;
-        }
-
+        update_object_during_time_stop();
         firstObj = firstObj->next;
         count++;
     }
 
+    return count;
+}
+
+static s32 update_unimportant_with_water_droplets(struct ObjectNode *list,
+                                                  struct CompactWaterDroplet *drop) {
+    struct ObjectNode *previous = list;
+    s32 count = 0;
+    for (;;) {
+        struct ObjectNode *node = previous->next;
+        if (drop != NULL
+            && (node == list || compact_water_droplet_precedes(drop, (struct Object *) node))) {
+            // Box particles allocate no objects and never advance the shared RNG.
+            struct CompactWaterDroplet *remaining = compact_update_box_particle_run(
+                drop, node == list ? NULL : (struct Object *) node, &count);
+            if (remaining != drop) {
+                drop = remaining;
+                continue;
+            }
+            // A landing can append a compact or ordinary splash. Reread the object list each pass.
+            u32 previousBirth =
+                previous == list ? 0 : particle_budget_object_birth_order((struct Object *) previous);
+            drop = compact_water_droplet_update(drop);
+            if (previous != list
+                && particle_budget_object_birth_order((struct Object *) previous) != previousBirth) {
+                // A landing splash may have reused the slot we last visited.
+                previous = list;
+                while (previous->next != list
+                       && (s32) (particle_budget_object_birth_order((struct Object *) previous->next)
+                                 - previousBirth)
+                              <= 0) {
+                    previous = previous->next;
+                }
+            }
+        } else if (node != list) {
+            gCurrentObject = (struct Object *) node;
+            if (gTimeStopState & TIME_STOP_ACTIVE) {
+                update_object_during_time_stop();
+            } else {
+                u32 counts = update_object_with_platform_motion();
+                profiler_add_object_counts(counts);
+            }
+            previous = node;
+            if (drop != NULL) {
+                drop = compact_water_droplet_skip_freed(drop);
+            }
+        } else {
+            return count;
+        }
+        count++;
+    }
+}
+
+// These initialized flame loops never ride platforms or publish collision.
+// Both scripts start their CALL_NATIVE, ANIMATE_TEXTURE(2), END_LOOP at word 15.
+// Reject ineligible objects before claiming their one update for this frame.
+enum { BOWSER_FLAME_LOOP_INDEX = 15 };
+
+static inline s32 can_batch_bowser_flame(struct Object *obj, const BehaviorScript *script) {
+    return obj->behavior == script && obj->curBhvCommand == script + BOWSER_FLAME_LOOP_INDEX
+           && obj->oRoom == -1 && obj->oInteractType == INTERACT_FLAME
+           && obj->oFlags == (OBJ_FLAG_HITBOX_WAS_SET | OBJ_FLAG_UPDATE_GFX_POS_AND_ANGLE)
+           && !obj->bowserArenaOwner && !obj->bowserArenaFade && !obj->enemyVisibilityFade
+           && !(obj->activeFlags & ACTIVE_FLAG_CAROUSEL_DORMANT)
+           && (!obj->appearanceFade || obj->appearanceFade > OBJECT_APPEARANCE_FADE_FRAMES)
+           && !obj->metalContactPendingDefeat && !obj->metalContactCooldown
+           && !obj->oGroundTwirlStunTimer && !obj->oGroundTwirlContactRebound
+           && !obj->oGroundTwirlStunDuration && !object_platform_motion_is_rider(obj);
+}
+
+// Established passive coin scripts do not run native work without a contact.
+static u32 update_static_coin(struct Object *coin) {
+    s32 rider;
+    u8 *status = object_platform_motion_start_update(coin, &rider);
+    if (status == NULL) {
+        return 0;
+    }
+    coin->activeFlags &= ~ACTIVE_FLAG_BLINKING;
+    u32 renderFlags = coin->header.gfx.node.flags | GRAPH_RENDER_HAS_ANIMATION;
+#if SILHOUETTE
+    renderFlags &= ~(GRAPH_RENDER_SILHOUETTE | GRAPH_RENDER_OCCLUDE_SILHOUETTE);
+#endif
+    coin->header.gfx.node.flags = renderFlags;
+    gCurBhvCommand = coin->curBhvCommand;
+    coin->oAnimState++;
+    if (coin->oTimer < 0x3FFFFFFF) {
+        coin->oTimer++;
+    }
+    // Billboard orientation and world pose retain the same publication points.
+    vec3_copy_y_off(coin->header.gfx.pos, &coin->oPosVec, coin->oGraphYOffset);
+    coin->header.gfx.angle[0] = (s16) coin->oFaceAnglePitch;
+    coin->header.gfx.angle[1] = (s16) coin->oFaceAngleYaw;
+    coin->header.gfx.angle[2] = (s16) coin->oFaceAngleRoll;
+    if ((renderFlags & GRAPH_RENDER_ACTIVE) && coin->appearanceFade > 0
+        && coin->appearanceFade <= OBJECT_APPEARANCE_FADE_FRAMES) {
+        coin->appearanceFade--;
+    }
+    *status = ENEMY_PLATFORM_UPDATE_COMPLETE;
+    return 1;
+}
+
+// Match the live script, since temporary and formation coins can also use
+// the yellow identity. Contacts and transitions stay on the ordinary path.
+static s32 update_level_objects(struct ObjectNode *objList) {
+    static u32 nextBatch;
+    struct ObjectNode *firstObj = objList->next;
+    const BehaviorScript *loop = (const BehaviorScript *) segmented_to_virtual(bhvSingleCoinGetsSpawned)
+                                 + SPAWNED_COIN_LOOP_INDEX;
+    // Both initializers switch to the yellow coin identity, keeping their own scripts.
+    const BehaviorScript *blueLoop =
+        (const BehaviorScript *) segmented_to_virtual(bhvMrIBlueCoin) + MR_I_COIN_LOOP_INDEX;
+    const BehaviorScript *yellow = segmented_to_virtual(bhvYellowCoin);
+    const BehaviorScript *red = segmented_to_virtual(bhvRedCoin);
+    const BehaviorScript *hidden = segmented_to_virtual(bhvHiddenBlueCoin);
+    const BehaviorScript *fall = segmented_to_virtual(bhvFlameFloatingLanding);
+    const BehaviorScript *burn = segmented_to_virtual(bhvFlameLargeBurningOut);
+    const u32 coinFlags = OBJ_FLAG_HITBOX_WAS_SET | OBJ_FLAG_UPDATE_GFX_POS_AND_ANGLE;
+    const u32 hiddenFlags =
+        OBJ_FLAG_ACTIVE_FROM_AFAR | OBJ_FLAG_COMPUTE_DIST_TO_MARIO | OBJ_FLAG_UPDATE_GFX_POS_AND_ANGLE;
+    u32 counts = 0;
+    s32 count = 0;
+    while (firstObj != objList) {
+        struct Object *coin = (struct Object *) firstObj;
+        gCurrentObject = coin;
+        const BehaviorScript *cmd = coin->curBhvCommand;
+        if (gCurrLevelNum == LEVEL_BOWSER_3 && (coin->behavior == fall || coin->behavior == burn)
+            && can_batch_bowser_flame(coin, coin->behavior)) {
+            const BehaviorScript *script = coin->behavior;
+            gCoinClearanceBatch = 0;
+            bowser_flame_begin_run();
+            do {
+                struct Object *flame = (struct Object *) firstObj;
+                gCurrentObject = flame;
+                s32 rider;
+                u8 *status = object_platform_motion_start_update(flame, &rider);
+                if (status != NULL) {
+                    counts++;
+                    flame->header.gfx.node.flags |= GRAPH_RENDER_HAS_ANIMATION;
+                    // Riders use the full provider-first update. Keep the
+                    // interpreter's contact and action-transition handling.
+                    if (flame->oInteractStatus || flame->oAction != flame->oPrevAction) {
+                        cur_obj_update();
+                    } else {
+                        flame->activeFlags &= ~ACTIVE_FLAG_BLINKING;
+                        gCurBhvCommand = cmd;
+                        if (script == fall) {
+                            bhv_flame_floating_landing_loop();
+                        } else {
+                            bhv_flame_bowser_loop();
+                        }
+                        if (!(gGlobalTimer & 1)) {
+                            flame->oAnimState++;
+                        }
+                        if (flame->oAction != flame->oPrevAction) {
+                            flame->oPrevAction = flame->oAction;
+                            flame->oSubAction = flame->oTimer = 0;
+                        } else if (flame->oTimer < 0x3FFFFFFF) {
+                            flame->oTimer++;
+                        }
+                        obj_update_gfx_pos_and_angle(flame);
+#if SILHOUETTE
+                        flame->header.gfx.node.flags &=
+                            ~(GRAPH_RENDER_SILHOUETTE | GRAPH_RENDER_OCCLUDE_SILHOUETTE);
+#endif
+                    }
+                    *status = ENEMY_PLATFORM_UPDATE_COMPLETE;
+                }
+                count++;
+                firstObj = firstObj->next;
+            } while (firstObj != objList && can_batch_bowser_flame((struct Object *) firstObj, script));
+            bowser_flame_end_run();
+            continue;
+        }
+        s32 bouncing = cmd == loop || cmd == blueLoop;
+        s32 ordinary =
+            coin->oFlags == coinFlags
+            && ((coin->behavior == yellow && (bouncing || cmd == yellow + YELLOW_COIN_LOOP_INDEX))
+                || (coin->behavior == red && cmd == red + RED_COIN_LOOP_INDEX));
+        s32 switched = coin->oFlags == hiddenFlags && coin->behavior == hidden
+                       && cmd == hidden + HIDDEN_BLUE_COIN_LOOP_INDEX;
+        if ((!ordinary && !switched) || coin->oRoom != -1 || coin->bowserArenaFade != 0
+            || coin->bowserArenaOwner != NULL || (coin->activeFlags & ACTIVE_FLAG_CAROUSEL_DORMANT)
+            || coin->enemyVisibilityFade != 0 || coin->oAction != coin->oPrevAction
+            || coin->oInteractStatus != 0) {
+            gCoinClearanceBatch = 0;
+            counts += update_object_with_platform_motion();
+        } else if (!bouncing && !switched) {
+            counts += update_static_coin(coin);
+        } else {
+            s32 rider;
+            u8 *status = object_platform_motion_start_update(coin, &rider);
+            if (status != NULL) {
+                counts++;
+                coin->activeFlags &= ~ACTIVE_FLAG_BLINKING;
+                coin->header.gfx.node.flags |= GRAPH_RENDER_HAS_ANIMATION;
+                gCurBhvCommand = coin->curBhvCommand;
+                if (bouncing) {
+                    if (!gCoinClearanceBatch) {
+                        gCoinClearanceBatch = ++nextBatch;
+                    }
+                    bhv_coin_loop();
+                } else {
+                    gCoinClearanceBatch = 0;
+                    coin->oDistanceToMario = dist_between_objects(coin, gMarioObject);
+                    bhv_hidden_blue_coin_loop();
+                }
+                coin->oAnimState++;
+                if (coin->oAction != coin->oPrevAction) {
+                    coin->oPrevAction = coin->oAction;
+                    coin->oSubAction = coin->oTimer = 0;
+                } else if (coin->oTimer < 0x3FFFFFFF) {
+                    coin->oTimer++;
+                }
+                obj_update_gfx_pos_and_angle(coin);
+#if SILHOUETTE
+                coin->header.gfx.node.flags &=
+                    ~(GRAPH_RENDER_SILHOUETTE | GRAPH_RENDER_OCCLUDE_SILHOUETTE);
+#endif
+                if ((coin->header.gfx.node.flags & GRAPH_RENDER_ACTIVE) && coin->appearanceFade > 0
+                    && coin->appearanceFade <= OBJECT_APPEARANCE_FADE_FRAMES) {
+                    coin->appearanceFade--;
+                }
+                *status = ENEMY_PLATFORM_UPDATE_COMPLETE;
+            }
+        }
+        firstObj = firstObj->next;
+        count++;
+    }
+    gCoinClearanceBatch = 0;
+    profiler_add_object_counts(counts);
+    return count;
+}
+
+// Initialize frozen models once. Thwomps and boxes must still publish
+// their solid surfaces after the dynamic grid is cleared each frame.
+static s32 update_broken_clock_list(struct ObjectNode *list) {
+    s32 count = 0;
+    u32 counts = 0;
+    for (struct ObjectNode *node = list->next; node != list; node = node->next) {
+        struct Object *obj = (struct Object *) node;
+        gCurrentObject = obj;
+        count++;
+        // Pole children can already exist if secrets were blocked earlier in this visit.
+        if (obj_has_behavior(obj, bhvHidden1upInPoleSpawner)
+            || obj_has_behavior(obj, bhvHidden1upTrigger) || obj_has_behavior(obj, bhvHidden1up)
+            || obj_has_behavior(obj, bhvHidden1upInPoleTrigger)
+            || obj_has_behavior(obj, bhvHidden1upInPole)) {
+            // Hide objects that have yet to initialize. A revealed mushroom's
+            // moving and disappearing actions won't restore visibility on thaw.
+            if (obj->curBhvCommand == obj->behavior) {
+                obj->header.gfx.node.flags |= GRAPH_RENDER_INVISIBLE;
+            }
+            obj->header.gfx.node.flags &= ~GRAPH_RENDER_HAS_ANIMATION;
+            if (obj->oIntangibleTimer == 0) {
+                obj->oIntangibleTimer = -2;
+            }
+            obj->oInteractStatus = 0;
+            continue;
+        }
+        s32 enemy = obj_has_behavior(obj, bhvBobomb) || obj_has_behavior(obj, bhvCirclingAmp)
+                    || obj_has_behavior(obj, bhvHeaveHo) || obj_has_behavior(obj, bhvHeaveHoThrowMario)
+                    || obj_has_behavior(obj, bhvFireSpitter) || obj_has_behavior(obj, bhvThwomp2);
+        s32 heart = obj_has_behavior(obj, bhvRecoveryHeart);
+        s32 frozen = enemy || heart || obj_has_behavior(obj, bhvExclamationBox)
+                     || obj_has_behavior(obj, bhvBlueCoinSwitch);
+        if (frozen && obj->curBhvCommand != obj->behavior) {
+            cur_obj_update_sleeping_visibility();
+            if (obj->collisionData != NULL) {
+                load_object_collision_model();
+            }
+        } else {
+            counts += update_object_with_platform_motion();
+        }
+        if (obj == gMarioObject) {
+            continue;
+        }
+        obj->header.gfx.node.flags &= ~GRAPH_RENDER_HAS_ANIMATION;
+        if (frozen) {
+            // Skipped updates cannot advance either fade after a visibility change.
+            obj->enemyVisibilityFade = 0;
+            obj->appearanceFade = OBJECT_APPEARANCE_FADE_DISABLED;
+            // Animation setup starts one frame before the first rendered pose.
+            if (obj->header.gfx.animInfo.animFrame < 0) {
+                obj->header.gfx.animInfo.animFrame = 0;
+            }
+            // Disable contact interactions independently of solid surfaces.
+            if (obj->oIntangibleTimer == 0) {
+                obj->oIntangibleTimer = -2; // Only restore contacts suppressed by the clock.
+            }
+            obj->oInteractStatus = 0;
+        }
+        if (obj->oInteractType & INTERACT_COIN) {
+            obj->oAnimState = 0;
+        } else if (heart || obj_has_behavior(obj, bhvStar)
+                   || obj_has_behavior(obj, bhvRedCoinStarMarker)) {
+            obj->oFaceAngleYaw = 0;
+            obj->header.gfx.angle[1] = 0;
+        }
+    }
+    profiler_add_object_counts(counts);
     return count;
 }
 
@@ -705,9 +1091,27 @@ s32 update_objects_during_time_stop(struct ObjectNode *objList, struct ObjectNod
  */
 s32 update_objects_in_list(struct ObjectNode *objList) {
     s32 count;
-    struct ObjectNode *firstObj = objList->next;
 
+    if (ttc_clock_is_broken() && !(gTimeStopState & TIME_STOP_ACTIVE)) {
+        return update_broken_clock_list(objList);
+    }
+    if (objList == &gObjectLists[OBJ_LIST_UNIMPORTANT]
+        && (gTimeStopState & (TIME_STOP_ACTIVE | TIME_STOP_ALL_OBJECTS))
+               != (TIME_STOP_ACTIVE | TIME_STOP_ALL_OBJECTS)) {
+        if (gPlungeBubbleCount != 0) {
+            compact_plunge_bubbles_update();
+        }
+        struct CompactWaterDroplet *drop = compact_water_droplets_first();
+        if (drop != NULL) {
+            return update_unimportant_with_water_droplets(objList, drop);
+        }
+    }
+
+    struct ObjectNode *firstObj = objList->next;
     if (!(gTimeStopState & TIME_STOP_ACTIVE)) {
+        if (objList == &gObjectLists[OBJ_LIST_LEVEL]) {
+            return update_level_objects(objList);
+        }
         count = update_objects_starting_at(objList, firstObj);
     } else {
         count = update_objects_during_time_stop(objList, firstObj);
@@ -774,6 +1178,7 @@ void unload_objects_from_area(UNUSED s32 unused, s32 areaIndex) {
     struct ObjectNode *list;
     s32 i;
     gObjectLists = gObjectListArray;
+    compact_water_droplets_unload_area(areaIndex);
 
     for (i = 0; i < NUM_OBJ_LISTS; i++) {
         list = gObjectLists + i;
@@ -846,7 +1251,8 @@ void spawn_objects_from_info(UNUSED s32 unused, struct SpawnInfo *spawnInfo) {
 
             vec3s_to_vec3i(&object->oMoveAngleVec, spawnInfo->startAngle);
 
-            object->oFloorHeight = find_floor(object->oPosX, object->oPosY, object->oPosZ, &object->oFloor);
+            object->oFloorHeight =
+                find_floor(object->oPosX, object->oPosY, object->oPosZ, &object->oFloor);
         }
 
         spawnInfo = spawnInfo->next;
@@ -859,7 +1265,12 @@ void spawn_objects_from_info(UNUSED s32 unused, struct SpawnInfo *spawnInfo) {
 void clear_objects(void) {
     s32 i;
 
+    mario_reset_attack_hit_record();
+    mario_reset_knockback_source();
+
     object_platform_motion_init();
+    sClockFrozen = FALSE;
+    sClockCaseOpen = FALSE;
     gTHIWaterDrained = 0;
     gTimeStopState = 0;
     gMarioObject = NULL;
@@ -869,15 +1280,20 @@ void clear_objects(void) {
 
     debug_unknown_level_select_check();
 
+    compact_water_droplets_reset();
     init_free_object_list();
     clear_object_lists(gObjectListArray);
 
     for (i = 0; i < OBJECT_POOL_CAPACITY; i++) {
         gObjectPool[i].activeFlags = ACTIVE_FLAG_DEACTIVATED;
+        gObjectPool[i].oFloor = NULL;
         geo_reset_object_node(&gObjectPool[i].header.gfx);
     }
 
     gObjectMemoryPool = mem_pool_init(OBJECT_MEMORY_POOL, MEMORY_POOL_LEFT);
+    if (gObjectMemoryPool == NULL) {
+        main_pool_report_exhaustion("Create object memory pool", OBJECT_MEMORY_POOL);
+    }
     gObjectLists = gObjectListArray;
 
     clear_dynamic_surfaces();
@@ -896,9 +1312,6 @@ void update_terrain_objects(void) {
 #endif
     gObjectCounter += update_objects_in_list(&gObjectLists[OBJ_LIST_SURFACE]);
     profiler_update(PROFILER_TIME_DYNAMIC, profiler_get_delta(PROFILER_DELTA_COLLISION) - first);
-
-    // If the dynamic surface pool has overflowed, throw an error.
-    assertf((uintptr_t)gDynamicSurfacePoolEnd <= (uintptr_t)gDynamicSurfacePool + DYNAMIC_SURFACE_POOL_SIZE, "Dynamic surface pool size exceeded!");
 }
 
 /**
@@ -912,7 +1325,8 @@ void update_non_terrain_objects(void) {
     s32 i = 2;
     while ((listIndex = sObjectListUpdateOrder[i]) != -1) {
         if (listIndex == OBJ_LIST_PLAYER) {
-            profiler_update(PROFILER_TIME_BEHAVIOR_BEFORE_MARIO, profiler_get_delta(PROFILER_DELTA_COLLISION) - first);
+            profiler_update(PROFILER_TIME_BEHAVIOR_BEFORE_MARIO,
+                            profiler_get_delta(PROFILER_DELTA_COLLISION) - first);
 #ifdef USE_PROFILER
             first = profiler_get_delta(PROFILER_DELTA_COLLISION);
 #endif
@@ -962,7 +1376,7 @@ UNUSED static u16 unused_get_elapsed_time(u64 *cycleCounts, s32 index) {
         cycles = 0;
     }
 
-    time = (u16)(((u64) cycles * 1000000 / osClockRate) / 16667.0 * 1000.0);
+    time = (u16) (((u64) cycles * 1000000 / osClockRate) / 16667.0 * 1000.0);
     if (time > 999) {
         time = 999;
     }
@@ -970,19 +1384,39 @@ UNUSED static u16 unused_get_elapsed_time(u64 *cycleCounts, s32 index) {
     return time;
 }
 
-/**
- * Clear all floors tied to dynamic collision, as they become invalid once the dynamic
- * surfaces are cleared.
- * 
- * NOTE: Checking over the full object pool is slower than checking against the linked lists of active
- * objects until the active object pool is around half capacity, after which, this is faster.
- * Change this function to use a linked list instead if you add any additional logic here whatsoever.
- */
+// The allocation list is sorted by slot. Unload and pool reset clear oFloor,
+// so slots above the last allocation cannot reference a discarded surface.
 void clear_dynamic_surface_references(void) {
-    for (s32 i = 0; i < OBJECT_POOL_CAPACITY; i++) {
+    s32 limit = object_platform_motion_slot_limit();
+    for (s32 i = 0; i < limit; i++) {
         if (gObjectPool[i].oFloor && gObjectPool[i].oFloor->flags & SURFACE_FLAG_DYNAMIC) {
             gObjectPool[i].oFloor = NULL;
         }
+    }
+}
+
+static void update_castle_clock(void) {
+    if (!gCastleClock.broken) {
+        return;
+    }
+    if (gCurrLevelNum == LEVEL_CASTLE && gCurrAreaIndex == 2 && sClockCaseOpen
+        && gCastleClock.blocked) {
+        castle_clock_set_case(FALSE);
+    }
+    if (ttc_clock_is_broken()) {
+        sClockFrozen = TRUE;
+        gTTCSpeedSetting = TTC_SPEED_STOPPED;
+    } else if (sClockFrozen && gCurrLevelNum == LEVEL_TTC) {
+        // Enabling debug or cheats mid-visit must not require a course reload.
+        sClockFrozen = FALSE;
+        for (s32 i = 0; i < OBJECT_POOL_CAPACITY; i++) {
+            if (gObjectPool[i].activeFlags && gObjectPool[i].oIntangibleTimer == -2) {
+                gObjectPool[i].oIntangibleTimer = 0;
+            }
+        }
+        // The muted sequence is still queued. Remove it before requesting playback.
+        stop_background_music(gCurrentArea->musicParam2);
+        play_cutscene_music(gCurrentArea->musicParam2);
     }
 }
 
@@ -1011,6 +1445,7 @@ void update_objects(UNUSED s32 unused) {
     // If time stop is not active, unload object surfaces
     clear_dynamic_surfaces();
 
+    update_castle_clock();
     // Update spawners and objects with surfaces
     update_terrain_objects();
 #ifdef USE_PROFILER
@@ -1033,9 +1468,10 @@ void update_objects(UNUSED s32 unused) {
 
     // Update all other objects that haven't been updated yet
     update_non_terrain_objects();
-    
+    compact_effects_update_draw_budget();
+
     // Take a snapshot of the current collision processing time.
-    UNUSED u32 firstPoint = profiler_get_delta(PROFILER_DELTA_COLLISION); 
+    UNUSED u32 firstPoint = profiler_get_delta(PROFILER_DELTA_COLLISION);
 
     // Unload any objects that have been deactivated
     unload_deactivated_objects();

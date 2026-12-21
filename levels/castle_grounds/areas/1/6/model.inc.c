@@ -1,3 +1,4 @@
+// Window recipes add 32 units along each wall normal for distant depth precision.
 // 0x0700B240 - 0x0700B340
 static const Vtx castle_grounds_seg7_vertex_0700B240[] = {
 #include "assets/rom/generated/f678151c8a75a304583d.inc.c"

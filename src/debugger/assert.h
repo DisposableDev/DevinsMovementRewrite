@@ -2,14 +2,16 @@
 
 #define ASSERT_MESGBUF_SIZE 512
 
-
 #ifndef __ASSEMBLER__
 
+#include "macros.h"
+
 extern char *__n64Assert_Filename;
-extern u32   __n64Assert_LineNum;
+extern u32 __n64Assert_LineNum;
 extern char *__n64Assert_Condition;
 extern char __n64Assert_MessageBuf[ASSERT_MESGBUF_SIZE + 1];
-extern void __n64Assert(char *fileName, u32 lineNum, char *cond);
+// asm/n64_assert.s traps into the fault handler and has no return path.
+extern void __n64Assert(char *fileName, u32 lineNum, char *cond) NORETURN;
 extern void __n64Assert_format(const char *fmt, ...);
 
 /**
@@ -41,23 +43,25 @@ extern void __n64Assert_format(const char *fmt, ...);
             __assert_wrapper(#cond);                                                                   \
         }                                                                                              \
     } while (0);
-#define aggress(cond) do {\
-    if ((cond) == FALSE) { \
-        __n64Assert_MessageBuf[0] = 0; \
-        __assert_wrapper(#cond); \
-    } \
-} while (0);
+#define aggress(cond)                                                                                  \
+    do {                                                                                               \
+        if ((cond) == FALSE) {                                                                         \
+            __n64Assert_MessageBuf[0] = 0;                                                             \
+            __assert_wrapper(#cond);                                                                   \
+        }                                                                                              \
+    } while (0);
 
 /**
  * Asserts will halt the game if `cond` is not true, and DEBUG is defined.
  */
 #ifdef DEBUG_ASSERTIONS
-#define assert(cond) do {\
-    if ((cond) == FALSE) { \
-        __n64Assert_MessageBuf[0] = 0; \
-        __assert_wrapper(#cond); \
-    } \
-} while (0);
+#define assert(cond)                                                                                   \
+    do {                                                                                               \
+        if ((cond) == FALSE) {                                                                         \
+            __n64Assert_MessageBuf[0] = 0;                                                             \
+            __assert_wrapper(#cond);                                                                   \
+        }                                                                                              \
+    } while (0);
 #define assertf(cond, ...)                                                                             \
     do {                                                                                               \
         if ((cond) == FALSE) {                                                                         \

@@ -16,3 +16,6 @@ Cpp11BracedListStyle: false
 IndentCaseLabels: true
 AlignTrailingComments: true
 UseTab: Never
+
+# Preserve literal boundaries in macros and encoded text.
+BreakStringLiterals: false

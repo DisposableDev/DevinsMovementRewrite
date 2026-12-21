@@ -9,7 +9,7 @@
 
 #define ARRAY_COUNT(arr) (s32)(sizeof(arr) / sizeof(arr[0]))
 
-#define GLUE(a, b) a ## b
+#define GLUE(a, b) a##b
 #define GLUE2(a, b) GLUE(a, b)
 
 // Avoid compiler warnings for unused variables.
@@ -44,21 +44,21 @@
 #ifdef __GNUC__
 #define OPTIMIZE_OG __attribute__((optimize("Og")))
 #else
-#define OPTIMIZE_OG 
+#define OPTIMIZE_OG
 #endif
 
 // Use Os when compiling the function.
 #ifdef __GNUC__
 #define OPTIMIZE_OS __attribute__((optimize("Os")))
 #else
-#define OPTIMIZE_OS 
+#define OPTIMIZE_OS
 #endif
 
 // Use Ofast when compiling the function.
 #ifdef __GNUC__
 #define OPTIMIZE_OFAST __attribute__((optimize("Ofast")))
 #else
-#define OPTIMIZE_OFAST 
+#define OPTIMIZE_OFAST
 #endif
 
 // Do not optimize the code when compiling a function
@@ -72,7 +72,7 @@
 #ifdef __GNUC__
 #define PACKED __attribute__((packed))
 #else
-#define PACKED 
+#define PACKED
 #endif
 
 // Align to 4-byte boundary.
@@ -115,26 +115,26 @@
 #endif
 
 // Round up to the next multiple.
-#define ALIGN4(val)  ALIGN((val),  4)
-#define ALIGN8(val)  ALIGN((val),  8)
+#define ALIGN4(val) ALIGN((val), 4)
+#define ALIGN8(val) ALIGN((val), 8)
 #define ALIGN16(val) ALIGN((val), 16)
 #define ALIGN32(val) ALIGN((val), 32)
 #define ALIGN64(val) ALIGN((val), 64)
 
 #ifndef NO_SEGMENTED_MEMORY
 // Convert a virtual address to physical.
-#define VIRTUAL_TO_PHYSICAL(addr)   ((uintptr_t)(addr) & 0x1FFFFFFF)
+#define VIRTUAL_TO_PHYSICAL(addr) ((uintptr_t) (addr) & 0x1FFFFFFF)
 
 // Convert a physical address to virtual.
-#define PHYSICAL_TO_VIRTUAL(addr)   ((uintptr_t)(addr) | 0x80000000)
+#define PHYSICAL_TO_VIRTUAL(addr) ((uintptr_t) (addr) | 0x80000000)
 
 // Another way of converting virtual to physical.
-#define VIRTUAL_TO_PHYSICAL2(addr)  ((u8 *)(addr) - 0x80000000U)
+#define VIRTUAL_TO_PHYSICAL2(addr) ((u8 *) (addr) - 0x80000000U)
 #else // NO_SEGMENTED_MEMORY
 // No conversion needed other than cast.
-#define VIRTUAL_TO_PHYSICAL(addr)   ((uintptr_t)(addr))
-#define PHYSICAL_TO_VIRTUAL(addr)   ((uintptr_t)(addr))
-#define VIRTUAL_TO_PHYSICAL2(addr)  ((void *)(addr))
+#define VIRTUAL_TO_PHYSICAL(addr) ((uintptr_t) (addr))
+#define PHYSICAL_TO_VIRTUAL(addr) ((uintptr_t) (addr))
+#define VIRTUAL_TO_PHYSICAL2(addr) ((void *) (addr))
 #endif // NO_SEGMENTED_MEMORY
 
 // Static (compile-time) assertions.
@@ -144,7 +144,8 @@
 #define STATIC_ASSERT(cond, msg) typedef char GLUE2(static_assertion_failed, __LINE__)[(cond) ? 1 : -1]
 #endif
 
-#define FORCE_CRASH { *(vs8*)0 = 0; }
+#define FORCE_CRASH                                                                                    \
+    { *(vs8 *) 0 = 0; }
 
 // Taken from Linux Kernel
 #define __GET_UNALIGNED_T(type, ptr)                                                                   \

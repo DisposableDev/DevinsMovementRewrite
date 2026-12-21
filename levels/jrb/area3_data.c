@@ -1,0 +1,20 @@
+#include <ultra64.h>
+#include "sm64.h"
+#include "surface_terrains.h"
+#include "moving_texture_macros.h"
+#include "level_misc_macros.h"
+#include "macro_preset_names.h"
+#include "special_preset_names.h"
+#include "textures.h"
+#include "dialog_ids.h"
+
+#include "make_const_nonconst.h"
+#include "levels/jrb/shared_textures.h"
+
+#include "levels/jrb/simpleflips/toad_model.inc.c"
+#include "levels/jrb/simpleflips/anims.inc.c"
+#include "levels/jrb/simpleflips/mips_model.inc.c"
+#include "levels/jrb/simpleflips/mips_anims.inc.c"
+#include "levels/jrb/simpleflips/sign_model.inc.c"
+#include "actors/motos/model.inc.c"
+#include "actors/motos/anims/anim.inc.c"

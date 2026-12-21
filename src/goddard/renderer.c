@@ -2,6 +2,8 @@
 #include <stdarg.h>
 #include <stdio.h>
 
+#include "boot/dma_async.h"
+#include "buffers/framebuffers.h"
 #include "debug_utils.h"
 #include "draw_objects.h"
 #include "dynlist_proc.h"
@@ -11,6 +13,7 @@
 #include "gd_math.h"
 #include "gd_memory.h"
 #include "gd_types.h"
+#include "game/memory.h"
 #include "macros.h"
 #include "objects.h"
 #include "renderer.h"
@@ -23,17 +26,17 @@
 #define OS_MESG_SI_COMPLETE 0x33333333
 
 #ifndef NO_SEGMENTED_MEMORY
-#define GD_VIRTUAL_TO_PHYSICAL(addr) ((uintptr_t)(addr) &0x0FFFFFFF)
-#define GD_LOWER_24(addr) ((uintptr_t)(addr) &0x00FFFFFF)
-#define GD_LOWER_29(addr) (((uintptr_t)(addr)) & 0x1FFFFFFF)
+#define GD_VIRTUAL_TO_PHYSICAL(addr) ((uintptr_t) (addr) & 0x0FFFFFFF)
+#define GD_LOWER_24(addr) ((uintptr_t) (addr) & 0x00FFFFFF)
+#define GD_LOWER_29(addr) (((uintptr_t) (addr)) & 0x1FFFFFFF)
 #else
 #define GD_VIRTUAL_TO_PHYSICAL(addr) (addr)
-#define GD_LOWER_24(addr) ((uintptr_t)(addr))
-#define GD_LOWER_29(addr) (((uintptr_t)(addr)))
+#define GD_LOWER_24(addr) ((uintptr_t) (addr))
+#define GD_LOWER_29(addr) (((uintptr_t) (addr)))
 #endif
 
-#define MTX_INTPART_PACK(w1, w2) (((w1) &0xFFFF0000) | (((w2) >> 16) & 0xFFFF))
-#define MTX_FRACPART_PACK(w1, w2) ((((w1) << 16) & 0xFFFF0000) | ((w2) &0xFFFF))
+#define MTX_INTPART_PACK(w1, w2) (((w1) & 0xFFFF0000) | (((w2) >> 16) & 0xFFFF))
+#define MTX_FRACPART_PACK(w1, w2) ((((w1) << 16) & 0xFFFF0000) | ((w2) & 0xFFFF))
 #define LOOKAT_PACK(c) ((s32) MIN(((c) * (128.0)), 127.0) & 0xff)
 
 // structs
@@ -64,13 +67,13 @@ struct GdDisplayList {
     /*0x44*/ u32 number; // count
     /*0x48*/ u8 filler[4];
     /*0x4C*/ struct GdDisplayList *parent; // not quite sure?
-};                                         /* sizeof = 0x50 */
+}; /* sizeof = 0x50 */
 // accessor macros for gd dl
-#define DL_CURRENT_VTX(dl)   ((dl)->vtx[(dl)->curVtxIdx])
-#define DL_CURRENT_MTX(dl)   ((dl)->mtx[(dl)->curMtxIdx])
+#define DL_CURRENT_VTX(dl) ((dl)->vtx[(dl)->curVtxIdx])
+#define DL_CURRENT_MTX(dl) ((dl)->mtx[(dl)->curMtxIdx])
 #define DL_CURRENT_LIGHT(dl) ((dl)->light[(dl)->curLightIdx])
-#define DL_CURRENT_GFX(dl)   ((dl)->gfx[(dl)->curGfxIdx])
-#define DL_CURRENT_VP(dl)    ((dl)->vp[(dl)->curVpIdx])
+#define DL_CURRENT_GFX(dl) ((dl)->gfx[(dl)->curGfxIdx])
+#define DL_CURRENT_VP(dl) ((dl)->vp[(dl)->curVpIdx])
 
 struct LightDirVec {
     s32 x, y, z;
@@ -108,34 +111,30 @@ static OSContPadEx sPrevFrameCont[4]; // @ 801BAE88
 static u8 D_801BAEA0;
 static struct ObjGadget *sTimerGadgets[GD_NUM_TIMERS]; // @ 801BAEA8
 static u32 D_801BAF28;                                 // RAM addr offset?
-static s16 sTriangleBuf[13][8];                          // [[s16; 8]; 13]? vert indices?
+// Each face indexes the vertices in one gSPVertex load.
+static u8 sTriangleBuf[13][3];
+static s32 sTriangleBufCount;
+static s32 sTriangleVertexCount;
+static s32 sVertexBufStartIndex;
+static s32 sVertexBufCount;
 UNUSED static u32 unref_801bb000[3];
 static u8 *sMemBlockPoolBase; // @ 801BB00C
 static u32 sAllocMemory;      // @ 801BB010; malloc-ed bytes
 UNUSED static u32 unref_801bb014;
-static s32 D_801BB018;
-static s32 D_801BB01C;
-static void *sLoadedTextures[0x10];          // texture pointers
-static s32 sTextureDisplayLists[0x10];            // gd_dl indices
-static s16 sVtxCvrtTCBuf[2];            // @ 801BB0A0
 static s32 sCarGdDlNum;                 // @ 801BB0A4
 static struct ObjGroup *sYoshiSceneGrp; // @ 801BB0A8
-static s32 unusedDl801BB0AC;                  // unused DL number
+static s32 unusedDl801BB0AC;            // unused DL number
 static struct ObjGroup *sMarioSceneGrp; // @ 801BB0B0
-static s32 D_801BB0B4;                  // second offset into sTriangleBuf
 static struct ObjGroup *sCarSceneGrp;   // @ 801BB0B8
-static s32 sVertexBufCount; // vtx's to load into RPD? Vtx len in GD Dl and in the lower bank (AF30)
 static struct ObjView *sYoshiSceneView; // @ 801BB0C0
-static s32 sTriangleBufCount;                  // number of triangles in sTriangleBuf
 static struct ObjView *sMSceneView;     // @ 801BB0C8; Mario scene view
-static s32 sVertexBufStartIndex;                  // Vtx start in GD Dl
 static struct ObjView *sCarSceneView;   // @ 801BB0D0
 static s32 sUpdateYoshiScene;           // @ 801BB0D4; update dl Vtx from ObjVertex?
 static s32 sUpdateMarioScene;           // @ 801BB0D8; update dl Vtx from ObjVertex?
 UNUSED static u32 unref_801bb0dc;
 static s32 sUpdateCarScene; // @ 801BB0E0; guess, not really used
 UNUSED static u32 unref_801bb0e4;
-static struct GdVec3f sTextDrawPos;  // position to draw text? only set in one function, never used
+static struct GdVec3f sTextDrawPos; // position to draw text? only set in one function, never used
 UNUSED static u32 unref_801bb0f8[2];
 static Mtx sIdnMtx;           // @ 801BB100
 static Mat4f sInitIdnMat4;    // @ 801BB140
@@ -150,17 +149,15 @@ static Hilite sHilites[600];
 static struct GdVec3f D_801BD758;
 static struct GdVec3f D_801BD768; // had to migrate earlier
 static u32 D_801BD774;
-static struct GdObj *sMenuGadgets[9]; // @ 801BD778; d_obj ptr storage? menu?
+static struct GdObj *sMenuGadgets[9];   // @ 801BD778; d_obj ptr storage? menu?
 static struct ObjView *sDebugViews[2];  // Seems to be a list of ObjViews for displaying debug info
-static struct GdDisplayList *sStaticDl;     // @ 801BD7A8
+static struct GdDisplayList *sStaticDl; // @ 801BD7A8
 static struct GdDisplayList *sDynamicMainDls[2]; // @ 801BD7B0
-static struct GdDisplayList *sGdDlStash;    // @ 801BD7B8
-static struct GdDisplayList *sMHeadMainDls[2]; // @ 801BD7C0; two DLs, double buffered one per frame - seem to be basic dls that branch to actual lists?
-static struct GdDisplayList *sViewDls[3][2];       // I guess? 801BD7C8 -> 801BD7E0?
+static struct GdDisplayList *sGdDlStash;         // @ 801BD7B8
+static struct GdDisplayList *sMHeadMainDls[2];   // @ 801BD7C0; two DLs, double buffered one per frame -
+                                                 // seem to be basic dls that branch to actual lists?
+static struct GdDisplayList *sViewDls[3][2];     // I guess? 801BD7C8 -> 801BD7E0?
 static struct GdDisplayList *sGdDLArray[MAX_GD_DLS]; // @ 801BD7E0; indexed by dl number (gddl+0x44)
-static s32 sPickBufLen;                              // @ 801BE780
-static s32 sPickBufPosition;                         // @ 801BE784
-static s16 *sPickBuf;                                // @ 801BE788
 static LookAt D_801BE790[2];
 static LookAt D_801BE7D0[3];
 #if defined(VERSION_JP) || defined(VERSION_US)
@@ -183,33 +180,31 @@ static s32 D_801A8674 = 0;
 UNUSED static u32 unref_801a8678 = 0;
 static s32 D_801A867C = 0;
 static s32 D_801A8680 = 0;
-static f32 sTracked1FrameTime = 0.0f; // @ 801A8684
-static f32 sDynamicsTime = 0.0f;      // @ 801A8688
-static f32 sDLGenTime = 0.0f;         // @ 801A868C
-static f32 sRCPTime = 0.0f;           // @ 801A8690
-static f32 sTimeScaleFactor = 1.0f;   // @ D_801A8694
-static u32 sMemBlockPoolSize = 1;     // @ 801A8698
-static s32 sMemBlockPoolUsed = 0;     // @ 801A869C
-static s32 sTextureCount = 0;  // maybe?
+static f32 sTracked1FrameTime = 0.0f;     // @ 801A8684
+static f32 sDynamicsTime = 0.0f;          // @ 801A8688
+static f32 sDLGenTime = 0.0f;             // @ 801A868C
+static f32 sRCPTime = 0.0f;               // @ 801A8690
+static f32 sTimeScaleFactor = 1.0f;       // @ D_801A8694
+static u32 sMemBlockPoolSize = 1;         // @ 801A8698
+static s32 sMemBlockPoolUsed = 0;         // @ 801A869C
 static struct GdTimer *D_801A86A4 = NULL; // timer for dlgen, dynamics, or rcp
 static struct GdTimer *D_801A86A8 = NULL; // timer for dlgen, dynamics, or rcp
 static struct GdTimer *D_801A86AC = NULL; // timer for dlgen, dynamics, or rcp
-s32 gGdFrameBufNum = 0;                      // @ 801A86B0
+s32 gGdFrameBufNum = 0;                   // @ 801A86B0
 UNUSED static u32 unref_801a86B4 = 0;
 static struct ObjShape *sHandShape = NULL; // @ 801A86B8
 static s32 D_801A86BC = 1;
-static s32 D_801A86C0 = 0; // gd_dl id for something?
 UNUSED static u32 unref_801a86C4 = 10;
 static s32 sMtxParamType = G_MTX_PROJECTION;
 UNUSED static struct GdVec3f D_801A86CC = { 1.0f, 1.0f, 1.0f };
-static struct ObjView *sActiveView = NULL;  // @ 801A86D8 current view? used when drawing dl
+static struct ObjView *sActiveView = NULL; // @ 801A86D8 current view? used when drawing dl
 static struct ObjView *sScreenView = NULL; // @ 801A86DC
 static struct ObjView *D_801A86E0 = NULL;
 static struct ObjView *sHandView = NULL; // @ 801A86E4
 static struct ObjView *sMenuView = NULL; // @ 801A86E8
 static u32 sItemsInMenu = 0;             // @ 801A86EC
-static s32 sDebugViewsCount = 0;               // number of elements in the sDebugViews array
-static s32 sCurrDebugViewIndex = 0;             // @ 801A86F4; timing activate cool down counter?
+static s32 sDebugViewsCount = 0;         // number of elements in the sDebugViews array
+static s32 sCurrDebugViewIndex = 0;      // @ 801A86F4; timing activate cool down counter?
 UNUSED static u32 unref_801a86F8 = 0;
 static struct GdDisplayList *sCurrentGdDl = NULL; // @ 801A86FC
 static u32 sGdDlCount = 0;                        // @ 801A8700
@@ -221,7 +216,8 @@ static struct DynListBankInfo sDynLists[] = {     // @ 801A8704
 };
 
 // textures and display list data
-UNUSED static Gfx gd_texture1_dummy_aligner1[] = { // @ 801A8728
+UNUSED static Gfx gd_texture1_dummy_aligner1[] = {
+    // @ 801A8728
     gsSPEndDisplayList(),
 };
 
@@ -229,9 +225,7 @@ ALIGNED8 static Texture gd_texture_hand_open[] = {
 #include "textures/intro_raw/hand_open.rgba16.inc.c"
 };
 
-UNUSED static Gfx gd_texture2_dummy_aligner1[] = {
-    gsSPEndDisplayList()
-};
+UNUSED static Gfx gd_texture2_dummy_aligner1[] = { gsSPEndDisplayList() };
 
 ALIGNED8 static Texture gd_texture_hand_closed[] = {
 #include "textures/intro_raw/hand_closed.rgba16.inc.c"
@@ -302,18 +296,18 @@ ALIGNED8 static Texture gd_texture_white_star_7[] = {
 };
 
 static Vtx_t gd_vertex_star[] = {
-    {{-64,   0, 0}, 0, {  0, 992}, {0x00, 0x00, 0x7F}},
-    {{ 64,   0, 0}, 0, {992, 992}, {0x00, 0x00, 0x7F}},
-    {{ 64, 128, 0}, 0, {992,   0}, {0x00, 0x00, 0x7F}},
-    {{-64, 128, 0}, 0, {  0,   0}, {0x00, 0x00, 0x7F}},
+    { { -64, 0, 0 }, 0, { 0, 992 }, { 0x00, 0x00, 0x7F } },
+    { { 64, 0, 0 }, 0, { 992, 992 }, { 0x00, 0x00, 0x7F } },
+    { { 64, 128, 0 }, 0, { 992, 0 }, { 0x00, 0x00, 0x7F } },
+    { { -64, 128, 0 }, 0, { 0, 0 }, { 0x00, 0x00, 0x7F } },
 };
 
 //! no references to these vertices
 UNUSED static Vtx_t gd_unused_vertex[] = {
-    {{16384, 0,     0}, 0, {0, 16384}, {0x00, 0x00, 0x00}},
-    {{    0, 0, 16384}, 0, {0,     0}, {0x00, 0x00, 0x40}},
-    {{    0, 0,     0}, 0, {0,     0}, {0x00, 0x00, 0x00}},
-    {{    0, 0,     0}, 0, {0,     0}, {0x00, 0x00, 0x00}},
+    { { 16384, 0, 0 }, 0, { 0, 16384 }, { 0x00, 0x00, 0x00 } },
+    { { 0, 0, 16384 }, 0, { 0, 0 }, { 0x00, 0x00, 0x40 } },
+    { { 0, 0, 0 }, 0, { 0, 0 }, { 0x00, 0x00, 0x00 } },
+    { { 0, 0, 0 }, 0, { 0, 0 }, { 0x00, 0x00, 0x00 } },
 };
 
 static Gfx gd_dl_star_common[] = {
@@ -321,13 +315,15 @@ static Gfx gd_dl_star_common[] = {
     gsSPClearGeometryMode(G_TEXTURE_GEN | G_TEXTURE_GEN_LINEAR),
     gsDPSetRenderMode(G_RM_AA_ZB_TEX_EDGE, G_RM_NOOP2),
     gsSPTexture(0xFFFF, 0xFFFF, 0, G_TX_RENDERTILE, G_ON),
-    gsDPSetTile(G_IM_FMT_RGBA, G_IM_SIZ_16b, 0, 0, G_TX_LOADTILE, 0, G_TX_CLAMP, 5, G_TX_NOLOD, G_TX_CLAMP, 5, G_TX_NOLOD),
+    gsDPSetTile(G_IM_FMT_RGBA, G_IM_SIZ_16b, 0, 0, G_TX_LOADTILE, 0, G_TX_CLAMP, 5, G_TX_NOLOD,
+                G_TX_CLAMP, 5, G_TX_NOLOD),
     gsDPLoadSync(),
     gsDPLoadBlock(G_TX_LOADTILE, 0, 0, 32 * 32 - 1, CALC_DXT(32, G_IM_SIZ_16b_BYTES)),
-    gsDPSetTile(G_IM_FMT_RGBA, G_IM_SIZ_16b, 8, 0, G_TX_RENDERTILE, 0, G_TX_CLAMP, 5, G_TX_NOLOD, G_TX_CLAMP, 5, G_TX_NOLOD),
+    gsDPSetTile(G_IM_FMT_RGBA, G_IM_SIZ_16b, 8, 0, G_TX_RENDERTILE, 0, G_TX_CLAMP, 5, G_TX_NOLOD,
+                G_TX_CLAMP, 5, G_TX_NOLOD),
     gsDPSetTileSize(0, 0, 0, (32 - 1) << G_TEXTURE_IMAGE_FRAC, (32 - 1) << G_TEXTURE_IMAGE_FRAC),
     gsSPVertex(gd_vertex_star, 4, 0),
-    gsSP2Triangles( 0,  1,  2, 0x0,  0,  2,  3, 0x0),
+    gsSP2Triangles(0, 1, 2, 0x0, 0, 2, 3, 0x0),
     gsSPTexture(0xFFFF, 0xFFFF, 0, G_TX_RENDERTILE, G_OFF),
     gsDPPipeSync(),
     gsDPSetCombineMode(G_CC_SHADE, G_CC_SHADE),
@@ -432,41 +428,17 @@ static Gfx gd_dl_silver_star_7[] = {
 };
 
 static Gfx *gd_red_star_dl_array[] = {
-    gd_dl_red_star_0,
-    gd_dl_red_star_0,
-    gd_dl_red_star_1,
-    gd_dl_red_star_1,
-    gd_dl_red_star_2,
-    gd_dl_red_star_2,
-    gd_dl_red_star_3,
-    gd_dl_red_star_3,
-    gd_dl_red_star_4,
-    gd_dl_red_star_4,
-    gd_dl_red_star_5,
-    gd_dl_red_star_5,
-    gd_dl_red_star_6,
-    gd_dl_red_star_6,
-    gd_dl_red_star_7,
-    gd_dl_red_star_7,
+    gd_dl_red_star_0, gd_dl_red_star_0, gd_dl_red_star_1, gd_dl_red_star_1,
+    gd_dl_red_star_2, gd_dl_red_star_2, gd_dl_red_star_3, gd_dl_red_star_3,
+    gd_dl_red_star_4, gd_dl_red_star_4, gd_dl_red_star_5, gd_dl_red_star_5,
+    gd_dl_red_star_6, gd_dl_red_star_6, gd_dl_red_star_7, gd_dl_red_star_7,
 };
 
 static Gfx *gd_silver_star_dl_array[] = {
-    gd_dl_silver_star_0,
-    gd_dl_silver_star_0,
-    gd_dl_silver_star_1,
-    gd_dl_silver_star_1,
-    gd_dl_silver_star_2,
-    gd_dl_silver_star_2,
-    gd_dl_silver_star_3,
-    gd_dl_silver_star_3,
-    gd_dl_silver_star_4,
-    gd_dl_silver_star_4,
-    gd_dl_silver_star_5,
-    gd_dl_silver_star_5,
-    gd_dl_silver_star_6,
-    gd_dl_silver_star_6,
-    gd_dl_silver_star_7,
-    gd_dl_silver_star_7,
+    gd_dl_silver_star_0, gd_dl_silver_star_0, gd_dl_silver_star_1, gd_dl_silver_star_1,
+    gd_dl_silver_star_2, gd_dl_silver_star_2, gd_dl_silver_star_3, gd_dl_silver_star_3,
+    gd_dl_silver_star_4, gd_dl_silver_star_4, gd_dl_silver_star_5, gd_dl_silver_star_5,
+    gd_dl_silver_star_6, gd_dl_silver_star_6, gd_dl_silver_star_7, gd_dl_silver_star_7,
 };
 
 ALIGNED8 static Texture gd_texture_sparkle_0[] = {
@@ -496,10 +468,10 @@ UNUSED ALIGNED8 static Texture gd_texture_sparkle_5[] = {
 };
 
 static Vtx_t gd_vertex_sparkle[] = {
-    {{   -32,      0,      0}, 0, {      0,   1984}, {  0x00, 0x00, 0x7F, 0x00}},
-    {{    32,      0,      0}, 0, {   1984,   1984}, {  0x00, 0x00, 0x7F, 0x00}},
-    {{    32,     64,      0}, 0, {   1984,      0}, {  0x00, 0x00, 0x7F, 0x00}},
-    {{   -32,     64,      0}, 0, {      0,      0}, {  0x00, 0x00, 0x7F, 0x00}},
+    { { -32, 0, 0 }, 0, { 0, 1984 }, { 0x00, 0x00, 0x7F, 0x00 } },
+    { { 32, 0, 0 }, 0, { 1984, 1984 }, { 0x00, 0x00, 0x7F, 0x00 } },
+    { { 32, 64, 0 }, 0, { 1984, 0 }, { 0x00, 0x00, 0x7F, 0x00 } },
+    { { -32, 64, 0 }, 0, { 0, 0 }, { 0x00, 0x00, 0x7F, 0x00 } },
 };
 
 static Gfx gd_dl_sparkle[] = {
@@ -507,15 +479,15 @@ static Gfx gd_dl_sparkle[] = {
     gsSPClearGeometryMode(G_TEXTURE_GEN | G_TEXTURE_GEN_LINEAR),
     gsDPSetRenderMode(G_RM_AA_ZB_TEX_EDGE, G_RM_NOOP2),
     gsSPTexture(0x8000, 0x8000, 0, G_TX_RENDERTILE, G_ON),
-    gsDPSetTile(G_IM_FMT_RGBA, G_IM_SIZ_16b, 0, 0, G_TX_LOADTILE, 0, G_TX_WRAP | G_TX_NOMIRROR, G_TX_NOMASK, G_TX_NOLOD,
-                G_TX_WRAP | G_TX_NOMIRROR, G_TX_NOMASK, G_TX_NOLOD),
+    gsDPSetTile(G_IM_FMT_RGBA, G_IM_SIZ_16b, 0, 0, G_TX_LOADTILE, 0, G_TX_WRAP | G_TX_NOMIRROR,
+                G_TX_NOMASK, G_TX_NOLOD, G_TX_WRAP | G_TX_NOMIRROR, G_TX_NOMASK, G_TX_NOLOD),
     gsDPLoadSync(),
     gsDPLoadBlock(G_TX_LOADTILE, 0, 0, 32 * 32 - 1, CALC_DXT(32, G_IM_SIZ_16b_BYTES)),
-    gsDPSetTile(G_IM_FMT_RGBA, G_IM_SIZ_16b, 8, 0, G_TX_RENDERTILE, 0, G_TX_WRAP | G_TX_NOMIRROR, G_TX_NOMASK, G_TX_NOLOD,
-                G_TX_WRAP | G_TX_NOMIRROR, G_TX_NOMASK, G_TX_NOLOD),
+    gsDPSetTile(G_IM_FMT_RGBA, G_IM_SIZ_16b, 8, 0, G_TX_RENDERTILE, 0, G_TX_WRAP | G_TX_NOMIRROR,
+                G_TX_NOMASK, G_TX_NOLOD, G_TX_WRAP | G_TX_NOMIRROR, G_TX_NOMASK, G_TX_NOLOD),
     gsDPSetTileSize(0, 0, 0, (32 - 1) << G_TEXTURE_IMAGE_FRAC, (32 - 1) << G_TEXTURE_IMAGE_FRAC),
     gsSPVertex(gd_vertex_sparkle, 4, 0),
-    gsSP2Triangles(0,  1,  2, 0x0,  0,  2,  3, 0x0),
+    gsSP2Triangles(0, 1, 2, 0x0, 0, 2, 3, 0x0),
     gsSPTexture(0x0001, 0x0001, 0, G_TX_RENDERTILE, G_OFF),
     gsDPPipeSync(),
     gsDPSetCombineMode(G_CC_SHADE, G_CC_SHADE),
@@ -568,10 +540,11 @@ static Gfx gd_dl_red_sparkle_4[] = {
     gsSPBranchList(gd_dl_sparkle),
 };
 
-static Gfx gd_dl_red_sparkle_4_dup[] ={
+static Gfx gd_dl_red_sparkle_4_dup[] = {
     gsDPPipeSync(),
     gsSPDisplayList(gd_dl_sparkle_red_color),
-    gsDPSetTextureImage(G_IM_FMT_RGBA, G_IM_SIZ_16b, 1, gd_texture_sparkle_4), // 4 again, correct texture would be 5
+    gsDPSetTextureImage(G_IM_FMT_RGBA, G_IM_SIZ_16b, 1,
+                        gd_texture_sparkle_4), // 4 again, correct texture would be 5
     gsSPBranchList(gd_dl_sparkle),
 };
 
@@ -613,38 +586,22 @@ static Gfx gd_dl_silver_sparkle_4[] = {
 static Gfx gd_dl_silver_sparkle_4_dup[] = {
     gsDPPipeSync(),
     gsSPDisplayList(gd_dl_sparkle_white_color),
-    gsDPSetTextureImage(G_IM_FMT_RGBA, G_IM_SIZ_16b, 1, gd_texture_sparkle_4), // 4 again, correct texture would be 5
+    gsDPSetTextureImage(G_IM_FMT_RGBA, G_IM_SIZ_16b, 1,
+                        gd_texture_sparkle_4), // 4 again, correct texture would be 5
     gsSPBranchList(gd_dl_sparkle),
 };
 
 static Gfx *gd_red_sparkle_dl_array[] = {
-    gd_dl_red_sparkle_4,
-    gd_dl_red_sparkle_4,
-    gd_dl_red_sparkle_3,
-    gd_dl_red_sparkle_3,
-    gd_dl_red_sparkle_2,
-    gd_dl_red_sparkle_2,
-    gd_dl_red_sparkle_1,
-    gd_dl_red_sparkle_1,
-    gd_dl_red_sparkle_0,
-    gd_dl_red_sparkle_0,
-    gd_dl_red_sparkle_4_dup,
-    gd_dl_red_sparkle_4_dup,
+    gd_dl_red_sparkle_4, gd_dl_red_sparkle_4, gd_dl_red_sparkle_3,     gd_dl_red_sparkle_3,
+    gd_dl_red_sparkle_2, gd_dl_red_sparkle_2, gd_dl_red_sparkle_1,     gd_dl_red_sparkle_1,
+    gd_dl_red_sparkle_0, gd_dl_red_sparkle_0, gd_dl_red_sparkle_4_dup, gd_dl_red_sparkle_4_dup,
 };
 
 static Gfx *gd_silver_sparkle_dl_array[] = {
-    gd_dl_silver_sparkle_4,
-    gd_dl_silver_sparkle_4,
-    gd_dl_silver_sparkle_3,
-    gd_dl_silver_sparkle_3,
-    gd_dl_silver_sparkle_2,
-    gd_dl_silver_sparkle_2,
-    gd_dl_silver_sparkle_1,
-    gd_dl_silver_sparkle_1,
-    gd_dl_silver_sparkle_0,
-    gd_dl_silver_sparkle_0,
-    gd_dl_silver_sparkle_4_dup,
-    gd_dl_silver_sparkle_4_dup,
+    gd_dl_silver_sparkle_4, gd_dl_silver_sparkle_4,     gd_dl_silver_sparkle_3,
+    gd_dl_silver_sparkle_3, gd_dl_silver_sparkle_2,     gd_dl_silver_sparkle_2,
+    gd_dl_silver_sparkle_1, gd_dl_silver_sparkle_1,     gd_dl_silver_sparkle_0,
+    gd_dl_silver_sparkle_0, gd_dl_silver_sparkle_4_dup, gd_dl_silver_sparkle_4_dup,
 };
 
 UNUSED static Gfx gd_texture3_dummy_aligner1[] = {
@@ -662,7 +619,8 @@ static Gfx gd_dl_mario_face_shine[] = {
     gsDPSetTextureFilter(G_TF_BILERP),
     gsDPSetCombineMode(G_CC_HILITERGBA, G_CC_HILITERGBA),
     gsDPLoadTextureBlock(gd_texture_mario_face_shine, G_IM_FMT_IA, G_IM_SIZ_8b, 32, 32, 0,
-                        G_TX_WRAP | G_TX_NOMIRROR, G_TX_WRAP | G_TX_NOMIRROR, 5, 5, G_TX_NOLOD, G_TX_NOLOD),
+                         G_TX_WRAP | G_TX_NOMIRROR, G_TX_WRAP | G_TX_NOMIRROR, 5, 5, G_TX_NOLOD,
+                         G_TX_NOLOD),
     gsDPPipeSync(),
     gsSPEndDisplayList(),
 };
@@ -704,15 +662,15 @@ UNUSED static Gfx gd_texture4_dummy_aligner1[] = {
 };
 
 static Vtx_t gd_unused_mesh_vertex_group1[] = {
-    {{-8,  8,  0}, 0, {  0,  0}, {  0x00, 0x00, 0x00, 0xFF}},
-    {{ 8, -2,  0}, 0, {  0,  0}, {  0x00, 0x00, 0x00, 0xFF}},
-    {{ 2, -8,  0}, 0, {  0,  0}, {  0x00, 0x00, 0x00, 0xFF}},
+    { { -8, 8, 0 }, 0, { 0, 0 }, { 0x00, 0x00, 0x00, 0xFF } },
+    { { 8, -2, 0 }, 0, { 0, 0 }, { 0x00, 0x00, 0x00, 0xFF } },
+    { { 2, -8, 0 }, 0, { 0, 0 }, { 0x00, 0x00, 0x00, 0xFF } },
 };
 
 static Vtx_t gd_unused_mesh_vertex_group2[] = {
-    {{-6,  6,  0}, 0, {  0,  0}, {  0xFF, 0xFF, 0xFF, 0xFF}},
-    {{ 7, -3,  0}, 0, {  0,  0}, {  0xFF, 0x00, 0x00, 0xFF}},
-    {{ 3, -7,  0}, 0, {  0,  0}, {  0xFF, 0x00, 0x00, 0xFF}},
+    { { -6, 6, 0 }, 0, { 0, 0 }, { 0xFF, 0xFF, 0xFF, 0xFF } },
+    { { 7, -3, 0 }, 0, { 0, 0 }, { 0xFF, 0x00, 0x00, 0xFF } },
+    { { 3, -7, 0 }, 0, { 0, 0 }, { 0xFF, 0x00, 0x00, 0xFF } },
 };
 
 UNUSED static Gfx gd_dl_unused_mesh[] = {
@@ -722,9 +680,9 @@ UNUSED static Gfx gd_dl_unused_mesh[] = {
     gsSPSetGeometryMode(G_SHADING_SMOOTH | G_SHADE),
     gsDPPipeSync(),
     gsSPVertex(gd_unused_mesh_vertex_group1, 3, 0),
-    gsSP1Triangle(0,  1,  2, 0x0),
+    gsSP1Triangle(0, 1, 2, 0x0),
     gsSPVertex(gd_unused_mesh_vertex_group2, 3, 0),
-    gsSP1Triangle(0,  1,  2, 0x0),
+    gsSP1Triangle(0, 1, 2, 0x0),
     gsSPEndDisplayList(),
 };
 
@@ -795,7 +753,8 @@ static Gfx *next_gfx(void) {
 }
 
 /**
- * Increments the current display list's Light index list and returns a pointer to the next Light element
+ * Increments the current display list's Light index list and returns a pointer to the next Light
+ * element
  */
 static Lights4 *next_light(void) {
     if (sCurrentGdDl->curLightIdx >= sCurrentGdDl->totalLights) {
@@ -807,7 +766,8 @@ static Lights4 *next_light(void) {
 }
 
 /**
- * Increments the current display list's matrix index list and returns a pointer to the next matrix element
+ * Increments the current display list's matrix index list and returns a pointer to the next matrix
+ * element
  */
 static Mtx *next_mtx(void) {
     if (sCurrentGdDl->curMtxIdx >= sCurrentGdDl->totalMtx) {
@@ -819,7 +779,8 @@ static Mtx *next_mtx(void) {
 }
 
 /**
- * Increments the current display list's vertex index list and returns a pointer to the next vertex element
+ * Increments the current display list's vertex index list and returns a pointer to the next vertex
+ * element
  */
 static Vtx *next_vtx(void) {
     if (sCurrentGdDl->curVtxIdx >= sCurrentGdDl->totalVtx) {
@@ -831,7 +792,8 @@ static Vtx *next_vtx(void) {
 }
 
 /**
- * Increments the current display list's viewport list and returns a pointer to the next viewport element
+ * Increments the current display list's viewport list and returns a pointer to the next viewport
+ * element
  */
 static Vp *next_vp(void) {
     if (sCurrentGdDl->curVpIdx >= sCurrentGdDl->totalVp) {
@@ -860,7 +822,6 @@ f64 gd_sqrt_d(f64 x) {
     return sqrtf(x);
 }
 
-
 #if defined(ISVPRINT) || defined(UNF)
 #define stubbed_printf osSyncPrintf
 #else
@@ -871,103 +832,51 @@ f64 stub_renderer_1(UNUSED f64 x) {
     return 0.0;
 }
 
-/* 249BCC -> 24A19C */
+// This build has no output device for Goddard's debug messages.
 void gd_printf(const char *format, ...) {
-    s32 i;
-    UNUSED u8 filler1[4];
-    char c;
-    char f;
-    UNUSED u8 filler2[4];
-    char buf[0x100];
-    char *csr = buf;
-    char spec[8];    // specifier string
-    UNUSED u8 filler3[4];
-    union PrintVal val;
+    u32 length = 0;
     va_list args;
 
-    *csr = '\0';
     va_start(args, format);
-    while ((c = *format++)) {
-        switch (c) {
-            case '%':
-                f = *format++;
-                i = 0;
-                // handle f32 precision formatter (N.Mf)
-                if (f >= '0' && f <= '9') {
-                    for (i = 0; i < 3; i++) {
-                        if ((f >= '0' && f <= '9') || f == '.') {
-                            spec[i] = f;
-                        } else {
-                            break;
-                        }
+    while (*format != '\0') {
+        u32 partLength = 1;
+        if (*format++ == '%' && *format != '\0') {
+            char conversion = *format++;
+            s32 intPrec = 6;
+            s32 fracPrec = 6;
+            if (conversion >= '0' && conversion <= '9' && format[0] == '.' && format[1] >= '0'
+                && format[1] <= '9' && format[2] == 'f') {
+                intPrec = conversion - '0';
+                fracPrec = format[1] - '0';
+                conversion = 'f';
+                format += 3;
+            }
 
-                        f = *format++;
-                    }
-                }
-
-                spec[i] = f;
-                i++;
-                spec[i] = '\0';
-
-                switch ((c = spec[0])) {
-                    case 'd':
-                        val.i = va_arg(args, s32);
-                        csr = sprint_val_withspecifiers(csr, val, spec);
-                        break;
-                    case 'x':
-                        val.i = va_arg(args, u32);
-                        csr = sprint_val_withspecifiers(csr, val, spec);
-                        break;
-                    case '%':
-                        *csr = '%';
-                        csr++;
-                        *csr = '\0';
-                        break;
-                        break; // needed to match
-                    case 'f':
-                        val.f = (f32) va_arg(args, double);
-                        csr = sprint_val_withspecifiers(csr, val, spec);
-                        break;
-                    case 's':
-                        csr = gd_strcat(csr, va_arg(args, char *));
-                        break;
-                    case 'c':
-                        //! @bug formatter 'c' uses `s32` for va_arg instead of `char`
-                        *csr = va_arg(args, s32);
-                        csr++;
-                        *csr = '\0';
-                        break;
-                    default:
-                        if (spec[3] == 'f') {
-                            val.f = (f32) va_arg(args, double);
-                            csr = sprint_val_withspecifiers(csr, val, spec);
-                        }
-                        break;
-                }
-                break;
-            case '\\':
-                *csr = '\\';
-                csr++;
-                *csr = '\0';
-                break;
-            case '\n':
-                *csr = '\n';
-                csr++;
-                *csr = '\0';
-                break;
-            default:
-                *csr = c;
-                csr++;
-                *csr = '\0';
-                break;
+            char number[24]; // Space for two signed decimal parts, a point and a terminator.
+            if (conversion == 'd') {
+                s32 value = va_arg(args, s32);
+                partLength = format_number_decimal(number, value, 1000000000, FALSE) - number;
+            } else if (conversion == 'x') {
+                partLength = format_number_hex(number, va_arg(args, u32)) - number;
+            } else if (conversion == 'f') {
+                f32 value = (f32) va_arg(args, double);
+                partLength = format_number_float(number, value, intPrec, fracPrec) - number;
+            } else if (conversion == 's') {
+                partLength = gd_strlen(va_arg(args, const char *));
+            } else if (conversion == 'c') {
+                // A character in a variadic call is promoted to int.
+                (void) va_arg(args, int);
+            } else if (conversion != '%') {
+                partLength = 0;
+            }
         }
+        if (partLength >= 255 - length) {
+            va_end(args);
+            fatal_printf("printf too long");
+        }
+        length += partLength;
     }
     va_end(args);
-
-    *csr = '\0';
-    if (csr - buf >= ARRAY_COUNT(buf) - 1) {
-        fatal_printf("printf too long");
-    }
 }
 #endif
 
@@ -1046,9 +955,9 @@ void draw_indexed_dl(s32 dlNum, s32 gfxIdx) {
     Gfx *dl;
 
     if (gfxIdx != 0) {
-        dl = sGdDLArray[dlNum]->dlptr[gfxIdx - 1];  // multiple display lists (determined by frame)
+        dl = sGdDLArray[dlNum]->dlptr[gfxIdx - 1]; // multiple display lists (determined by frame)
     } else {
-        dl = sGdDLArray[dlNum]->gfx;  // only one display list
+        dl = sGdDLArray[dlNum]->gfx; // only one display list
     }
     gSPDisplayList(next_gfx(), GD_VIRTUAL_TO_PHYSICAL(dl));
 }
@@ -1144,7 +1053,7 @@ void Unknown8019C288(s32 stickX, s32 stickY) {
     struct GdControl *ctrl = &gGdCtrl; // 4
 
     ctrl->stickXf = (f32) stickX;
-    ctrl->stickYf = (f32)(stickY / 2);
+    ctrl->stickYf = (f32) (stickY / 2);
 }
 
 /* 24AAA8 -> 24AAE0; orig name: func_8019C2D8 */
@@ -1207,7 +1116,8 @@ void print_gdm_stats(void) {
 
 /* 24AC80 -> 24AD14; orig name: func_8019C4B0 */
 struct ObjView *make_view_withgrp(char *name, struct ObjGroup *grp) {
-    struct ObjView *view = make_view(name, (VIEW_DRAW | VIEW_ALLOC_ZBUF | VIEW_MOVEMENT), 1, 0, 0, 320, 240, grp);
+    struct ObjView *view =
+        make_view(name, (VIEW_DRAW | VIEW_ALLOC_ZBUF | VIEW_MOVEMENT), 1, 0, 0, 320, 240, grp);
     UNUSED struct ObjGroup *viewgrp = make_group(2, grp, view);
 
     view->lights = gGdLightGroup;
@@ -1288,8 +1198,8 @@ void gd_vblank(void) {
  * Copies the player1 controller data from p1cont to sGdContPads[0].
  */
 void gd_copy_p1_contpad(OSContPadEx *p1cont) {
-    u32 i;                                    // 24
-    u8 *src = (u8 *) p1cont;             // 20
+    u32 i;                             // 24
+    u8 *src = (u8 *) p1cont;           // 20
     u8 *dest = (u8 *) &sGdContPads[0]; // 1c
 
     for (i = 0; i < sizeof(OSContPadEx); i++) {
@@ -1548,9 +1458,9 @@ void gd_draw_rect(f32 ulx, f32 uly, f32 lrx, f32 lry) {
     clamp_coords_to_active_view(&lrx, &lry);
 
     if (lrx > ulx && lry > uly) {
-        gDPFillRectangle(next_gfx(), (u32)(sActiveView->upperLeft.x + ulx),
-                         (u32)(uly + sActiveView->upperLeft.y), (u32)(sActiveView->upperLeft.x + lrx),
-                         (u32)(lry + sActiveView->upperLeft.y));
+        gDPFillRectangle(next_gfx(), (u32) (sActiveView->upperLeft.x + ulx),
+                         (u32) (uly + sActiveView->upperLeft.y), (u32) (sActiveView->upperLeft.x + lrx),
+                         (u32) (lry + sActiveView->upperLeft.y));
     }
 
     gDPPipeSync(next_gfx());
@@ -1565,17 +1475,18 @@ void gd_draw_border_rect(f32 ulx, f32 uly, f32 lrx, f32 lry) {
 
     if (lrx > ulx && lry > uly) {
         gDPFillRectangle(
-            next_gfx(), (u32)(sActiveView->upperLeft.x + ulx), (u32)(uly + sActiveView->upperLeft.y),
-            (u32)(sActiveView->upperLeft.x + ulx + 5.0f), (u32)(lry + sActiveView->upperLeft.y));
-        gDPFillRectangle(next_gfx(), (u32)(sActiveView->upperLeft.x + lrx - 5.0f),
-                         (u32)(uly + sActiveView->upperLeft.y), (u32)(sActiveView->upperLeft.x + lrx),
-                         (u32)(lry + sActiveView->upperLeft.y));
-        gDPFillRectangle(next_gfx(), (u32)(sActiveView->upperLeft.x + ulx),
-                         (u32)(uly + sActiveView->upperLeft.y), (u32)(sActiveView->upperLeft.x + lrx),
-                         (u32)(uly + sActiveView->upperLeft.y + 5.0f));
-        gDPFillRectangle(next_gfx(), (u32)(sActiveView->upperLeft.x + ulx),
-                         (u32)(lry + sActiveView->upperLeft.y - 5.0f),
-                         (u32)(sActiveView->upperLeft.x + lrx), (u32)(lry + sActiveView->upperLeft.y));
+            next_gfx(), (u32) (sActiveView->upperLeft.x + ulx), (u32) (uly + sActiveView->upperLeft.y),
+            (u32) (sActiveView->upperLeft.x + ulx + 5.0f), (u32) (lry + sActiveView->upperLeft.y));
+        gDPFillRectangle(next_gfx(), (u32) (sActiveView->upperLeft.x + lrx - 5.0f),
+                         (u32) (uly + sActiveView->upperLeft.y), (u32) (sActiveView->upperLeft.x + lrx),
+                         (u32) (lry + sActiveView->upperLeft.y));
+        gDPFillRectangle(next_gfx(), (u32) (sActiveView->upperLeft.x + ulx),
+                         (u32) (uly + sActiveView->upperLeft.y), (u32) (sActiveView->upperLeft.x + lrx),
+                         (u32) (uly + sActiveView->upperLeft.y + 5.0f));
+        gDPFillRectangle(next_gfx(), (u32) (sActiveView->upperLeft.x + ulx),
+                         (u32) (lry + sActiveView->upperLeft.y - 5.0f),
+                         (u32) (sActiveView->upperLeft.x + lrx),
+                         (u32) (lry + sActiveView->upperLeft.y));
     }
 
     gDPPipeSync(next_gfx());
@@ -1641,14 +1552,11 @@ void pop_gddl_stash(void) {
 
 /* 24D084 -> 24D1D4 */
 s32 gd_startdisplist(s32 memarea) {
-    D_801BB018 = 0;
-    D_801BB01C = 1;
-
     switch (memarea) {
-        case 7:  // Create new display list as a child of sStaticDl
+        case 7: // Create new display list as a child of sStaticDl
             sCurrentGdDl = create_child_gdl(0, sStaticDl);
             break;
-        case 8:  // Use the active view's display list
+        case 8: // Use the active view's display list
             if (sActiveView->id > 2) {
                 fatal_printf("gd_startdisplist(): Too many views to display");
             }
@@ -1724,8 +1632,8 @@ void mat4_to_mtx(Mat4f *src, Mtx *dst) {
 
     for (i = 0; i < 4; i++) {
         for (j = 0; j < 2; j++) {
-            w1 = (s32)((*src)[i][j * 2] * 65536.0f);
-            w2 = (s32)((*src)[i][j * 2 + 1] * 65536.0f);
+            w1 = (s32) ((*src)[i][j * 2] * 65536.0f);
+            w2 = (s32) ((*src)[i][j * 2 + 1] * 65536.0f);
             *mtxInt = MTX_INTPART_PACK(w1, w2);
             mtxInt++;
             *mtxFrc = MTX_FRACPART_PACK(w1, w2);
@@ -1742,7 +1650,8 @@ void mat4_to_mtx(Mat4f *src, Mtx *dst) {
  */
 void gd_dl_mul_matrix(Mat4f *mtx) {
     mat4_to_mtx(mtx, &DL_CURRENT_MTX(sCurrentGdDl));
-    gSPMatrix(next_gfx(), osVirtualToPhysical(&DL_CURRENT_MTX(sCurrentGdDl)), sMtxParamType | G_MTX_MUL | G_MTX_NOPUSH);
+    gSPMatrix(next_gfx(), osVirtualToPhysical(&DL_CURRENT_MTX(sCurrentGdDl)),
+              sMtxParamType | G_MTX_MUL | G_MTX_NOPUSH);
     next_mtx();
 }
 
@@ -1784,7 +1693,8 @@ void gd_dl_pop_matrix(void) {
  */
 void gd_dl_mul_trans_matrix(f32 x, f32 y, f32 z) {
     guTranslate(&DL_CURRENT_MTX(sCurrentGdDl), x, y, z);
-    gSPMatrix(next_gfx(), osVirtualToPhysical(&DL_CURRENT_MTX(sCurrentGdDl)), sMtxParamType | G_MTX_MUL | G_MTX_NOPUSH);
+    gSPMatrix(next_gfx(), osVirtualToPhysical(&DL_CURRENT_MTX(sCurrentGdDl)),
+              sMtxParamType | G_MTX_MUL | G_MTX_NOPUSH);
     next_mtx();
 }
 
@@ -1823,17 +1733,18 @@ void func_8019F2C4(f32 arg0, s8 arg1) {
 }
 
 /* 24DAE8 -> 24E1A8 */
-void gd_dl_lookat(struct ObjCamera *cam, f32 arg1, f32 arg2, f32 arg3, f32 arg4, f32 arg5, f32 arg6, f32 arg7) {
+void gd_dl_lookat(struct ObjCamera *cam, f32 arg1, f32 arg2, f32 arg3, f32 arg4, f32 arg5, f32 arg6,
+                  f32 arg7) {
     LookAt *lookat;
 
     arg7 *= RAD_PER_DEG;
 
     gd_mat4f_lookat(&cam->unkE8, arg1, arg2, arg3, arg4, arg5, arg6, gd_sin_d(arg7), gd_cos_d(arg7),
-                  0.0f);
+                    0.0f);
 
     mat4_to_mtx(&cam->unkE8, &DL_CURRENT_MTX(sCurrentGdDl));
     gSPMatrix(next_gfx(), osVirtualToPhysical(&DL_CURRENT_MTX(sCurrentGdDl)),
-            G_MTX_PROJECTION | G_MTX_MUL | G_MTX_NOPUSH);
+              G_MTX_PROJECTION | G_MTX_MUL | G_MTX_NOPUSH);
 
     /*  col           colc          dir
         0  1  2   3   4  5  6   7   8  9  10  11
@@ -1898,109 +1809,70 @@ void gd_dl_lookat(struct ObjCamera *cam, f32 arg1, f32 arg2, f32 arg3, f32 arg4,
     next_mtx();
 }
 
-/* 24E1A8 -> 24E230; orig name: func_8019F9D8 */
-void check_tri_display(s32 vtxcount) {
-    D_801A86C0 = sCurrentGdDl->curVtxIdx;
-    D_801BB0B4 = 0;
-    if (vtxcount != 3) {
-        fatal_printf("cant display no tris\n");
+void gd_dl_begin_triangle(s32 vtxCount) {
+    if (vtxCount != 3) {
+        fatal_printf("Expected a triangle, got %d vertices", vtxCount);
     }
-    if (D_801BB018 != 0 || D_801BB01C != 0) {
-        ;
-    }
+    sTriangleVertexCount = 0;
 }
 
 /**
- * Adds a vertex to the current display list. Returns a pointer to the vertex if
- * it is new, or NULL if the vertex already exists.
+ * Reuse vertices by position within this batch. Only new vertices need
+ * a link back to the shape for later updates.
  */
 Vtx *gd_dl_make_vertex(f32 x, f32 y, f32 z, f32 alpha) {
-    Vtx *vtx = NULL;
+    Vtx *vtx;
     s32 i;
 
-    // Add the vertex index to the buffer if it doesn't already exist
-    for (i = sVertexBufStartIndex; i < (sVertexBufStartIndex + sVertexBufCount); i++) {
-        // the ifs need to be separate to match...
-        if (sCurrentGdDl->vtx[i].n.ob[0] == (s16) x) {
-            if (sCurrentGdDl->vtx[i].n.ob[1] == (s16) y) {
-                if (sCurrentGdDl->vtx[i].n.ob[2] == (s16) z) {
-                    sTriangleBuf[sTriangleBufCount][D_801BB0B4++] = (s16) i;
-                    return NULL;
-                }
-            }
+    for (i = 0; i < sVertexBufCount; i++) {
+        vtx = &sCurrentGdDl->vtx[sVertexBufStartIndex + i];
+        if (vtx->n.ob[0] == (s16) x && vtx->n.ob[1] == (s16) y && vtx->n.ob[2] == (s16) z) {
+            sTriangleBuf[sTriangleBufCount][sTriangleVertexCount++] = i;
+            return NULL;
         }
     }
 
+    vtx = next_vtx();
+    sTriangleBuf[sTriangleBufCount][sTriangleVertexCount++] = sVertexBufCount;
     sVertexBufCount++;
-    sTriangleBuf[sTriangleBufCount][D_801BB0B4++] = (s16) sCurrentGdDl->curVtxIdx;
-
-    DL_CURRENT_VTX(sCurrentGdDl).n.ob[0] = (s16) x;
-    DL_CURRENT_VTX(sCurrentGdDl).n.ob[1] = (s16) y;
-    DL_CURRENT_VTX(sCurrentGdDl).n.ob[2] = (s16) z;
-    DL_CURRENT_VTX(sCurrentGdDl).n.flag = 0;
-    DL_CURRENT_VTX(sCurrentGdDl).n.tc[0] = sVtxCvrtTCBuf[0];
-    DL_CURRENT_VTX(sCurrentGdDl).n.tc[1] = sVtxCvrtTCBuf[1];
-    DL_CURRENT_VTX(sCurrentGdDl).n.n[0] = sVtxCvrtNormBuf[0];
-    DL_CURRENT_VTX(sCurrentGdDl).n.n[1] = sVtxCvrtNormBuf[1];
-    DL_CURRENT_VTX(sCurrentGdDl).n.n[2] = sVtxCvrtNormBuf[2];
-    DL_CURRENT_VTX(sCurrentGdDl).n.a = (u8)(alpha * 255.0f);
-
-    vtx = &DL_CURRENT_VTX(sCurrentGdDl);
-    next_vtx();
+    vtx->n.ob[0] = (s16) x;
+    vtx->n.ob[1] = (s16) y;
+    vtx->n.ob[2] = (s16) z;
+    vtx->n.flag = 0;
+    vtx->n.tc[0] = 0;
+    vtx->n.tc[1] = 0;
+    vtx->n.n[0] = sVtxCvrtNormBuf[0];
+    vtx->n.n[1] = sVtxCvrtNormBuf[1];
+    vtx->n.n[2] = sVtxCvrtNormBuf[2];
+    vtx->n.a = (u8) (alpha * 255.0f);
     return vtx;
 }
 
-/* 24E6C0 -> 24E724 */
-void func_8019FEF0(void) {
+void gd_dl_end_triangle(void) {
+    // Leave room for three new vertices. Reused vertices can fill the triangle list first.
     sTriangleBufCount++;
-    if (sVertexBufCount >= 12) {
+    if (sVertexBufCount >= 12 || sTriangleBufCount >= ARRAY_COUNT(sTriangleBuf)) {
         gd_dl_flush_vertices();
-        func_801A0038();
     }
-    D_801BB018 = 0;
 }
 
-/**
- * Adds a triange to the current display list.
- */
-void gd_dl_make_triangle(f32 x1, f32 y1, f32 z1, f32 x2, f32 y2, f32 z2, f32 x3, f32 y3, f32 z3) {
-    Vtx *vtx;
-
-    vtx = &DL_CURRENT_VTX(sCurrentGdDl);
-    gd_dl_make_vertex(x1, y1, z1, 1.0f);
-    gd_dl_make_vertex(x2, y2, z2, 1.0f);
-    gd_dl_make_vertex(x3, y3, z3, 1.0f);
-
-    gSPVertex(next_gfx(), osVirtualToPhysical(vtx), 3, 0);
-    gSP1Triangle(next_gfx(), 0, 1, 2, 0);
-}
-
-/* 24E808 -> 24E840 */
-void func_801A0038(void) {
+void gd_dl_reset_vertices(void) {
     sVertexBufCount = 0;
     sTriangleBufCount = 0;
     sVertexBufStartIndex = sCurrentGdDl->curVtxIdx;
 }
 
-/* 24E840 -> 24E9BC */
 void gd_dl_flush_vertices(void) {
-    UNUSED u8 filler[4];
     s32 i;
-    UNUSED s32 startvtx = sVertexBufStartIndex;
 
     if (sVertexBufCount != 0) {
-        // load vertex data
-        gSPVertex(next_gfx(), osVirtualToPhysical(&sCurrentGdDl->vtx[sVertexBufStartIndex]), sVertexBufCount, 0);
-        // load triangle data
+        gSPVertex(next_gfx(), osVirtualToPhysical(&sCurrentGdDl->vtx[sVertexBufStartIndex]),
+                  sVertexBufCount, 0);
         for (i = 0; i < sTriangleBufCount; i++) {
-            gSP1Triangle(next_gfx(),
-                sTriangleBuf[i][0] - sVertexBufStartIndex,
-                sTriangleBuf[i][1] - sVertexBufStartIndex,
-                sTriangleBuf[i][2] - sVertexBufStartIndex,
-                0);
+            gSP1Triangle(next_gfx(), sTriangleBuf[i][0], sTriangleBuf[i][1], sTriangleBuf[i][2], 0);
         }
     }
-    func_801A0038();
+    gd_dl_reset_vertices();
 }
 
 /**
@@ -2065,9 +1937,9 @@ void branch_to_gddl(s32 dlNum) {
 /* 24EC48 -> 24F03C */
 // phong shading function?
 void gd_dl_hilite(s32 idx, // material GdDl number; offsets into hilite array
-                   struct ObjCamera *cam, UNUSED struct GdVec3f *arg2, UNUSED struct GdVec3f *arg3,
-                   struct GdVec3f *arg4,   // vector to light source?
-                   struct GdColour *colour // light color
+                  struct ObjCamera *cam, UNUSED struct GdVec3f *arg2, UNUSED struct GdVec3f *arg3,
+                  struct GdVec3f *arg4,   // vector to light source?
+                  struct GdColour *colour // light color
 ) {
     UNUSED u8 filler1[96];
     Hilite *hilite; // 4c
@@ -2084,8 +1956,8 @@ void gd_dl_hilite(s32 idx, // material GdDl number; offsets into hilite array
     }
     hilite = &sHilites[idx];
 
-    gDPSetPrimColor(next_gfx(), 0, 0, (s32)(colour->r * 255.0f), (s32)(colour->g * 255.0f),
-                    (s32)(colour->b * 255.0f), 255);
+    gDPSetPrimColor(next_gfx(), 0, 0, (s32) (colour->r * 255.0f), (s32) (colour->g * 255.0f),
+                    (s32) (colour->b * 255.0f), 255);
     sp40.z = cam->unkE8[0][2] + arg4->x;
     sp40.y = cam->unkE8[1][2] + arg4->y;
     sp40.x = cam->unkE8[2][2] + arg4->z;
@@ -2178,9 +2050,9 @@ s32 gd_dl_material_lighting(s32 id, struct GdColour *colour, s32 material) {
             break;
     }
     // L801A0EF4
-    scaledColours[0] = (s32)(colour->r * sAmbScaleColour.r * 255.0f);
-    scaledColours[1] = (s32)(colour->g * sAmbScaleColour.g * 255.0f);
-    scaledColours[2] = (s32)(colour->b * sAmbScaleColour.b * 255.0f);
+    scaledColours[0] = (s32) (colour->r * sAmbScaleColour.r * 255.0f);
+    scaledColours[1] = (s32) (colour->g * sAmbScaleColour.g * 255.0f);
+    scaledColours[2] = (s32) (colour->b * sAmbScaleColour.b * 255.0f);
     // 801A0FE4
     DL_CURRENT_LIGHT(sCurrentGdDl).a.l.col[0] = scaledColours[0];
     DL_CURRENT_LIGHT(sCurrentGdDl).a.l.col[1] = scaledColours[1];
@@ -2204,9 +2076,9 @@ s32 gd_dl_material_lighting(s32 id, struct GdColour *colour, s32 material) {
         DL_CURRENT_LIGHT(sCurrentGdDl).l[i].l.colc[2] = scaledColours[2];
 
         // 801A13B0
-        lightDir[0] = (s8)sLightDirections[i].x;
-        lightDir[1] = (s8)sLightDirections[i].y;
-        lightDir[2] = (s8)sLightDirections[i].z;
+        lightDir[0] = (s8) sLightDirections[i].x;
+        lightDir[1] = (s8) sLightDirections[i].y;
+        lightDir[2] = (s8) sLightDirections[i].z;
         // 801A141C
         DL_CURRENT_LIGHT(sCurrentGdDl).l[i].l.dir[0] = lightDir[0];
         DL_CURRENT_LIGHT(sCurrentGdDl).l[i].l.dir[1] = lightDir[1];
@@ -2223,16 +2095,16 @@ s32 gd_dl_material_lighting(s32 id, struct GdColour *colour, s32 material) {
 
 /* 24FDB8 -> 24FE94; orig name: func_801A15E8; only from faces? */
 void set_Vtx_norm_buf_1(struct GdVec3f *norm) {
-    sVtxCvrtNormBuf[0] = (s8)(norm->x * 127.0f);
-    sVtxCvrtNormBuf[1] = (s8)(norm->y * 127.0f);
-    sVtxCvrtNormBuf[2] = (s8)(norm->z * 127.0f);
+    sVtxCvrtNormBuf[0] = (s8) (norm->x * 127.0f);
+    sVtxCvrtNormBuf[1] = (s8) (norm->y * 127.0f);
+    sVtxCvrtNormBuf[2] = (s8) (norm->z * 127.0f);
 }
 
 /* 24FE94 -> 24FF80; orig name: func_801A16C4; only from verts? */
 void set_Vtx_norm_buf_2(struct GdVec3f *norm) {
-    sVtxCvrtNormBuf[0] = (s8)(norm->x * 127.0f);
-    sVtxCvrtNormBuf[1] = (s8)(norm->y * 127.0f);
-    sVtxCvrtNormBuf[2] = (s8)(norm->z * 127.0f);
+    sVtxCvrtNormBuf[0] = (s8) (norm->x * 127.0f);
+    sVtxCvrtNormBuf[1] = (s8) (norm->y * 127.0f);
+    sVtxCvrtNormBuf[2] = (s8) (norm->z * 127.0f);
 
     //? are these stub functions?
     return; // @ 801A17A0
@@ -2259,14 +2131,16 @@ static void gd_dl_viewport(void) {
 
     vp = &DL_CURRENT_VP(sCurrentGdDl);
 
-    vp->vp.vscale[0] = (s16)(sActiveView->lowerRight.x * 2.0f);  // x scale
-    vp->vp.vscale[1] = (s16)(sActiveView->lowerRight.y * 2.0f);  // y scale
-    vp->vp.vscale[2] = 0x1FF;  // z scale
+    vp->vp.vscale[0] = (s16) (sActiveView->lowerRight.x * 2.0f); // x scale
+    vp->vp.vscale[1] = (s16) (sActiveView->lowerRight.y * 2.0f); // y scale
+    vp->vp.vscale[2] = 0x1FF;                                    // z scale
     vp->vp.vscale[3] = 0x000;
 
-    vp->vp.vtrans[0] = (s16)((sActiveView->upperLeft.x * 4.0f) + (sActiveView->lowerRight.x * 2.0f));  // x offset
-    vp->vp.vtrans[1] = (s16)((sActiveView->upperLeft.y * 4.0f) + (sActiveView->lowerRight.y * 2.0f));  // y offset
-    vp->vp.vtrans[2] = 0x1FF;  // z offset
+    vp->vp.vtrans[0] =
+        (s16) ((sActiveView->upperLeft.x * 4.0f) + (sActiveView->lowerRight.x * 2.0f)); // x offset
+    vp->vp.vtrans[1] =
+        (s16) ((sActiveView->upperLeft.y * 4.0f) + (sActiveView->lowerRight.y * 2.0f)); // y offset
+    vp->vp.vtrans[2] = 0x1FF;                                                           // z offset
     vp->vp.vtrans[3] = 0x000;
 
     gSPViewport(next_gfx(), osVirtualToPhysical(vp));
@@ -2295,9 +2169,9 @@ void Unknown801A1B30(void) {
     gDPPipeSync(next_gfx());
     gd_set_color_fb();
     gd_dl_set_fill(&sActiveView->colour);
-    gDPFillRectangle(next_gfx(), (u32)(sActiveView->upperLeft.x), (u32)(sActiveView->upperLeft.y),
-                     (u32)(sActiveView->upperLeft.x + sActiveView->lowerRight.x - 1.0f),
-                     (u32)(sActiveView->upperLeft.y + sActiveView->lowerRight.y - 1.0f));
+    gDPFillRectangle(next_gfx(), (u32) (sActiveView->upperLeft.x), (u32) (sActiveView->upperLeft.y),
+                     (u32) (sActiveView->upperLeft.x + sActiveView->lowerRight.x - 1.0f),
+                     (u32) (sActiveView->upperLeft.y + sActiveView->lowerRight.y - 1.0f));
     gDPPipeSync(next_gfx());
 }
 
@@ -2310,9 +2184,9 @@ void Unknown801A1E70(void) {
     gDPSetColorImage(next_gfx(), G_IM_FMT_RGBA, G_IM_SIZ_16b, sActiveView->parent->lowerRight.x,
                      GD_LOWER_24(sActiveView->parent->zbuf));
     gDPSetFillColor(next_gfx(), GPACK_ZDZ(G_MAXFBZ, 0) << 16 | GPACK_ZDZ(G_MAXFBZ, 0));
-    gDPFillRectangle(next_gfx(), (u32)(sActiveView->upperLeft.x), (u32)(sActiveView->upperLeft.y),
-                     (u32)(sActiveView->upperLeft.x + sActiveView->lowerRight.x - 1.0f),
-                     (u32)(sActiveView->upperLeft.y + sActiveView->lowerRight.y - 1.0f));
+    gDPFillRectangle(next_gfx(), (u32) (sActiveView->upperLeft.x), (u32) (sActiveView->upperLeft.y),
+                     (u32) (sActiveView->upperLeft.x + sActiveView->lowerRight.x - 1.0f),
+                     (u32) (sActiveView->upperLeft.y + sActiveView->lowerRight.y - 1.0f));
     gDPPipeSync(next_gfx());
     gd_set_color_fb();
 }
@@ -2412,28 +2286,28 @@ void parse_p1_controller(void) {
     currInputs = &sGdContPads[0];
     prevInputs = &sPrevFrameCont[0];
     // stick values
-    gdctrl->stickXf     = currInputs->stick_x;
-    gdctrl->stickYf     = currInputs->stick_y;
+    gdctrl->stickXf = currInputs->stick_x;
+    gdctrl->stickYf = currInputs->stick_y;
     gdctrl->stickDeltaX = gdctrl->stickX;
     gdctrl->stickDeltaY = gdctrl->stickY;
-    gdctrl->stickX      = currInputs->stick_x;
-    gdctrl->stickY      = currInputs->stick_y;
+    gdctrl->stickX = currInputs->stick_x;
+    gdctrl->stickY = currInputs->stick_y;
     gdctrl->stickDeltaX -= gdctrl->stickX;
     gdctrl->stickDeltaY -= gdctrl->stickY;
     // button values (as bools)
-    gdctrl->trgL   = (currInputs->button & L_TRIG) != 0;
-    gdctrl->trgR   = (currInputs->button & R_TRIG) != 0;
-    gdctrl->btnA   = (currInputs->button & A_BUTTON) != 0;
-    gdctrl->btnB   = (currInputs->button & B_BUTTON) != 0;
-    gdctrl->cleft  = (currInputs->button & L_CBUTTONS) != 0;
+    gdctrl->trgL = (currInputs->button & L_TRIG) != 0;
+    gdctrl->trgR = (currInputs->button & R_TRIG) != 0;
+    gdctrl->btnA = (currInputs->button & A_BUTTON) != 0;
+    gdctrl->btnB = (currInputs->button & B_BUTTON) != 0;
+    gdctrl->cleft = (currInputs->button & L_CBUTTONS) != 0;
     gdctrl->cright = (currInputs->button & R_CBUTTONS) != 0;
-    gdctrl->cup    = (currInputs->button & U_CBUTTONS) != 0;
-    gdctrl->cdown  = (currInputs->button & D_CBUTTONS) != 0;
+    gdctrl->cup = (currInputs->button & U_CBUTTONS) != 0;
+    gdctrl->cdown = (currInputs->button & D_CBUTTONS) != 0;
     // but not these buttons??
-    gdctrl->dleft  = currInputs->button & L_JPAD;
+    gdctrl->dleft = currInputs->button & L_JPAD;
     gdctrl->dright = currInputs->button & R_JPAD;
-    gdctrl->dup    = currInputs->button & U_JPAD;
-    gdctrl->ddown  = currInputs->button & D_JPAD;
+    gdctrl->dup = currInputs->button & U_JPAD;
+    gdctrl->ddown = currInputs->button & D_JPAD;
 
     if (gdctrl->btnA && !gdctrl->dragging) {
         gdctrl->startedDragging = TRUE;
@@ -2629,9 +2503,9 @@ void gd_setproperty(enum GdProperty prop, f32 f1, f32 f2, f32 f3) {
             sAmbScaleColour.b = f3;
             break;
         case GD_PROP_LIGHT_DIR:
-            sLightDirections[sLightId].x = (s32)(f1 * 120.f);
-            sLightDirections[sLightId].y = (s32)(f2 * 120.f);
-            sLightDirections[sLightId].z = (s32)(f3 * 120.f);
+            sLightDirections[sLightId].x = (s32) (f1 * 120.f);
+            sLightDirections[sLightId].y = (s32) (f2 * 120.f);
+            sLightDirections[sLightId].z = (s32) (f3 * 120.f);
             break;
         case GD_PROP_DIFUSE_COLOUR:
             sLightScaleColours[sLightId].r = f1;
@@ -2748,11 +2622,11 @@ s32 setup_view_buffers(const char *name, struct ObjView *view, UNUSED s32 ulx, U
             sprintf(memtrackerName, "%s CBuf", name);
             start_memtracker(memtrackerName);
             view->colourBufs[0] =
-                gd_malloc((u32)(2.0f * view->lowerRight.x * view->lowerRight.y + 64.0f), 0x20);
+                gd_malloc((u32) (2.0f * view->lowerRight.x * view->lowerRight.y + 64.0f), 0x20);
 
             if (view->flags & VIEW_2_COL_BUF) {
                 view->colourBufs[1] =
-                    gd_malloc((u32)(2.0f * view->lowerRight.x * view->lowerRight.y + 64.0f), 0x20);
+                    gd_malloc((u32) (2.0f * view->lowerRight.x * view->lowerRight.y + 64.0f), 0x20);
             } else {
                 view->colourBufs[1] = view->colourBufs[0];
             }
@@ -2774,7 +2648,7 @@ s32 setup_view_buffers(const char *name, struct ObjView *view, UNUSED s32 ulx, U
             start_memtracker(memtrackerName);
             if (view->flags & VIEW_ALLOC_ZBUF) {
                 view->zbuf =
-                    gd_malloc((u32)(2.0f * view->lowerRight.x * view->lowerRight.y + 64.0f), 0x40);
+                    gd_malloc((u32) (2.0f * view->lowerRight.x * view->lowerRight.y + 64.0f), 0x40);
                 if (view->zbuf == NULL) {
                     fatal_printf("Not enough DRAM for Z buffer\n");
                 }
@@ -2801,7 +2675,7 @@ s32 setup_view_buffers(const char *name, struct ObjView *view, UNUSED s32 ulx, U
 /* 252AF8 -> 252BAC; orig name: _InitControllers */
 void gd_init_controllers(void) {
     OSContPadEx *p1cont = &sPrevFrameCont[0]; // 1c
-    u32 i;                                  // 18
+    u32 i;                                    // 18
 
     osCreateMesgQueue(&D_801BE830, D_801BE848, ARRAY_COUNT(D_801BE848));
     osSetEventMesg(OS_EVENT_SI, &D_801BE830, (OSMesg) OS_MESG_SI_COMPLETE);
@@ -2827,7 +2701,7 @@ void stub_renderer_6(UNUSED struct GdObj *obj) {
  * @return  an identifier of the menu just defined
  */
 long defpup(UNUSED const char *menufmt, ...) {
-   return 0;
+    return 0;
 }
 
 /**
@@ -2853,81 +2727,6 @@ void func_801A4438(f32 x, f32 y, f32 z) {
     sTextDrawPos.x = x - (sActiveView->lowerRight.x / 2.0f);
     sTextDrawPos.y = (sActiveView->lowerRight.y / 2.0f) - y;
     sTextDrawPos.z = z;
-}
-
-/* 252C70 -> 252DB4 */
-s32 gd_gentexture(void *texture, s32 fmt, s32 size, UNUSED u32 arg3, UNUSED u32 arg4) {
-    UNUSED s32 sp2C;
-    UNUSED s32 sp28 = 1;
-    s32 dl; // 24
-
-    switch (fmt) {
-        case 29:
-            fmt = 0;
-            break;
-        case 31:
-            fmt = 3;
-            break;
-        default:
-            fatal_printf("gd_gentexture(): bad format");
-    }
-
-    switch (size) {
-        case 33:
-            size = 2;
-            sp2C = 16;
-            break;
-        default:
-            fatal_printf("gd_gentexture(): bad size");
-    }
-
-    sLoadedTextures[++sTextureCount] = texture;
-    dl = gd_startdisplist(7);
-
-    if (dl == 0) {
-        fatal_printf("Cant generate DL for texture");
-    }
-    gd_enddlsplist_parent();
-    sTextureDisplayLists[sTextureCount] = dl;
-
-    return dl;
-}
-
-/**
- * Unused (not called)
- */
-void *load_texture_from_file(const char *file, s32 fmt, s32 size, u32 arg3, u32 arg4) {
-    struct GdFile *txFile; // 3c
-    void *texture;         // 38
-    u32 txSize;            // 34
-    u32 i;                 // 30
-    u16 *txHalf;           // 2C
-    u8 buf[3];             // 28
-    u8 alpha;              // 27
-    s32 dl;                // 20
-
-    txFile = gd_fopen(file, "r");
-    if (txFile == NULL) {
-        fatal_print("Cant load texture");
-    }
-    txSize = gd_get_file_size(txFile);
-    texture = gd_malloc_perm(txSize / 3 * 2);
-    if (texture == NULL) {
-        fatal_printf("Cant allocate memory for texture");
-    }
-    txHalf = (u16 *) texture;
-    for (i = 0; i < txSize / 3; i++) {
-        gd_fread((s8 *) buf, 3, 1, txFile);
-        alpha = 0xFF;
-        *txHalf = ((buf[2] >> 3) << 11) | ((buf[1] >> 3) << 6) | ((buf[0] >> 3) << 1) | (alpha >> 7);
-        txHalf++;
-    }
-    gd_printf("Loaded texture '%s' (%d bytes)\n", file, txSize);
-    gd_fclose(txFile);
-    dl = gd_gentexture(texture, fmt, size, arg3, arg4);
-    gd_printf("Generated '%s' (%d) display list ok.\n", file, dl);
-
-    return texture;
 }
 
 /* 252F88 -> 252FAC */
@@ -3022,10 +2821,10 @@ void Unknown801A4B04(void) {
         D_801A86AC->prevScaledTotal = 20.0f;
     }
     if (D_801A86A4 != NULL) {
-        D_801A86A4->prevScaledTotal = (f32)((sDLGenTime * 50.0f) + 20.0f);
+        D_801A86A4->prevScaledTotal = (f32) ((sDLGenTime * 50.0f) + 20.0f);
     }
     if (D_801A86A8 != NULL) {
-        D_801A86A8->prevScaledTotal = (f32)((sDLGenTime * 50.0f) + 20.0f);
+        D_801A86A8->prevScaledTotal = (f32) ((sDLGenTime * 50.0f) + 20.0f);
     }
     sDLGenTime = get_scaled_timer_total("dlgen");
     sRCPTime = get_scaled_timer_total("rcp");
@@ -3034,8 +2833,9 @@ void Unknown801A4B04(void) {
 
 /* 2533DC -> 253728; orig name: func_801A4C0C */
 void update_cursor(void) {
-    if (sHandView == NULL)
+    if (sHandView == NULL) {
         return;
+    }
 
     if (gGdCtrl.currFrame - gGdCtrl.dragStartFrame < 300) {
         sHandView->flags |= VIEW_UPDATE;
@@ -3053,9 +2853,11 @@ void update_cursor(void) {
     // Make hand display list
     begin_gddl(sHandShape->dlNums[gGdFrameBufNum]);
     if (gGdCtrl.dragging) {
-        gd_put_sprite((u16 *) gd_texture_hand_closed, sHandView->upperLeft.x, sHandView->upperLeft.y, 0x20, 0x20);
+        gd_put_sprite((u16 *) gd_texture_hand_closed, sHandView->upperLeft.x, sHandView->upperLeft.y,
+                      0x20, 0x20);
     } else {
-        gd_put_sprite((u16 *) gd_texture_hand_open, sHandView->upperLeft.x, sHandView->upperLeft.y, 0x20, 0x20);
+        gd_put_sprite((u16 *) gd_texture_hand_open, sHandView->upperLeft.x, sHandView->upperLeft.y,
+                      0x20, 0x20);
     }
     gd_enddlsplist_parent();
 
@@ -3092,9 +2894,9 @@ void Unknown801A4F58(void) {
     for (i = 0; i < (320 * 240); i++) { // L801A4FCC
         colour = cbufOff[i];
         if (colour) {
-            r = (s16)(colour >> 11 & 0x1F);
-            g = (s16)(colour >> 6 & 0x1F);
-            b = (s16)(colour >> 1 & 0x1F);
+            r = (s16) (colour >> 11 & 0x1F);
+            g = (s16) (colour >> 6 & 0x1F);
+            b = (s16) (colour >> 1 & 0x1F);
             if (--r < 0) {
                 r = 0;
             }
@@ -3105,7 +2907,7 @@ void Unknown801A4F58(void) {
                 b = 0;
             }
 
-            colour = (s16)(r << 11 | g << 6 | b << 1);
+            colour = (s16) (r << 11 | g << 6 | b << 1);
             cbufOff[i] = colour;
             cbufOn[i] = colour;
         } else { // L801A50D8
@@ -3194,13 +2996,12 @@ void gd_init(void) {
     s8 *data; // 2c
 
     imin("gd_init");
-    i = (u32)(sMemBlockPoolSize - DOUBLE_SIZE_ON_64_BIT(0x3E800));
+    i = (u32) (sMemBlockPoolSize - DOUBLE_SIZE_ON_64_BIT(0x3E800));
     data = gd_allocblock(i);
     gd_add_mem_to_heap(i, data, 0x10);
     sAlpha = (u16) 0xff;
     D_801A867C = 0;
     D_801A8680 = 0;
-    sTextureCount = 0;
     gGdFrameBufNum = 0;
     D_801A86BC = 1;
     sItemsInMenu = 0;
@@ -3305,36 +3106,6 @@ void stub_renderer_13(UNUSED void *arg0) {
 void stub_renderer_14(UNUSED s8 *arg0) {
 }
 
-/**
- * Initializes the pick buffer. This functions like the `pick` or `gselect`
- * functions from IRIS GL.
- * @param buf  pointer to an array of 16-bit values
- * @param len  maximum number of values to store
- */
-void init_pick_buf(s16 *buf, s32 len) {
-    buf[0] = 0;
-    buf[1] = 0;
-    sPickBufLen = len;
-    sPickBuf = buf;
-    sPickBufPosition = 0;
-}
-
-/**
- * Stores a 16-bit value into the pick buffer. This functions like the
- * `pushname` function from IRIS GL.
- */
-void store_in_pickbuf(s16 data) {
-    sPickBuf[sPickBufPosition++] = data;
-}
-
-/* 25421C -> 254250; orig name: func_801A5A4C
-** Divides by 3, since in the final game, only thing stored
-** in the pick buf is a tupple of three halves: (datasize, objtype, objnumber)
-** (datasize is always 2) */
-s32 get_cur_pickbuf_offset(UNUSED s16 *arg0) {
-    return sPickBufPosition / 3;
-}
-
 /* 254250 -> 254264 */
 void stub_renderer_15(UNUSED u32 arg0) {
 }
@@ -3345,26 +3116,6 @@ void stub_renderer_16(UNUSED u32 arg0) {
 
 /* 254278 -> 254288 */
 void stub_renderer_17(void) {
-}
-
-/* 254288 -> 2542B0 */
-void *Unknown801A5AB8(s32 texnum) {
-    return sLoadedTextures[texnum];
-}
-
-/* 2542B0 -> 254328 */
-void Unknown801A5AE0(s32 arg0) {
-    D_801BB018 = arg0;
-    if (D_801BB01C != D_801BB018) {
-        branch_cur_dl_to_num(sTextureDisplayLists[arg0]);
-        D_801BB01C = D_801BB018;
-    }
-}
-
-/* 254328 -> 2543B8; orig name: func_801A5B58 */
-void set_vtx_tc_buf(f32 tcS, f32 tcT) {
-    sVtxCvrtTCBuf[0] = (s16)(tcS * 512.0f);
-    sVtxCvrtTCBuf[1] = (s16)(tcT * 512.0f);
 }
 
 /* 2543B8 -> 2543F4 */
@@ -3407,7 +3158,7 @@ UNUSED void Unknown801A5D90(struct ObjGroup *arg0) {
     struct ObjLabel *mtLabel;  // 254
     struct ObjGroup *labelgrp; // 250
     struct ObjView *memview;   // 24c
-    s32 trackerNum;                 // memtracker id and/or i
+    s32 trackerNum;            // memtracker id and/or i
     s32 sp244;                 // label y position?
     s32 sp240;                 // done checking all memtrakcers
     s32 sp23C;                 // memtracker label made?
@@ -3528,10 +3279,11 @@ void gd_put_sprite(u16 *sprite, s32 x, s32 y, s32 wx, s32 wy) {
     gSPDisplayList(next_gfx(), osVirtualToPhysical(gd_dl_sprite_start_tex_block));
     for (r = 0; r < wy; r += 32) {
         for (c = 0; c < wx; c += 32) {
-             gDPLoadTextureBlock(next_gfx(), (r * 32) + sprite + c, G_IM_FMT_RGBA, G_IM_SIZ_16b, 32, 32, 0,
-                G_TX_WRAP | G_TX_NOMIRROR, G_TX_WRAP | G_TX_NOMIRROR, G_TX_NOMASK, G_TX_NOMASK, G_TX_NOLOD, G_TX_NOLOD)
-             gSPTextureRectangle(next_gfx(), x << 2, (y + r) << 2, (x + 32) << 2, (y + r + 32) << 2,
-                G_TX_RENDERTILE, 0, 0, 1 << 10, 1 << 10);
+            gDPLoadTextureBlock(next_gfx(), (r * 32) + sprite + c, G_IM_FMT_RGBA, G_IM_SIZ_16b, 32, 32,
+                                0, G_TX_WRAP | G_TX_NOMIRROR, G_TX_WRAP | G_TX_NOMIRROR, G_TX_NOMASK,
+                                G_TX_NOMASK, G_TX_NOLOD, G_TX_NOLOD)
+                gSPTextureRectangle(next_gfx(), x << 2, (y + r) << 2, (x + 32) << 2, (y + r + 32) << 2,
+                                    G_TX_RENDERTILE, 0, 0, 1 << 10, 1 << 10);
         }
     }
 
@@ -3675,7 +3427,7 @@ void make_timer_gadgets(void) {
 
         d_makeobj(D_GADGET, timerNameBuf);
         d_set_obj_draw_flag(OBJ_IS_GRABBABLE);
-        d_set_world_pos(20.0f, (f32)((i * 15) + 15), 0.0f);
+        d_set_world_pos(20.0f, (f32) ((i * 15) + 15), 0.0f);
         d_set_scale(50.0f, 14.0f, 0);
         d_set_type(4);
         d_set_parm_f(PARM_F_RANGE_MIN, 0.0f);
@@ -3721,17 +3473,17 @@ void stub_renderer_19(UNUSED u32 a0) {
 static void gd_block_dma(u32 romAddr, void *vAddr, s32 size) {
     s32 blockSize;
 
-    do {
-        if ((blockSize = size) > 0x1000) {
-            blockSize = 0x1000;
-        }
-
-        osPiStartDma(&sGdDMAReqMesg, OS_MESG_PRI_NORMAL, OS_READ, romAddr, vAddr, blockSize, &sGdDMAQueue);
+    // A previous dynlist load may have left this buffer cached.
+    osInvalDCache(vAddr, size);
+    while (size > 0) {
+        blockSize = MIN(size, 0x1000);
+        dma_submit(&sGdDMAReqMesg, OS_MESG_PRI_NORMAL, OS_READ, romAddr, vAddr, blockSize,
+                   &sGdDMAQueue);
         osRecvMesg(&sGdDMAQueue, &sGdDMACompleteMsg, OS_MESG_BLOCK);
         romAddr += blockSize;
         vAddr = (void *) ((uintptr_t) vAddr + blockSize);
-        size -= 0x1000;
-    } while (size > 0);
+        size -= blockSize;
+    }
 }
 
 /**
@@ -3768,43 +3520,51 @@ struct GdObj *load_dynlist(struct DynList *dynlist) {
             fatal_printf("load_dynlist() unkown bank");
     }
 
-#define PAGE_SIZE 65536  // size of a 64K TLB page
+    // A single spare framebuffer cannot hold the model bank. Use 16 KiB pages
+    // to bound alignment padding while the bank shares the pool with the head.
+    const u32 pageSize = 0x4000;
+    const s32 firstEntry = main_pool_tlb_entries();
 
     segSize = dynlistSegEnd - dynlistSegStart;
-    allocSegSpace = gd_malloc_temp(segSize + PAGE_SIZE);
-
-    if ((allocPtr = (void *) allocSegSpace) == NULL) {
+    tlbEntries = (segSize + 2 * pageSize - 1) / (2 * pageSize);
+    if (tlbEntries > GAME_TLB_ENTRIES - firstEntry) {
+        fatal_printf("load_dynlist() too many TLBs");
+    }
+#if FRAMEBUFFER_COUNT == 2
+    allocPtr = main_pool_alloc(segSize + pageSize, MEMORY_POOL_RIGHT);
+#else
+    allocPtr = gd_malloc_temp(segSize + pageSize);
+#endif
+    if (allocPtr == NULL) {
         fatal_printf("Not enough DRAM for DATA segment \n");
     }
 
-    allocSegSpace = (u8 *) (((uintptr_t) allocSegSpace + PAGE_SIZE) & 0xFFFF0000);
+    allocSegSpace = (u8 *) ALIGN((uintptr_t) allocPtr, pageSize);
 
     // Copy the dynlist data from ROM
     gd_block_dma(dynlistSegStart, (void *) allocSegSpace, segSize);
 
-    osUnmapTLBAll();
-
-    tlbEntries = (segSize / PAGE_SIZE) / 2 + 1;
-    if (tlbEntries >= 31) {
-        fatal_printf("load_dynlist() too many TLBs");
-    }
-
-    // Map virtual address 0x04000000 to `allocSegSpace`
+    // The intro overlay remains mapped while the dynlist borrows the unused slots.
     for (i = 0; i < tlbEntries; i++) {
-        osMapTLB(i, OS_PM_64K,
-            (void *) (uintptr_t) (0x04000000 + (i * 2 * PAGE_SIZE)),  // virtual address to map
-            GD_LOWER_24(((uintptr_t) allocSegSpace) + (i * 2 * PAGE_SIZE) + 0),  // even page address
-            GD_LOWER_24(((uintptr_t) allocSegSpace) + (i * 2 * PAGE_SIZE) + PAGE_SIZE),  // odd page address
-            -1);
+        osMapTLB(firstEntry + i, OS_PM_16K,
+                 (void *) (uintptr_t) (0x04000000 + (i * 2 * pageSize)), // virtual address to map
+                 GD_LOWER_24(((uintptr_t) allocSegSpace) + (i * 2 * pageSize) + 0), // even page address
+                 GD_LOWER_24(((uintptr_t) allocSegSpace) + (i * 2 * pageSize)
+                             + pageSize), // odd page address
+                 -1);
     }
-
-#undef PAGE_SIZE
 
     // process the dynlist
     loadedList = proc_dynlist(dynlist);
 
+    for (i = 0; i < tlbEntries; i++) {
+        osUnmapTLB(firstEntry + i);
+    }
+#if FRAMEBUFFER_COUNT == 2
+    main_pool_free(allocPtr);
+#else
     gd_free(allocPtr);
-    osUnmapTLBAll();
+#endif
 
     return loadedList;
 }
@@ -3832,8 +3592,8 @@ void func_801A71CC(struct ObjNet *net) {
     UNUSED u8 filler1[4];
     struct ObjZone *sp88;
     register struct ListNode *link;  // s0 (84)
-    s32 sp80;                     // linked planes contained in zone?
-    s32 sp7C;                     // linked planes in net count?
+    s32 sp80;                        // linked planes contained in zone?
+    s32 sp7C;                        // linked planes in net count?
     register struct ListNode *link1; // s1 (78)
     register struct ListNode *link2; // s2 (74)
     register struct ListNode *link3; // s3 (70)

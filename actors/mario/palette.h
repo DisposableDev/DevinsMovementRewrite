@@ -1,6 +1,6 @@
 // Deliberately included for each immutable material variant.
 
-// HE THICC: turquoise/rose clothes, peach skin, golden gloves and warm brown boots.
+// new brother: turquoise/rose clothes, peach skin, golden gloves and warm brown boots.
 // Main materials use 45% ambient fill; purple hair keeps its matching texture shading.
 // The standard branch preserves the original diffuse and ambient colors.
 #if MARIO_PALETTE_VARIANT

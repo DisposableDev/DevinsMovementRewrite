@@ -1,30 +1,17 @@
-# Documentation
+# DevinsMovementRewrite 0.2.0
 
-Start with the guide for what you want to do. Commands run from the repository
-root unless a guide says otherwise.
+[Read the 0.2.0 changelog](0.2.0%20Changelog.md).
 
-| Goal | Guide |
-| --- | --- |
-| Learn the controls and gameplay changes | [Gameplay](gameplay.md) |
-| Understand statistics and records | [Player statistics](player_stats.md) |
-| Build a ROM | [Building](building.md) |
-| Change the source or contribute a fix | [Contributing](contributing.md) |
-| Run the relevant tests | [Testing](../tests/README.md) |
-| Identify optional configurations | [Optional components](optional-components.md) |
-| Prepare a source archive | [Source releases](source-release.md) |
-| Find contributors and asset origins | [Credits](../credits.md), [asset sources](asset-sources.md) |
+**Want to play?** Start with the [patch downloads](building.md#uploaded-releases).
+If you use Project64 or Luna’s Project64, check the [video and audio settings](building.md#project64-and-lunas-project64).
 
-## Developer references
+**Building from source?** Follow the [Linux build guide](building.md). You’ll need
+a US copy of Super Mario 64. Run `make` to create `build/release/sm64.z64`.
+The same ROM [detects 4 or 8 MiB at startup](building.md#4-build-the-game).
 
-- [Coding standards and quality checks](source-quality-standards.md).
-- [Build dependency versions and provenance](build-dependencies.md).
-- [Nintendo 64 performance and measurement limits](n64-performance.md).
-- [Recording performance captures](performance-capture.md).
-- [GCC execution and branch profiling](gcc-profiling.md).
-- [Statistics storage and event tracking](reference/player-stats.md).
-- [Physics Lab geometry and fixtures](../levels/physics_lab/README.md), with its source maps.
-- [Detailed gameplay rules](../gameplay_rules.md), for exact timing and edge cases.
+## Working with the source
 
-These references describe the shipped implementation and tools. Agent operating
-instructions, plans, old proposals and experiment history live in the optional
-`llm/` directory. They are not prerequisites for using these guides.
+- [Source map](contributing.md) — find the code for a feature and check a change in game.
+- [Build dependencies](build-dependencies.md) — verify the bundled files or restore missing ones.
+- [Asset sources](asset-sources.md) — look up artists, music, sound clips and adaptations.
+- [Source releases](source-release.md) — see what ships and how to package a full checkout.

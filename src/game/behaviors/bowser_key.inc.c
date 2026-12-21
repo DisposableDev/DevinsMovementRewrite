@@ -30,8 +30,7 @@ void bhv_bowser_key_loop(void) {
 
         spawn_sparkle_particles(3, 200, 80, -60);
         try_spawn_particle(o, MODEL_NONE, bhvSparkleSpawn, PARTICLE_PRIORITY_FEEDBACK);
-        cur_obj_update_floor_and_walls();
-        cur_obj_move_standard(78);
+        cur_obj_update_floor_and_move_standard(78);
 
         if (o->oMoveFlags & OBJ_MOVE_ON_GROUND) {
             o->oAction = 1;

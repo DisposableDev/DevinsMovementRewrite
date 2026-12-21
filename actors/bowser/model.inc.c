@@ -117,35 +117,15 @@ ALIGNED8 static const Texture bowser_seg6_texture_06031C38[] = {
 #include "actors/bowser/bowser_eye_far_left_0.rgba16.inc.c"
 };
 
-// 0x06032C38
-ALIGNED8 static const Texture bowser_seg6_texture_06032C38[] = {
-#include "actors/bowser/bowser_eye_left_1.rgba16.inc.c"
-};
+#include "texture_storage_alias.h"
 
-// 0x06033C38
-ALIGNED8 static const Texture bowser_seg6_texture_06033C38[] = {
-#include "actors/bowser/bowser_eye_half_closed_1.rgba16.inc.c"
-};
-
-// 0x06034C38
-ALIGNED8 static const Texture bowser_seg6_texture_06034C38[] = {
-#include "actors/bowser/bowser_eye_closed_1.rgba16.inc.c"
-};
-
-// 0x06035C38
-ALIGNED8 static const Texture bowser_seg6_texture_06035C38[] = {
-#include "actors/bowser/bowser_eye_center_1.rgba16.inc.c"
-};
-
-// 0x06036C38
-ALIGNED8 static const Texture bowser_seg6_texture_06036C38[] = {
-#include "actors/bowser/bowser_eye_right_1.rgba16.inc.c"
-};
-
-// 0x06037C38
-ALIGNED8 static const Texture bowser_seg6_texture_06037C38[] = {
-#include "actors/bowser/bowser_eye_far_left_1.rgba16.inc.c"
-};
+// The two eyes use identical texels in each expression.
+TEXTURE_STORAGE_ALIAS(bowser_seg6_texture_06032C38, bowser_seg6_texture_0602CC38);
+TEXTURE_STORAGE_ALIAS(bowser_seg6_texture_06033C38, bowser_seg6_texture_0602DC38);
+TEXTURE_STORAGE_ALIAS(bowser_seg6_texture_06034C38, bowser_seg6_texture_0602EC38);
+TEXTURE_STORAGE_ALIAS(bowser_seg6_texture_06035C38, bowser_seg6_texture_0602FC38);
+TEXTURE_STORAGE_ALIAS(bowser_seg6_texture_06036C38, bowser_seg6_texture_06030C38);
+TEXTURE_STORAGE_ALIAS(bowser_seg6_texture_06037C38, bowser_seg6_texture_06031C38);
 
 // 0x06038C38
 

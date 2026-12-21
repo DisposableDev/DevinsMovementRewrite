@@ -127,4 +127,11 @@ extern const Gfx jrb_simpleflips_mips_dl_06011FC0[];
 
 extern const LevelScript level_jrb_entry[];
 
+struct GraphNode;
+Gfx *geo_draw_visible_terrain_room(s32 callContext, struct GraphNode *node, void *context);
+
+extern const Gfx jrb_seg7_dl_0700FE48_room_lights[];
+
+extern const Gfx jrb_seg7_dl_07010548_room_lights[];
+
 #endif

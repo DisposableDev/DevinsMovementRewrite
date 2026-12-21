@@ -6,6 +6,9 @@
 #include "game/moving_texture.h"
 
 // geo
+extern const GeoLayout castle_fake_lobby_geo[];
+extern const Gfx castle_fake_lobby_dl[];
+extern const Gfx castle_fake_lobby_rail_dl[];
 extern const GeoLayout castle_geo_000F00[];
 extern const GeoLayout castle_geo_000F18[];
 extern const GeoLayout castle_geo_000F30[];
@@ -110,6 +113,10 @@ extern const Gfx inside_castle_seg7_dl_07043CD8[];
 extern const Gfx inside_castle_seg7_dl_0704A0E8[];
 extern const Gfx inside_castle_seg7_dl_0704A2E0[];
 extern const Gfx inside_castle_seg7_dl_0704AA98[];
+extern const Gfx castle_reflected_snow_panel[];
+extern const Gfx castle_snow_surround[];
+extern const GeoLayout castle_mirror_void_geo[];
+extern const Collision castle_mirror_void_collision[];
 extern const Gfx inside_castle_seg7_dl_0704C7D8[];
 extern const Gfx inside_castle_seg7_dl_07050938[];
 extern const Gfx inside_castle_seg7_dl_070512F8[];
@@ -154,8 +161,6 @@ extern const struct MovtexQuadCollection inside_castle_movtex_moat_water[];
 // script
 extern const LevelScript level_castle_inside_entry[];
 
-#endif
-
 #include "areas/4/guest_assets.h"
 
 extern const GeoLayout castle_secret_lobby_geo[];
@@ -168,3 +173,7 @@ extern Movtex castle_secret_lobby_water_vertices[];
 extern Gfx castle_secret_lobby_water_triangles[];
 extern Movtex castle_secret_lobby_mist_vertices[];
 extern Gfx castle_secret_lobby_mist_triangles[];
+
+extern const Gfx castle_lobby_open_carpet_dl[];
+
+#endif

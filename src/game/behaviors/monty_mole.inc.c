@@ -9,7 +9,11 @@
  * The first hole in the list of monty mole holes. The list is a singly linked
  * list using the parentObj field.
  */
-struct Object *sMontyMoleHoleList;
+static struct Object *sMontyMoleHoleList;
+
+void monty_mole_reset_holes(void) {
+    sMontyMoleHoleList = NULL;
+}
 
 /**
  * The number of nearby monty moles that have been killed in a row.
@@ -67,6 +71,9 @@ s32 physics_lab_monty_mole_can_sleep(void) {
 }
 
 static struct Object *monty_mole_select_available_hole(f32 minDistToMario) {
+    if (mario_is_using_door()) {
+        return NULL;
+    }
     struct Object *hole = sMontyMoleHoleList;
     s32 numAvailableHoles = 0;
 
@@ -81,7 +88,7 @@ static struct Object *monty_mole_select_available_hole(f32 minDistToMario) {
     }
 
     if (numAvailableHoles != 0) {
-        s32 selectedHole = (s32)(random_float() * numAvailableHoles);
+        s32 selectedHole = rng_bounded(RNG_ENEMY, numAvailableHoles);
 
         hole = sMontyMoleHoleList;
         numAvailableHoles = 0;
@@ -179,7 +186,7 @@ static void monty_mole_act_select_hole(void) {
         o->oFaceAnglePitch = 0;
         o->oMoveAngleYaw = o->oMontyMoleCurrentHole->oAngleToMario;
 
-        if (o->oDistanceToMario > 500.0f || minDistToMario > 100.0f || random_sign() < 0) {
+        if (o->oDistanceToMario > 500.0f || minDistToMario > 100.0f || rng_sign(RNG_ENEMY) < 0) {
             o->oAction = MONTY_MOLE_ACT_RISE_FROM_HOLE;
             o->oVelY = 3.0f;
             o->oGravity = 0.0f;
@@ -191,6 +198,8 @@ static void monty_mole_act_select_hole(void) {
             monty_mole_spawn_dirt_particles(0, 20);
         }
 
+        // Negative health persists across lives, so reset defeat credit when this mole reappears.
+        player_stats_object_reset(o);
         cur_obj_unhide();
         cur_obj_become_tangible();
     }
@@ -220,7 +229,7 @@ static void monty_mole_act_spawn_rock(void) {
     struct Object *rock;
 
     if (cur_obj_init_anim_and_check_if_end(2)) {
-        if (o->oBehParams2ndByte != MONTY_MOLE_BP_NO_ROCK
+        if (!mario_is_using_door() && o->oBehParams2ndByte != MONTY_MOLE_BP_NO_ROCK
             && abs_angle_diff(o->oAngleToMario, o->oMoveAngleYaw) < 0x4000
             && (rock = spawn_object(o, MODEL_PEBBLE, bhvMontyMoleRock)) != NULL) {
             o->prevObj = rock;
@@ -427,7 +436,7 @@ static void monty_mole_rock_act_held(void) {
     o->oParentRelativePosZ = 0.0f;
 
     if (o->parentObj->prevObj == NULL) {
-        f32 distToMario = o->oDistanceToMario;
+        f32 distToMario = mario_is_using_door() ? 600.0f : o->oDistanceToMario;
         if (distToMario > 600.0f) {
             distToMario = 600.0f;
         }
@@ -435,7 +444,7 @@ static void monty_mole_rock_act_held(void) {
         o->oAction = MONTY_MOLE_ROCK_ACT_MOVE;
 
         // The angle is adjusted to compensate for the start position offset
-        o->oMoveAngleYaw = (s32)(o->parentObj->oMoveAngleYaw + 500 - distToMario * 0.1f);
+        o->oMoveAngleYaw = (s32) (o->parentObj->oMoveAngleYaw + 500 - distToMario * 0.1f);
 
         o->oForwardVel = 40.0f;
         o->oVelY = distToMario * 0.08f + 8.0f;

@@ -12,6 +12,7 @@
 #include "behavior_actions.h"
 #include "behavior_data.h"
 #include "camera.h"
+#include "compact_water_droplets.h"
 #include "debug.h"
 #include "dialog_ids.h"
 #include "engine/behavior_script.h"
@@ -21,6 +22,8 @@
 #include "engine/surface_load.h"
 #include "game_init.h"
 #include "game_options.h"
+#include "game_timing.h"
+#include "game_timing_runtime.h"
 #include "ingame_menu.h"
 #include "interaction.h"
 #include "level_misc_macros.h"
@@ -212,7 +215,8 @@ void set_obj_anim_with_accel_and_sound(s16 frame1, s16 frame2, s32 sound) {
         range = 1;
     }
 
-    if (cur_obj_check_anim_frame_in_range(frame1, range) || cur_obj_check_anim_frame_in_range(frame2, range)) {
+    if (cur_obj_check_anim_frame_in_range(frame1, range)
+        || cur_obj_check_anim_frame_in_range(frame2, range)) {
         cur_obj_play_sound_2(sound);
     }
 }

@@ -60,17 +60,15 @@ static s8 arrow_lift_move_back(void) {
  * Arrow lift update function.
  */
 void bhv_arrow_lift_loop(void) {
+    if (o->oAction == ARROW_LIFT_ACT_IDLE) {
+        // Wait 61 frames before moving.
+        if (o->oTimer > 60 && gMarioObject->platform == o) {
+            o->oAction = ARROW_LIFT_ACT_MOVING_AWAY;
+        }
+        return;
+    }
+
     switch (o->oAction) {
-        case ARROW_LIFT_ACT_IDLE:
-            // Wait 61 frames before moving.
-            if (o->oTimer > 60) {
-                if (gMarioObject->platform == o) {
-                    o->oAction = ARROW_LIFT_ACT_MOVING_AWAY;
-                }
-            }
-
-            break;
-
         case ARROW_LIFT_ACT_MOVING_AWAY:
             if (arrow_lift_move_away()) {
                 o->oAction = ARROW_LIFT_ACT_MOVING_BACK;

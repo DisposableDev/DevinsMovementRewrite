@@ -16,7 +16,8 @@
 
 #define DMEM_ADDR_TEMP 0x0
 #define DMEM_ADDR_RESAMPLED 0x20
-#define DMEM_ADDR_RESAMPLED2 0x160
+// Leave 320 bytes plus the four-byte prefix of the first high-pitch pass.
+#define DMEM_ADDR_RESAMPLED2 0x170
 #define DMEM_ADDR_UNCOMPRESSED_NOTE 0x180
 #define DMEM_ADDR_NOTE_PAN_TEMP 0x200
 #define DMEM_ADDR_STEREO_STRONG_TEMP_DRY 0x200
@@ -35,7 +36,7 @@
 
 #define aSetSaveBufferPair(pkt, c, d, off)                                                             \
     aSetBuffer(pkt, 0, 0, c + DMEM_ADDR_WET_LEFT_CH, d);                                               \
-    aSaveBuffer(pkt, VIRTUAL_TO_PHYSICAL2(gSynthesisReverb.ringBuffer.left +  (off)));                 \
+    aSaveBuffer(pkt, VIRTUAL_TO_PHYSICAL2(gSynthesisReverb.ringBuffer.left + (off)));                  \
     aSetBuffer(pkt, 0, 0, c + DMEM_ADDR_WET_RIGHT_CH, d);                                              \
     aSaveBuffer(pkt, VIRTUAL_TO_PHYSICAL2(gSynthesisReverb.ringBuffer.right + (off)));
 
@@ -80,11 +81,11 @@ u8 toggleBetterReverb = FALSE;
 u8 betterReverbLightweight = FALSE;
 u8 monoReverb;
 s8 betterReverbDownsampleRate;
-static s32         reverbMults[SYNTH_CHANNEL_STEREO_COUNT][NUM_ALLPASS / 3] = {0};
-static s32          allpassIdx[SYNTH_CHANNEL_STEREO_COUNT][NUM_ALLPASS] = {0};
-static s32  betterReverbDelays[SYNTH_CHANNEL_STEREO_COUNT][NUM_ALLPASS] = {0};
+static s32 reverbMults[SYNTH_CHANNEL_STEREO_COUNT][NUM_ALLPASS / 3] = { 0 };
+static s32 allpassIdx[SYNTH_CHANNEL_STEREO_COUNT][NUM_ALLPASS] = { 0 };
+static s32 betterReverbDelays[SYNTH_CHANNEL_STEREO_COUNT][NUM_ALLPASS] = { 0 };
 static s32 historySamplesLight[SYNTH_CHANNEL_STEREO_COUNT];
-static s16         **delayBufs[SYNTH_CHANNEL_STEREO_COUNT];
+static s16 **delayBufs[SYNTH_CHANNEL_STEREO_COUNT];
 u8 *gReverbMults[SYNTH_CHANNEL_STEREO_COUNT];
 s32 reverbLastFilterIndex;
 s32 reverbFilterCount;
@@ -100,8 +101,15 @@ struct VolumeChange {
     u16 targetRight;
 };
 
+#if JRB_PERF_TRIALS
+u64 *synthesis_do_one_audio_update(s16 *aiBuf, u32 bufLen, u64 *cmd, s32 updateIndex,
+                                   s16 **cachedAdpcmBook, s32 *cachedAdpcmBookBankId);
+u64 *synthesis_process_notes(s16 *aiBuf, u32 bufLen, u64 *cmd, s16 **cachedAdpcmBook,
+                             s32 *cachedAdpcmBookBankId);
+#else
 u64 *synthesis_do_one_audio_update(s16 *aiBuf, u32 bufLen, u64 *cmd, s32 updateIndex);
 u64 *synthesis_process_notes(s16 *aiBuf, u32 bufLen, u64 *cmd);
+#endif
 u64 *load_wave_samples(u64 *cmd, struct Note *note, s32 nSamplesToLoad);
 #ifdef ENABLE_STEREO_HEADSET_EFFECTS
 u64 *process_envelope(u64 *cmd, struct Note *note, s32 nSamples, u16 inBuf, s32 headsetPanSettings);
@@ -112,8 +120,39 @@ u64 *process_envelope(u64 *cmd, struct Note *note, s32 nSamples, u16 inBuf);
 
 struct SynthesisReverb gSynthesisReverb;
 
+#if JRB_PERF_TRIALS
+/* Console-only trial controls and counters; BSS zero initializes the runtime toggle. */
+volatile u32 gJrbAudioPrepTrial;
+volatile u32 gAudioAdpcmBookLoadCommands;
+volatile u32 gAudioAdpcmBookCacheHits;
+#endif
+
 f32 *currentRampingTableLeft;
 f32 *currentRampingTableRight;
+
+#if !AUDIO_LINEAR_ENVELOPES
+// configure_volume_ramps retunes each pair for the active sample rate.
+static void select_volume_ramp(u32 bufLen) {
+    switch (bufLen) {
+        case (152 * 2):
+        case (128 * 2):
+            currentRampingTableLeft = gVolRampingLhs128;
+            currentRampingTableRight = gVolRampingRhs128;
+            break;
+        case (120 * 2):
+        case (144 * 2):
+            currentRampingTableLeft = gVolRampingLhs144;
+            currentRampingTableRight = gVolRampingRhs144;
+            break;
+        case (160 * 2):
+        case (136 * 2):
+        default:
+            currentRampingTableLeft = gVolRampingLhs136;
+            currentRampingTableRight = gVolRampingRhs136;
+            break;
+    }
+}
+#endif
 
 #ifdef BETTER_REVERB
 static void reverb_samples(s16 *start, s16 *end, s16 *downsampleBuffer, s32 channel) {
@@ -135,12 +174,15 @@ static void reverb_samples(s16 *start, s16 *end, s16 *downsampleBuffer, s32 chan
     s32 revIndex = betterReverbRevIndex;
     s32 gainIndex = betterReverbGainIndex;
 
-    // Set j outside of the loop only. Because we're forcing filter count to always be a multiple of 3, we can count on j always being 0 when exiting the second for loop.
+    // Set j outside of the loop only. Because we're forcing filter count to always be a multiple of 3,
+    // we can count on j always being 0 when exiting the second for loop.
     j = 0;
 
     for (; start < end; start++, downsampleBuffer += downsampleIncrement) {
         // Mix the very last filter output with new incoming sample
-        tmpCarryover = ((delayBufsLocal[lastFilterIndex][allpassIdxLocal[lastFilterIndex]] * revIndex) >> 8) + *downsampleBuffer;
+        tmpCarryover =
+            ((delayBufsLocal[lastFilterIndex][allpassIdxLocal[lastFilterIndex]] * revIndex) >> 8)
+            + *downsampleBuffer;
         outSampleTotal = 0;
         i = 0;
         k = 0;
@@ -153,15 +195,18 @@ static void reverb_samples(s16 *start, s16 *end, s16 *downsampleBuffer, s32 chan
                 j = -1;
                 outSampleTotal += ((historySample * reverbMultsLocal[k++]) >> 8);
                 *curDelaySample = CLAMP_S16(tmpCarryover);
-                if (i != lastFilterIndex)
-                    tmpCarryover = ((historySample * revIndex) >> 8)/* + *downsampleBuffer*/;
+                if (i != lastFilterIndex) {
+                    tmpCarryover = ((historySample * revIndex) >> 8) /* + *downsampleBuffer*/;
+                }
             } else {
                 tmpCarryover += (historySample * (-gainIndex)) >> 8;
                 *curDelaySample = CLAMP_S16(tmpCarryover);
                 tmpCarryover = ((tmpCarryover * gainIndex) >> 8) + historySample;
             }
 
-            if (++allpassIdxLocal[i] == delaysLocal[i]) allpassIdxLocal[i] = 0;
+            if (++allpassIdxLocal[i] == delaysLocal[i]) {
+                allpassIdxLocal[i] = 0;
+            }
         }
 
         *start = CLAMP_S16(outSampleTotal);
@@ -194,19 +239,21 @@ static void reverb_samples_light(s16 *start, s16 *end, s16 *downsampleBuffer, s3
             *curDelaySample = CLAMP_S16(tmpCarryover);
             tmpCarryover = ((tmpCarryover * BETTER_REVERB_GAIN_INDEX_LIGHT) >> 8) + historySample;
 
-            if (++allpassIdxLocal[i] == delaysLocal[i]) allpassIdxLocal[i] = 0;
+            if (++allpassIdxLocal[i] == delaysLocal[i]) {
+                allpassIdxLocal[i] = 0;
+            }
         }
 
         // Lightweight does not use the final filter type at all, unlike standard reverb processing
         *start = CLAMP_S16(tmpCarryover);
     }
-    
+
     // Copy history sample to temporary buffer for processing next tick
     historySamplesLight[channel] = tmpCarryover;
 }
 
 void initialize_better_reverb_buffers(void) {
-    delayBufs[SYNTH_CHANNEL_LEFT] = (s16**) soundAlloc(&gBetterReverbPool, BETTER_REVERB_PTR_SIZE);
+    delayBufs[SYNTH_CHANNEL_LEFT] = (s16 **) soundAlloc(&gBetterReverbPool, BETTER_REVERB_PTR_SIZE);
     delayBufs[SYNTH_CHANNEL_RIGHT] = &delayBufs[SYNTH_CHANNEL_LEFT][NUM_ALLPASS];
 }
 
@@ -214,31 +261,38 @@ void set_better_reverb_buffers(u32 *inputDelaysL, u32 *inputDelaysR) {
     s32 bufOffset = 0;
     s32 filterCount = reverbFilterCount;
     u32 *inputDelayPtrs[SYNTH_CHANNEL_STEREO_COUNT] = {
-        [SYNTH_CHANNEL_LEFT]  = inputDelaysL,
+        [SYNTH_CHANNEL_LEFT] = inputDelaysL,
         [SYNTH_CHANNEL_RIGHT] = inputDelaysR,
     };
 
-    if (betterReverbLightweight)
+    if (betterReverbLightweight) {
         filterCount = BETTER_REVERB_FILTER_COUNT_LIGHT;
+    }
 
     gBetterReverbPool.cur = gBetterReverbPool.start + BETTER_REVERB_PTR_SIZE; // Reset reverb data pool
 
     // Don't bother setting any buffers if BETTER_REVERB is disabled
-    if (!toggleBetterReverb)
+    if (!toggleBetterReverb) {
         return;
+    }
 
-    // NOTE: Using filterCount over NUM_ALLPASS will report less memory usage with fewer filters, but poses an additional
-    // risk to anybody testing on console with performance compromises, as emulator can be easily overlooked.
+    // NOTE: Using filterCount over NUM_ALLPASS will report less memory usage with fewer filters, but
+    // poses an additional risk to anybody testing on console with performance compromises, as emulator
+    // can be easily overlooked.
     for (s32 channel = 0; channel < SYNTH_CHANNEL_STEREO_COUNT; channel++) {
         historySamplesLight[channel] = 0;
         for (s32 filter = 0; filter < filterCount; filter++) {
-            betterReverbDelays[channel][filter] = (s32) (inputDelayPtrs[channel][filter] / gReverbDownsampleRate);
-            delayBufs[channel][filter] = soundAlloc(&gBetterReverbPool, betterReverbDelays[channel][filter] * sizeof(s16));
+            betterReverbDelays[channel][filter] =
+                (s32) (inputDelayPtrs[channel][filter] / gReverbDownsampleRate);
+            delayBufs[channel][filter] =
+                soundAlloc(&gBetterReverbPool, betterReverbDelays[channel][filter] * sizeof(s16));
             bufOffset += betterReverbDelays[channel][filter];
         }
     }
 
-    aggressf(bufOffset * sizeof(s16) + BETTER_REVERB_PTR_SIZE <= BETTER_REVERB_SIZE, "BETTER_REVERB_SIZE is too small for this preset!\nSize should be at least 0x%06x!", bufOffset * sizeof(s16) + BETTER_REVERB_PTR_SIZE);
+    aggressf(bufOffset * sizeof(s16) + BETTER_REVERB_PTR_SIZE <= BETTER_REVERB_SIZE,
+             "BETTER_REVERB_SIZE is too small for this preset!\nSize should be at least 0x%06x!",
+             bufOffset * sizeof(s16) + BETTER_REVERB_PTR_SIZE);
 
     bzero(allpassIdx, sizeof(allpassIdx));
 }
@@ -265,8 +319,10 @@ void prepare_reverb_ring_buffer(s32 chunkLen, u32 updateIndex) {
 
             for (srcPos = 0, dstPos = 0; dstPos < item->lengthA / 2;
                  srcPos += gReverbDownsampleRate, dstPos++) {
-                gSynthesisReverb.ringBuffer.left[dstPos + item->startPos] = item->toBeDownsampledLeft[srcPos];
-                gSynthesisReverb.ringBuffer.right[dstPos + item->startPos] = item->toBeDownsampledRight[srcPos];
+                gSynthesisReverb.ringBuffer.left[dstPos + item->startPos] =
+                    item->toBeDownsampledLeft[srcPos];
+                gSynthesisReverb.ringBuffer.right[dstPos + item->startPos] =
+                    item->toBeDownsampledRight[srcPos];
             }
             for (dstPos = 0; dstPos < item->lengthB / 2; srcPos += gReverbDownsampleRate, dstPos++) {
                 gSynthesisReverb.ringBuffer.left[dstPos] = item->toBeDownsampledLeft[srcPos];
@@ -277,9 +333,14 @@ void prepare_reverb_ring_buffer(s32 chunkLen, u32 updateIndex) {
         else if (toggleBetterReverb) {
             s32 loopCounts[2];
 
-            s16 *betterReverbDownsampleBuffers[SYNTH_CHANNEL_STEREO_COUNT][ARRAY_COUNT(loopCounts)]; // StartA and StartB for both channels
-            s16 *betterReverbSampleBuffers[SYNTH_CHANNEL_STEREO_COUNT][ARRAY_COUNT(loopCounts)]; // Output reverb buffers
-            void (*reverbFunc)(s16*, s16*, s16*, s32) = betterReverbLightweight ? reverb_samples_light : reverb_samples; // Function pointers for both heavy and lightweight reverb functions
+            s16 *betterReverbDownsampleBuffers[SYNTH_CHANNEL_STEREO_COUNT][ARRAY_COUNT(
+                loopCounts)]; // StartA and StartB for both channels
+            s16 *betterReverbSampleBuffers[SYNTH_CHANNEL_STEREO_COUNT]
+                                          [ARRAY_COUNT(loopCounts)]; // Output reverb buffers
+            void (*reverbFunc)(s16 *, s16 *, s16 *, s32) =
+                betterReverbLightweight ? reverb_samples_light
+                                        : reverb_samples; // Function pointers for both heavy and
+                                                          // lightweight reverb functions
 
             item = &gSynthesisReverb.items[gSynthesisReverb.curFrame][updateIndex];
             loopCounts[0] = item->lengthA / 2;
@@ -288,41 +349,65 @@ void prepare_reverb_ring_buffer(s32 chunkLen, u32 updateIndex) {
             if (gReverbDownsampleRate != 1) {
                 osInvalDCache(item->toBeDownsampledLeft, DEFAULT_LEN_2CH);
             }
-            
-            betterReverbSampleBuffers[SYNTH_CHANNEL_LEFT][0] = &gSynthesisReverb.ringBuffer.left[item->startPos];
+
+            betterReverbSampleBuffers[SYNTH_CHANNEL_LEFT][0] =
+                &gSynthesisReverb.ringBuffer.left[item->startPos];
             betterReverbSampleBuffers[SYNTH_CHANNEL_LEFT][1] = &gSynthesisReverb.ringBuffer.left[0];
-            betterReverbSampleBuffers[SYNTH_CHANNEL_RIGHT][0] = &gSynthesisReverb.ringBuffer.right[item->startPos];
+            betterReverbSampleBuffers[SYNTH_CHANNEL_RIGHT][0] =
+                &gSynthesisReverb.ringBuffer.right[item->startPos];
             betterReverbSampleBuffers[SYNTH_CHANNEL_RIGHT][1] = &gSynthesisReverb.ringBuffer.right[0];
             if (gReverbDownsampleRate > 1) {
                 betterReverbDownsampleBuffers[SYNTH_CHANNEL_LEFT][0] = &item->toBeDownsampledLeft[0];
-                betterReverbDownsampleBuffers[SYNTH_CHANNEL_LEFT][1] = &item->toBeDownsampledLeft[loopCounts[0] * gReverbDownsampleRate];
+                betterReverbDownsampleBuffers[SYNTH_CHANNEL_LEFT][1] =
+                    &item->toBeDownsampledLeft[loopCounts[0] * gReverbDownsampleRate];
                 betterReverbDownsampleBuffers[SYNTH_CHANNEL_RIGHT][0] = &item->toBeDownsampledRight[0];
-                betterReverbDownsampleBuffers[SYNTH_CHANNEL_RIGHT][1] = &item->toBeDownsampledRight[loopCounts[0] * gReverbDownsampleRate];
+                betterReverbDownsampleBuffers[SYNTH_CHANNEL_RIGHT][1] =
+                    &item->toBeDownsampledRight[loopCounts[0] * gReverbDownsampleRate];
             } else {
-                betterReverbDownsampleBuffers[SYNTH_CHANNEL_LEFT][0] = betterReverbSampleBuffers[SYNTH_CHANNEL_LEFT][0];
-                betterReverbDownsampleBuffers[SYNTH_CHANNEL_LEFT][1] = betterReverbSampleBuffers[SYNTH_CHANNEL_LEFT][1];
-                betterReverbDownsampleBuffers[SYNTH_CHANNEL_RIGHT][0] = betterReverbSampleBuffers[SYNTH_CHANNEL_RIGHT][0];
-                betterReverbDownsampleBuffers[SYNTH_CHANNEL_RIGHT][1] = betterReverbSampleBuffers[SYNTH_CHANNEL_RIGHT][1];
+                betterReverbDownsampleBuffers[SYNTH_CHANNEL_LEFT][0] =
+                    betterReverbSampleBuffers[SYNTH_CHANNEL_LEFT][0];
+                betterReverbDownsampleBuffers[SYNTH_CHANNEL_LEFT][1] =
+                    betterReverbSampleBuffers[SYNTH_CHANNEL_LEFT][1];
+                betterReverbDownsampleBuffers[SYNTH_CHANNEL_RIGHT][0] =
+                    betterReverbSampleBuffers[SYNTH_CHANNEL_RIGHT][0];
+                betterReverbDownsampleBuffers[SYNTH_CHANNEL_RIGHT][1] =
+                    betterReverbSampleBuffers[SYNTH_CHANNEL_RIGHT][1];
             }
 
             if (gSoundMode == SOUND_MODE_MONO || monoReverb) {
-                for (srcPos = 0; srcPos < ARRAY_COUNT(loopCounts); srcPos++) { // LengthA and LengthB processing
+                for (srcPos = 0; srcPos < ARRAY_COUNT(loopCounts);
+                     srcPos++) { // LengthA and LengthB processing
                     s16 *downsampleBufferL = betterReverbDownsampleBuffers[SYNTH_CHANNEL_LEFT][srcPos];
                     s16 *downsampleBufferR = betterReverbDownsampleBuffers[SYNTH_CHANNEL_RIGHT][srcPos];
-                    for (dstPos = 0; dstPos < loopCounts[srcPos]; dstPos += gReverbDownsampleRate) { // Individual sample processing
-                        downsampleBufferL[dstPos] = ((s32) downsampleBufferL[dstPos] + (s32) downsampleBufferR[dstPos]) >> 1; // Merge stereo samples into left channel
+                    for (dstPos = 0; dstPos < loopCounts[srcPos];
+                         dstPos += gReverbDownsampleRate) { // Individual sample processing
+                        downsampleBufferL[dstPos] =
+                            ((s32) downsampleBufferL[dstPos] + (s32) downsampleBufferR[dstPos])
+                            >> 1; // Merge stereo samples into left channel
                     }
                 }
-                for (srcPos = 0; srcPos < ARRAY_COUNT(loopCounts); srcPos++) { // LengthA and LengthB processing
-                    // Call core reverb processing function, either reverb_samples() or reverb_samples_light()
-                    (*reverbFunc)(betterReverbSampleBuffers[SYNTH_CHANNEL_LEFT][srcPos], betterReverbSampleBuffers[SYNTH_CHANNEL_LEFT][srcPos] + loopCounts[srcPos], betterReverbDownsampleBuffers[SYNTH_CHANNEL_LEFT][srcPos], SYNTH_CHANNEL_LEFT);
-                    bcopy(betterReverbSampleBuffers[SYNTH_CHANNEL_LEFT][srcPos], betterReverbSampleBuffers[SYNTH_CHANNEL_RIGHT][srcPos], loopCounts[srcPos] * sizeof(s16));
+                for (srcPos = 0; srcPos < ARRAY_COUNT(loopCounts);
+                     srcPos++) { // LengthA and LengthB processing
+                    // Call core reverb processing function, either reverb_samples() or
+                    // reverb_samples_light()
+                    (*reverbFunc)(
+                        betterReverbSampleBuffers[SYNTH_CHANNEL_LEFT][srcPos],
+                        betterReverbSampleBuffers[SYNTH_CHANNEL_LEFT][srcPos] + loopCounts[srcPos],
+                        betterReverbDownsampleBuffers[SYNTH_CHANNEL_LEFT][srcPos], SYNTH_CHANNEL_LEFT);
+                    bcopy(betterReverbSampleBuffers[SYNTH_CHANNEL_LEFT][srcPos],
+                          betterReverbSampleBuffers[SYNTH_CHANNEL_RIGHT][srcPos],
+                          loopCounts[srcPos] * sizeof(s16));
                 }
             } else {
-                for (dstPos = 0; dstPos < SYNTH_CHANNEL_STEREO_COUNT; dstPos++) { // left and right channels
-                    for (srcPos = 0; srcPos < ARRAY_COUNT(loopCounts); srcPos++) { // LengthA and LengthB processing
-                        // Call core reverb processing function, either reverb_samples() or reverb_samples_light()
-                        (*reverbFunc)(betterReverbSampleBuffers[dstPos][srcPos], betterReverbSampleBuffers[dstPos][srcPos] + loopCounts[srcPos], betterReverbDownsampleBuffers[dstPos][srcPos], dstPos);
+                for (dstPos = 0; dstPos < SYNTH_CHANNEL_STEREO_COUNT;
+                     dstPos++) { // left and right channels
+                    for (srcPos = 0; srcPos < ARRAY_COUNT(loopCounts);
+                         srcPos++) { // LengthA and LengthB processing
+                        // Call core reverb processing function, either reverb_samples() or
+                        // reverb_samples_light()
+                        (*reverbFunc)(betterReverbSampleBuffers[dstPos][srcPos],
+                                      betterReverbSampleBuffers[dstPos][srcPos] + loopCounts[srcPos],
+                                      betterReverbDownsampleBuffers[dstPos][srcPos], dstPos);
                     }
                 }
             }
@@ -332,7 +417,9 @@ void prepare_reverb_ring_buffer(s32 chunkLen, u32 updateIndex) {
     item = &gSynthesisReverb.items[gSynthesisReverb.curFrame][updateIndex];
 
     s32 numSamplesAfterDownsampling = chunkLen / gReverbDownsampleRate;
-    if (((numSamplesAfterDownsampling + gSynthesisReverb.nextRingBufferPos) - gSynthesisReverb.bufSizePerChannel) < 0) {
+    if (((numSamplesAfterDownsampling + gSynthesisReverb.nextRingBufferPos)
+         - gSynthesisReverb.bufSizePerChannel)
+        < 0) {
         // There is space in the ring buffer before it wraps around
         item->lengthA = numSamplesAfterDownsampling * 2;
         item->lengthB = 0;
@@ -340,8 +427,8 @@ void prepare_reverb_ring_buffer(s32 chunkLen, u32 updateIndex) {
         gSynthesisReverb.nextRingBufferPos += numSamplesAfterDownsampling;
     } else {
         // Ring buffer wrapped around
-        excessiveSamples =
-            (numSamplesAfterDownsampling + gSynthesisReverb.nextRingBufferPos) - gSynthesisReverb.bufSizePerChannel;
+        excessiveSamples = (numSamplesAfterDownsampling + gSynthesisReverb.nextRingBufferPos)
+                           - gSynthesisReverb.bufSizePerChannel;
         nSamples = numSamplesAfterDownsampling - excessiveSamples;
         item->lengthA = nSamples * 2;
         item->lengthB = excessiveSamples * 2;
@@ -360,6 +447,12 @@ u64 *synthesis_execute(u64 *cmdBuf, s32 *writtenCmds, s16 *aiBuf, s32 bufLen) {
     u32 *aiBufPtr = (u32 *) aiBuf;
     u64 *cmd = cmdBuf + 1;
     s32 v0;
+#if JRB_PERF_TRIALS
+    /* The ucode book state lasts for this task; the bank ID guards pool-address reuse. */
+    s16 *cachedAdpcmBook = NULL;
+    s32 cachedAdpcmBookBankId = -1;
+    s32 useAdpcmBookCache = gJrbAudioPrepTrial != 0;
+#endif
 
     aSegment(cmdBuf, 0, 0);
 
@@ -383,9 +476,11 @@ u64 *synthesis_execute(u64 *cmdBuf, s32 *writtenCmds, s16 *aiBuf, s32 bufLen) {
         }
     }
 
-    // If there's only one reverb multiplier set, adjust these to match so one channel doesn't end up potentially overpowering the other.
+    // If there's only one reverb multiplier set, adjust these to match so one channel doesn't end up
+    // potentially overpowering the other.
     if (filterCountDiv3 == 1) {
-        reverbMults[SYNTH_CHANNEL_LEFT][0] = (reverbMults[SYNTH_CHANNEL_RIGHT][0] + reverbMults[SYNTH_CHANNEL_LEFT][0]) / 2;
+        reverbMults[SYNTH_CHANNEL_LEFT][0] =
+            (reverbMults[SYNTH_CHANNEL_RIGHT][0] + reverbMults[SYNTH_CHANNEL_LEFT][0]) / 2;
         reverbMults[SYNTH_CHANNEL_RIGHT][0] = reverbMults[SYNTH_CHANNEL_LEFT][0];
     }
 #endif
@@ -405,19 +500,33 @@ u64 *synthesis_execute(u64 *cmdBuf, s32 *writtenCmds, s16 *aiBuf, s32 bufLen) {
         }
 
         AUDIO_PROFILER_SWITCH(PROFILER_TIME_SUB_AUDIO_UPDATE, PROFILER_TIME_SUB_AUDIO_SEQUENCES);
-        AUDIO_PROFILER_START_SHARED(PROFILER_TIME_SUB_AUDIO_SEQUENCES, PROFILER_TIME_SUB_AUDIO_SEQUENCES_SCRIPT);
+        AUDIO_PROFILER_START_SHARED(PROFILER_TIME_SUB_AUDIO_SEQUENCES,
+                                    PROFILER_TIME_SUB_AUDIO_SEQUENCES_SCRIPT);
 
         process_sequences(i - 1);
 
-        AUDIO_PROFILER_COMPLETE_AND_SWITCH(PROFILER_TIME_SUB_AUDIO_SEQUENCES_PROCESSING, PROFILER_TIME_SUB_AUDIO_SEQUENCES, PROFILER_TIME_SUB_AUDIO_SYNTHESIS);
-        AUDIO_PROFILER_START_SHARED(PROFILER_TIME_SUB_AUDIO_SYNTHESIS, PROFILER_TIME_SUB_AUDIO_SYNTHESIS_ENVELOPE_REVERB);
+        AUDIO_PROFILER_COMPLETE_AND_SWITCH(PROFILER_TIME_SUB_AUDIO_SEQUENCES_PROCESSING,
+                                           PROFILER_TIME_SUB_AUDIO_SEQUENCES,
+                                           PROFILER_TIME_SUB_AUDIO_SYNTHESIS);
+        AUDIO_PROFILER_START_SHARED(PROFILER_TIME_SUB_AUDIO_SYNTHESIS,
+                                    PROFILER_TIME_SUB_AUDIO_SYNTHESIS_ENVELOPE_REVERB);
 
         if (gSynthesisReverb.useReverb) {
             prepare_reverb_ring_buffer(chunkLen, gAudioUpdatesPerFrame - i);
         }
-        cmd = synthesis_do_one_audio_update((s16 *) aiBufPtr, chunkLen * 2, cmd, gAudioUpdatesPerFrame - i);
+#if JRB_PERF_TRIALS
+        cmd = synthesis_do_one_audio_update((s16 *) aiBufPtr, chunkLen * 2, cmd,
+                                            gAudioUpdatesPerFrame - i,
+                                            useAdpcmBookCache ? &cachedAdpcmBook : NULL,
+                                            useAdpcmBookCache ? &cachedAdpcmBookBankId : NULL);
+#else
+        cmd = synthesis_do_one_audio_update((s16 *) aiBufPtr, chunkLen * 2, cmd,
+                                            gAudioUpdatesPerFrame - i);
+#endif
 
-        AUDIO_PROFILER_COMPLETE_AND_SWITCH(PROFILER_TIME_SUB_AUDIO_SYNTHESIS_ENVELOPE_REVERB, PROFILER_TIME_SUB_AUDIO_SYNTHESIS, PROFILER_TIME_SUB_AUDIO_UPDATE);
+        AUDIO_PROFILER_COMPLETE_AND_SWITCH(PROFILER_TIME_SUB_AUDIO_SYNTHESIS_ENVELOPE_REVERB,
+                                           PROFILER_TIME_SUB_AUDIO_SYNTHESIS,
+                                           PROFILER_TIME_SUB_AUDIO_UPDATE);
 
         bufLen -= chunkLen;
         aiBufPtr += chunkLen;
@@ -430,7 +539,12 @@ u64 *synthesis_execute(u64 *cmdBuf, s32 *writtenCmds, s16 *aiBuf, s32 bufLen) {
     return cmd;
 }
 
+#if JRB_PERF_TRIALS
+u64 *synthesis_do_one_audio_update(s16 *aiBuf, u32 bufLen, u64 *cmd, s32 updateIndex,
+                                   s16 **cachedAdpcmBook, s32 *cachedAdpcmBookBankId) {
+#else
 u64 *synthesis_do_one_audio_update(s16 *aiBuf, u32 bufLen, u64 *cmd, s32 updateIndex) {
+#endif
     s16 ra;
     s16 t4;
     struct ReverbRingBufferItem *v1;
@@ -440,9 +554,15 @@ u64 *synthesis_do_one_audio_update(s16 *aiBuf, u32 bufLen, u64 *cmd, s32 updateI
     if (!gSynthesisReverb.useReverb) {
         aClearBuffer(cmd++, DMEM_ADDR_LEFT_CH, DEFAULT_LEN_2CH);
 
-        AUDIO_PROFILER_SWITCH(PROFILER_TIME_SUB_AUDIO_SYNTHESIS_ENVELOPE_REVERB, PROFILER_TIME_SUB_AUDIO_SYNTHESIS_PROCESSING);
+        AUDIO_PROFILER_SWITCH(PROFILER_TIME_SUB_AUDIO_SYNTHESIS_ENVELOPE_REVERB,
+                              PROFILER_TIME_SUB_AUDIO_SYNTHESIS_PROCESSING);
+#if JRB_PERF_TRIALS
+        cmd = synthesis_process_notes(aiBuf, bufLen, cmd, cachedAdpcmBook, cachedAdpcmBookBankId);
+#else
         cmd = synthesis_process_notes(aiBuf, bufLen, cmd);
-        AUDIO_PROFILER_SWITCH(PROFILER_TIME_SUB_AUDIO_SYNTHESIS_PROCESSING, PROFILER_TIME_SUB_AUDIO_SYNTHESIS_ENVELOPE_REVERB);
+#endif
+        AUDIO_PROFILER_SWITCH(PROFILER_TIME_SUB_AUDIO_SYNTHESIS_PROCESSING,
+                              PROFILER_TIME_SUB_AUDIO_SYNTHESIS_ENVELOPE_REVERB);
     } else {
         if (gReverbDownsampleRate == 1) {
             // Put the oldest samples in the ring buffer into the wet channels
@@ -471,26 +591,38 @@ u64 *synthesis_do_one_audio_update(s16 *aiBuf, u32 bufLen, u64 *cmd, s32 updateI
                 aSetLoadBufferPair(cmd++, ra, 0);
             }
             aSetBuffer(cmd++, 0, t4 + DMEM_ADDR_WET_LEFT_CH, DMEM_ADDR_LEFT_CH, bufLen);
-            aResample(cmd++, gSynthesisReverb.resampleFlags, (u16) gSynthesisReverb.resampleRate, VIRTUAL_TO_PHYSICAL2(gSynthesisReverb.resampleStateLeft));
+            aResample(cmd++, gSynthesisReverb.resampleFlags, (u16) gSynthesisReverb.resampleRate,
+                      VIRTUAL_TO_PHYSICAL2(gSynthesisReverb.resampleStateLeft));
             aSetBuffer(cmd++, 0, t4 + DMEM_ADDR_WET_RIGHT_CH, DMEM_ADDR_RIGHT_CH, bufLen);
-            aResample(cmd++, gSynthesisReverb.resampleFlags, (u16) gSynthesisReverb.resampleRate, VIRTUAL_TO_PHYSICAL2(gSynthesisReverb.resampleStateRight));
+            aResample(cmd++, gSynthesisReverb.resampleFlags, (u16) gSynthesisReverb.resampleRate,
+                      VIRTUAL_TO_PHYSICAL2(gSynthesisReverb.resampleStateRight));
 #ifdef BETTER_REVERB
-            // NOTE: Technically using an if/else here means using BETTER_REVERB vanilla presets with downsampling won't match 1-to-1 in volume with BETTER_REVERB being disabled.
-            // This chunk is actually preferable to what vanilla uses, but was mainly ifdef'd here as a means of documenting BETTER_REVERB changes for other non-HackerSM64 repos.
-            // Please use this chunk over the latter if matching BETTER_REVERB behavior ever becomes a future priority.
+            // NOTE: Technically using an if/else here means using BETTER_REVERB vanilla presets with
+            // downsampling won't match 1-to-1 in volume with BETTER_REVERB being disabled. This chunk
+            // is actually preferable to what vanilla uses, but was mainly ifdef'd here as a means of
+            // documenting BETTER_REVERB changes for other non-HackerSM64 repos. Please use this chunk
+            // over the latter if matching BETTER_REVERB behavior ever becomes a future priority.
             aDMEMMove(cmd++, DMEM_ADDR_LEFT_CH, DMEM_ADDR_WET_LEFT_CH, DEFAULT_LEN_2CH);
             aSetBuffer(cmd++, 0, 0, 0, DEFAULT_LEN_2CH);
-            aMix(cmd++, 0, /*gain*/ 0x8000 + gSynthesisReverb.reverbGain, /*in*/ DMEM_ADDR_WET_LEFT_CH, /*out*/ DMEM_ADDR_WET_LEFT_CH);
+            aMix(cmd++, 0, /*gain*/ 0x8000 + gSynthesisReverb.reverbGain, /*in*/ DMEM_ADDR_WET_LEFT_CH,
+                 /*out*/ DMEM_ADDR_WET_LEFT_CH);
 #else
             aSetBuffer(cmd++, 0, 0, 0, DEFAULT_LEN_2CH);
-            aMix(cmd++, 0, /*gain*/ 0x8000 + gSynthesisReverb.reverbGain, /*in*/ DMEM_ADDR_LEFT_CH, /*out*/ DMEM_ADDR_LEFT_CH);
+            aMix(cmd++, 0, /*gain*/ 0x8000 + gSynthesisReverb.reverbGain, /*in*/ DMEM_ADDR_LEFT_CH,
+                 /*out*/ DMEM_ADDR_LEFT_CH);
             aDMEMMove(cmd++, DMEM_ADDR_LEFT_CH, DMEM_ADDR_WET_LEFT_CH, DEFAULT_LEN_2CH);
 #endif
         }
 
-        AUDIO_PROFILER_SWITCH(PROFILER_TIME_SUB_AUDIO_SYNTHESIS_ENVELOPE_REVERB, PROFILER_TIME_SUB_AUDIO_SYNTHESIS_PROCESSING);
+        AUDIO_PROFILER_SWITCH(PROFILER_TIME_SUB_AUDIO_SYNTHESIS_ENVELOPE_REVERB,
+                              PROFILER_TIME_SUB_AUDIO_SYNTHESIS_PROCESSING);
+#if JRB_PERF_TRIALS
+        cmd = synthesis_process_notes(aiBuf, bufLen, cmd, cachedAdpcmBook, cachedAdpcmBookBankId);
+#else
         cmd = synthesis_process_notes(aiBuf, bufLen, cmd);
-        AUDIO_PROFILER_SWITCH(PROFILER_TIME_SUB_AUDIO_SYNTHESIS_PROCESSING, PROFILER_TIME_SUB_AUDIO_SYNTHESIS_ENVELOPE_REVERB);
+#endif
+        AUDIO_PROFILER_SWITCH(PROFILER_TIME_SUB_AUDIO_SYNTHESIS_PROCESSING,
+                              PROFILER_TIME_SUB_AUDIO_SYNTHESIS_ENVELOPE_REVERB);
 
         if (gReverbDownsampleRate == 1) {
             aSetSaveBufferPair(cmd++, 0, v1->lengthA, v1->startPos);
@@ -502,84 +634,83 @@ u64 *synthesis_do_one_audio_update(s16 *aiBuf, u32 bufLen, u64 *cmd, s32 updateI
             // Downsampling is done later by CPU when RSP is done, therefore we need to have double
             // buffering. Left and right buffers are adjacent in memory.
             aSetBuffer(cmd++, 0, 0, DMEM_ADDR_WET_LEFT_CH, DEFAULT_LEN_2CH);
-            aSaveBuffer(cmd++, VIRTUAL_TO_PHYSICAL2(gSynthesisReverb.items[gSynthesisReverb.curFrame][updateIndex].toBeDownsampledLeft));
+            aSaveBuffer(cmd++, VIRTUAL_TO_PHYSICAL2(
+                                   gSynthesisReverb.items[gSynthesisReverb.curFrame][updateIndex]
+                                       .toBeDownsampledLeft));
             gSynthesisReverb.resampleFlags = 0;
         }
     }
     return cmd;
 }
 
+#if JRB_PERF_TRIALS
+u64 *synthesis_process_notes(s16 *aiBuf, u32 bufLen, u64 *cmd, s16 **cachedAdpcmBook,
+                             s32 *cachedAdpcmBookBankId) {
+#else
 u64 *synthesis_process_notes(s16 *aiBuf, u32 bufLen, u64 *cmd) {
+#endif
     s32 noteIndex;                           // sp174
     struct Note *note;                       // s7
     struct AudioBankSample *audioBookSample; // sp164, sp138
     struct AdpcmLoop *loopInfo;              // sp160, sp134
+#if JRB_PERF_TRIALS
+    s16 *curLoadedBook = cachedAdpcmBook != NULL ? *cachedAdpcmBook : NULL;
+    s32 curLoadedBookBankId = cachedAdpcmBookBankId != NULL ? *cachedAdpcmBookBankId : -1;
+#else
     s16 *curLoadedBook = NULL;               // sp154, sp130
+#endif
     s32 noteFinished;                        // 150 t2, sp124
     s32 restart;                             // 14c t3, sp120
     s32 flags;                               // sp148, sp11C
-    s32 sp130 = 0;  //sp128, sp104
-    s32 nAdpcmSamplesProcessed; // signed required for US
+    s32 sp130 = 0;                           // sp128, sp104
+    s32 nAdpcmSamplesProcessed;              // signed required for US
     s32 t0;
-    u8 *sampleAddr;                          // sp120, spF4
+    u8 *sampleAddr; // sp120, spF4
     s32 s6;
 
     // Might have been used to store (samplesLenFixedPoint >> 16), but doing so causes strange
     // behavior with the break near the end of the loop, causing US and JP to need a goto instead
     s32 samplesLenAdjusted; // 108
     s32 s2;
-    s32 endPos;             // sp110,    spE4
-    s32 nSamplesToProcess;  // sp10c/a0, spE0
+    s32 endPos;            // sp110,    spE4
+    s32 nSamplesToProcess; // sp10c/a0, spE0
 
 #ifdef ENABLE_STEREO_HEADSET_EFFECTS
     s32 leftRight;
 #endif
     s32 s3;
-    s32 s5; //s4
+    s32 s5; // s4
 
     u32 samplesLenFixedPoint;    // v1_1
     s32 nSamplesInThisIteration; // v1_2
     u32 a3;
     u8 *v0_2;
-    s32 nParts;                 // spE8, spBC
-    s32 curPart;                // spE4, spB8
+    s32 nParts;  // spE8, spBC
+    s32 curPart; // spE4, spB8
 
     f32 resamplingRate; // f12
     s32 temp;
 
     s32 s5Aligned;
-    s32 resampledTempLen;                    // spD8, spAC
+    s32 resampledTempLen;                        // spD8, spAC
     u16 noteSamplesDmemAddrBeforeResampling = 0; // spD6, spAA
-    u16 resamplingRateFixedPoint;            // sp5c, sp11A
+    u16 resamplingRateFixedPoint;                // sp5c, sp11A
 
 #if AUDIO_LINEAR_ENVELOPES
     /* Q16.16 volume change per eight samples; bufLen counts bytes. */
     sLinearRampScale = 1048576.0f / (f32) bufLen;
 #else
-    switch (bufLen) {
-        case (128 * 2):
-            currentRampingTableLeft = gVolRampingLhs128;
-            currentRampingTableRight = gVolRampingRhs128;
-            break;
-        case (144 * 2):
-            currentRampingTableLeft = gVolRampingLhs144;
-            currentRampingTableRight = gVolRampingRhs144;
-            break;
-        case (136 * 2):
-        default:
-            currentRampingTableLeft = gVolRampingLhs136;
-            currentRampingTableRight = gVolRampingRhs136;
-            break;
-    }
+    select_volume_ramp(bufLen);
 #endif
 
     for (noteIndex = 0; noteIndex < gMaxSimultaneousNotes; noteIndex++) {
         note = &gNotes[noteIndex];
-        //! This function requires note->enabled to be volatile, but it breaks other functions like note_enable.
-        //! Casting to a struct with just the volatile bitfield works, but there may be a better way to match.
-        if (((struct vNote *)note)->enabled && !IS_BANK_LOAD_COMPLETE(note->bankId)) {
+        //! This function requires note->enabled to be volatile, but it breaks other functions like
+        //! note_enable. Casting to a struct with just the volatile bitfield works, but there may be a
+        //! better way to match.
+        if (((struct vNote *) note)->enabled && !IS_BANK_LOAD_COMPLETE(note->bankId)) {
             gAudioErrorFlags = (note->bankId << 8) + noteIndex + 0x1000000;
-        } else if (((struct vNote *)note)->enabled) {
+        } else if (((struct vNote *) note)->enabled) {
 #if AUDIO_TRIAL == 8 || AUDIO_TRIAL == 10
             if (note_finish_quiet_tail(note)) {
 #elif AUDIO_QUALITY_TRIAL
@@ -615,7 +746,7 @@ u64 *synthesis_process_notes(s16 *aiBuf, u32 bufLen, u64 *cmd) {
                 resamplingRate = note->frequency * 0.5f;
             }
 
-            resamplingRateFixedPoint = (u16)(s32)(resamplingRate * 32768.0f);
+            resamplingRateFixedPoint = (u16) (s32) (resamplingRate * 32768.0f);
             samplesLenFixedPoint = note->samplePosFrac + (resamplingRateFixedPoint * bufLen);
             note->samplePosFrac = samplesLenFixedPoint & 0xFFFF; // 16-bit store, can't reuse
 
@@ -623,11 +754,10 @@ u64 *synthesis_process_notes(s16 *aiBuf, u32 bufLen, u64 *cmd) {
                 // A wave synthesis note (not ADPCM)
 
                 cmd = load_wave_samples(cmd, note, samplesLenFixedPoint >> 16);
-                noteSamplesDmemAddrBeforeResampling = DMEM_ADDR_UNCOMPRESSED_NOTE + note->samplePosInt * 2;
+                noteSamplesDmemAddrBeforeResampling =
+                    DMEM_ADDR_UNCOMPRESSED_NOTE + note->samplePosInt * 2;
                 note->samplePosInt += (samplesLenFixedPoint >> 16);
-                flags = 0;
-            }
-            else {
+            } else {
                 // ADPCM note
                 audioBookSample = note->sound->sample;
 
@@ -643,17 +773,34 @@ u64 *synthesis_process_notes(s16 *aiBuf, u32 bufLen, u64 *cmd) {
                         samplesLenAdjusted = samplesLenFixedPoint >> 16;
                     } else if ((samplesLenFixedPoint >> 16) & 1) {
                         samplesLenAdjusted = ((samplesLenFixedPoint >> 16) & ~1) + (curPart * 2);
-                    }
-                    else {
+                    } else {
                         samplesLenAdjusted = (samplesLenFixedPoint >> 16);
                     }
 
+#if JRB_PERF_TRIALS
+                    if (cachedAdpcmBook != NULL ? (curLoadedBook != audioBookSample->book->book
+                                                   || curLoadedBookBankId != note->bankId)
+                                                : (curLoadedBook != audioBookSample->book->book)) {
+#else
                     if (curLoadedBook != audioBookSample->book->book) {
+#endif
                         u32 nEntries; // v1
                         curLoadedBook = audioBookSample->book->book;
-                        nEntries = audioBookSample->book->order * audioBookSample->book->npredictors * 16U;
+                        nEntries =
+                            audioBookSample->book->order * audioBookSample->book->npredictors * 16U;
+#if JRB_PERF_TRIALS
+                        if (cachedAdpcmBook != NULL) {
+                            curLoadedBookBankId = note->bankId;
+                        }
+                        gAudioAdpcmBookLoadCommands++;
+#endif
                         aLoadADPCM(cmd++, nEntries, VIRTUAL_TO_PHYSICAL2(curLoadedBook));
                     }
+#if JRB_PERF_TRIALS
+                    else if (cachedAdpcmBook != NULL) {
+                        gAudioAdpcmBookCacheHits++;
+                    }
+#endif
 
                     while (nAdpcmSamplesProcessed != samplesLenAdjusted) {
                         s32 samplesRemaining; // v1
@@ -693,18 +840,25 @@ u64 *synthesis_process_notes(s16 *aiBuf, u32 bufLen, u64 *cmd) {
 
                         if (t0 != 0) {
                             temp = (note->samplePosInt - s2 + 16) / 16;
-            
-                            AUDIO_PROFILER_SWITCH(PROFILER_TIME_SUB_AUDIO_SYNTHESIS_PROCESSING, PROFILER_TIME_SUB_AUDIO_SYNTHESIS_DMA);
 
-                            v0_2 = dma_sample_data(
-                                (uintptr_t) (sampleAddr + temp * 9),
-                                t0 * 9, flags, &note->sampleDmaIndex);
+                            AUDIO_PROFILER_SWITCH(PROFILER_TIME_SUB_AUDIO_SYNTHESIS_PROCESSING,
+                                                  PROFILER_TIME_SUB_AUDIO_SYNTHESIS_DMA);
 
-                            AUDIO_PROFILER_SWITCH(PROFILER_TIME_SUB_AUDIO_SYNTHESIS_DMA, PROFILER_TIME_SUB_AUDIO_SYNTHESIS_PROCESSING);
+                            v0_2 = dma_sample_data((uintptr_t) (sampleAddr + temp * 9), t0 * 9, flags,
+                                                   &note->sampleDmaIndex);
 
-                            a3 = (u32)((uintptr_t) v0_2 & 0xf);
-                            aSetBuffer(cmd++, 0, DMEM_ADDR_COMPRESSED_ADPCM_DATA, 0, t0 * 9 + a3);
-                            aLoadBuffer(cmd++, VIRTUAL_TO_PHYSICAL2(v0_2 - a3));
+                            AUDIO_PROFILER_SWITCH(PROFILER_TIME_SUB_AUDIO_SYNTHESIS_DMA,
+                                                  PROFILER_TIME_SUB_AUDIO_SYNTHESIS_PROCESSING);
+
+                            if (v0_2 == NULL) {
+                                // Substitute zero ADPCM frames and keep the stream position moving.
+                                a3 = 0;
+                                aClearBuffer(cmd++, DMEM_ADDR_COMPRESSED_ADPCM_DATA, t0 * 9);
+                            } else {
+                                a3 = (u32) ((uintptr_t) v0_2 & 0xf);
+                                aSetBuffer(cmd++, 0, DMEM_ADDR_COMPRESSED_ADPCM_DATA, 0, t0 * 9 + a3);
+                                aLoadBuffer(cmd++, VIRTUAL_TO_PHYSICAL2(v0_2 - a3));
+                            }
                         } else {
                             s0 = 0;
                             a3 = 0;
@@ -718,26 +872,25 @@ u64 *synthesis_process_notes(s16 *aiBuf, u32 bufLen, u64 *cmd) {
 
                         nSamplesInThisIteration = s0 + s6 - s3;
                         if (nAdpcmSamplesProcessed == 0) {
-                            aSetBuffer(cmd++, 0, DMEM_ADDR_COMPRESSED_ADPCM_DATA + a3, DMEM_ADDR_UNCOMPRESSED_NOTE, s0 * 2);
-                            aADPCMdec(cmd++, flags, VIRTUAL_TO_PHYSICAL2(note->synthesisBuffers->adpcmdecState));
+                            aSetBuffer(cmd++, 0, DMEM_ADDR_COMPRESSED_ADPCM_DATA + a3,
+                                       DMEM_ADDR_UNCOMPRESSED_NOTE, s0 * 2);
+                            aADPCMdec(cmd++, flags,
+                                      VIRTUAL_TO_PHYSICAL2(note->synthesisBuffers->adpcmdecState));
                             sp130 = s2 * 2;
                         } else {
                             s5Aligned = ALIGN32(s5);
-                            aSetBuffer(cmd++, 0, DMEM_ADDR_COMPRESSED_ADPCM_DATA + a3, DMEM_ADDR_UNCOMPRESSED_NOTE + s5Aligned, s0 * 2);
-                            aADPCMdec(cmd++, flags, VIRTUAL_TO_PHYSICAL2(note->synthesisBuffers->adpcmdecState));
-                            aDMEMMove(cmd++, DMEM_ADDR_UNCOMPRESSED_NOTE + s5Aligned + (s2 * 2), DMEM_ADDR_UNCOMPRESSED_NOTE + s5, (nSamplesInThisIteration) * 2);
+                            aSetBuffer(cmd++, 0, DMEM_ADDR_COMPRESSED_ADPCM_DATA + a3,
+                                       DMEM_ADDR_UNCOMPRESSED_NOTE + s5Aligned, s0 * 2);
+                            aADPCMdec(cmd++, flags,
+                                      VIRTUAL_TO_PHYSICAL2(note->synthesisBuffers->adpcmdecState));
+                            aDMEMMove(cmd++, DMEM_ADDR_UNCOMPRESSED_NOTE + s5Aligned + (s2 * 2),
+                                      DMEM_ADDR_UNCOMPRESSED_NOTE + s5, (nSamplesInThisIteration) * 2);
                         }
 
                         nAdpcmSamplesProcessed += nSamplesInThisIteration;
 
                         switch (flags) {
                             case A_INIT: // = 1
-                                /**
-                                 * !NOTE: Removing this seems to produce a more accurate waveform, however I have no idea why Nintendo decided to add this originally.
-                                 * I can only speculate (and hope) that this was just an oversight on their part and this has no reason to exist, given my testing.
-                                 * I'm leaving it commented out here just in case though.
-                                 */
-                                // sp130 = 0;
                                 s5 = s0 * 2 + s5;
                                 break;
 
@@ -760,7 +913,7 @@ u64 *synthesis_process_notes(s16 *aiBuf, u32 bufLen, u64 *cmd) {
                                          (samplesLenAdjusted - nAdpcmSamplesProcessed) * 2);
                             note->samplePosInt = 0;
                             note->finished = TRUE;
-                            ((struct vNote *)note)->enabled = 0;
+                            ((struct vNote *) note)->enabled = 0;
                             break;
                         }
 
@@ -780,19 +933,22 @@ u64 *synthesis_process_notes(s16 *aiBuf, u32 bufLen, u64 *cmd) {
                         case 2:
                             switch (curPart) {
                                 case 0:
-                                    aSetBuffer(cmd++, 0, DMEM_ADDR_UNCOMPRESSED_NOTE + sp130, DMEM_ADDR_RESAMPLED, samplesLenAdjusted + 4);
-                                    aResample(cmd++, A_INIT, 0xff60, VIRTUAL_TO_PHYSICAL2(note->synthesisBuffers->dummyResampleState));
+                                    aSetBuffer(cmd++, 0, DMEM_ADDR_UNCOMPRESSED_NOTE + sp130,
+                                               DMEM_ADDR_RESAMPLED, samplesLenAdjusted + 4);
+                                    aResample(cmd++, A_INIT, 0xff60,
+                                              VIRTUAL_TO_PHYSICAL2(
+                                                  note->synthesisBuffers->dummyResampleState));
                                     resampledTempLen = samplesLenAdjusted + 4;
                                     noteSamplesDmemAddrBeforeResampling = DMEM_ADDR_RESAMPLED + 4;
                                     if (note->finished) {
-                                        aClearBuffer(cmd++, DMEM_ADDR_RESAMPLED + resampledTempLen, samplesLenAdjusted + 16);
+                                        aClearBuffer(cmd++, DMEM_ADDR_RESAMPLED + resampledTempLen,
+                                                     samplesLenAdjusted + 16);
                                     }
                                     break;
 
                                 case 1:
                                     aSetBuffer(cmd++, 0, DMEM_ADDR_UNCOMPRESSED_NOTE + sp130,
-                                               DMEM_ADDR_RESAMPLED2,
-                                               samplesLenAdjusted + 8);
+                                               DMEM_ADDR_RESAMPLED2, samplesLenAdjusted + 8);
                                     aResample(cmd++, A_INIT, 0xff60,
                                               VIRTUAL_TO_PHYSICAL2(
                                                   note->synthesisBuffers->dummyResampleState));
@@ -816,8 +972,10 @@ u64 *synthesis_process_notes(s16 *aiBuf, u32 bufLen, u64 *cmd) {
             }
 
             // final resample
-            aSetBuffer(cmd++, /*flags*/ 0, noteSamplesDmemAddrBeforeResampling, /*dmemout*/ DMEM_ADDR_TEMP, bufLen);
-            aResample(cmd++, flags, resamplingRateFixedPoint, VIRTUAL_TO_PHYSICAL2(note->synthesisBuffers->finalResampleState));
+            aSetBuffer(cmd++, /*flags*/ 0, noteSamplesDmemAddrBeforeResampling,
+                       /*dmemout*/ DMEM_ADDR_TEMP, bufLen);
+            aResample(cmd++, flags, resamplingRateFixedPoint,
+                      VIRTUAL_TO_PHYSICAL2(note->synthesisBuffers->finalResampleState));
 
 #ifdef ENABLE_STEREO_HEADSET_EFFECTS
             if (note->headsetPanRight != 0 || note->prevHeadsetPanRight != 0) {
@@ -828,17 +986,21 @@ u64 *synthesis_process_notes(s16 *aiBuf, u32 bufLen, u64 *cmd) {
                 leftRight = 0;
             }
 
-            AUDIO_PROFILER_SWITCH(PROFILER_TIME_SUB_AUDIO_SYNTHESIS_PROCESSING, PROFILER_TIME_SUB_AUDIO_SYNTHESIS_ENVELOPE_REVERB);
+            AUDIO_PROFILER_SWITCH(PROFILER_TIME_SUB_AUDIO_SYNTHESIS_PROCESSING,
+                                  PROFILER_TIME_SUB_AUDIO_SYNTHESIS_ENVELOPE_REVERB);
             cmd = process_envelope(cmd, note, bufLen, 0, leftRight);
-            AUDIO_PROFILER_SWITCH(PROFILER_TIME_SUB_AUDIO_SYNTHESIS_ENVELOPE_REVERB, PROFILER_TIME_SUB_AUDIO_SYNTHESIS_PROCESSING);
+            AUDIO_PROFILER_SWITCH(PROFILER_TIME_SUB_AUDIO_SYNTHESIS_ENVELOPE_REVERB,
+                                  PROFILER_TIME_SUB_AUDIO_SYNTHESIS_PROCESSING);
 
             if (note->usesHeadsetPanEffects) {
                 cmd = note_apply_headset_pan_effects(cmd, note, bufLen, flags, leftRight);
             }
 #else
-            AUDIO_PROFILER_SWITCH(PROFILER_TIME_SUB_AUDIO_SYNTHESIS_PROCESSING, PROFILER_TIME_SUB_AUDIO_SYNTHESIS_ENVELOPE_REVERB);
+            AUDIO_PROFILER_SWITCH(PROFILER_TIME_SUB_AUDIO_SYNTHESIS_PROCESSING,
+                                  PROFILER_TIME_SUB_AUDIO_SYNTHESIS_ENVELOPE_REVERB);
             cmd = process_envelope(cmd, note, bufLen, 0);
-            AUDIO_PROFILER_SWITCH(PROFILER_TIME_SUB_AUDIO_SYNTHESIS_ENVELOPE_REVERB, PROFILER_TIME_SUB_AUDIO_SYNTHESIS_PROCESSING);
+            AUDIO_PROFILER_SWITCH(PROFILER_TIME_SUB_AUDIO_SYNTHESIS_ENVELOPE_REVERB,
+                                  PROFILER_TIME_SUB_AUDIO_SYNTHESIS_PROCESSING);
 #endif
         }
     }
@@ -849,6 +1011,12 @@ u64 *synthesis_process_notes(s16 *aiBuf, u32 bufLen, u64 *cmd) {
     aSetBuffer(cmd++, 0, 0, DMEM_ADDR_TEMP, bufLen * 2);
     aSaveBuffer(cmd++, VIRTUAL_TO_PHYSICAL2(aiBuf));
 
+#if JRB_PERF_TRIALS
+    if (cachedAdpcmBook != NULL) {
+        *cachedAdpcmBook = curLoadedBook;
+        *cachedAdpcmBookBankId = curLoadedBookBankId;
+    }
+#endif
     return cmd;
 }
 
@@ -867,7 +1035,8 @@ u64 *load_wave_samples(u64 *cmd, struct Note *note, s32 nSamplesToLoad) {
         for (i = 0; i < repeats; i++) {
             aDMEMMove(cmd++,
                       /*dmemin*/ DMEM_ADDR_UNCOMPRESSED_NOTE,
-                      /*dmemout*/ DMEM_ADDR_UNCOMPRESSED_NOTE + (1 + i) * sizeof(note->synthesisBuffers->samples),
+                      /*dmemout*/ DMEM_ADDR_UNCOMPRESSED_NOTE
+                          + (1 + i) * sizeof(note->synthesisBuffers->samples),
                       /*count*/ sizeof(note->synthesisBuffers->samples));
         }
     }
@@ -877,7 +1046,7 @@ u64 *load_wave_samples(u64 *cmd, struct Note *note, s32 nSamplesToLoad) {
 #ifdef ENABLE_STEREO_HEADSET_EFFECTS
 u64 *process_envelope(u64 *cmd, struct Note *note, s32 nSamples, u16 inBuf, s32 headsetPanSettings) {
 #else
-u64 *process_envelope(u64 *cmd, struct Note *note, s32 nSamples, u16 inBuf) {
+u64 *process_envelope(u64 * cmd, struct Note * note, s32 nSamples, u16 inBuf) {
 #endif
     u8 mixerFlags;
     s32 rampLeft;
@@ -967,8 +1136,10 @@ u64 *process_envelope(u64 *cmd, struct Note *note, s32 nSamples, u16 inBuf) {
         // volume ramping
         // This roughly computes 2^16 * (targetVol / sourceVol) ^ (8 / arg2),
         // but with discretizations of targetVol, sourceVol and arg2.
-        rampLeft = currentRampingTableLeft[vol.targetLeft >> (15 - VOL_RAMPING_EXPONENT)] * currentRampingTableRight[vol.sourceLeft >> (15 - VOL_RAMPING_EXPONENT)];
-        rampRight = currentRampingTableLeft[vol.targetRight >> (15 - VOL_RAMPING_EXPONENT)] * currentRampingTableRight[vol.sourceRight >> (15 - VOL_RAMPING_EXPONENT)];
+        rampLeft = currentRampingTableLeft[vol.targetLeft >> (15 - VOL_RAMPING_EXPONENT)]
+                   * currentRampingTableRight[vol.sourceLeft >> (15 - VOL_RAMPING_EXPONENT)];
+        rampRight = currentRampingTableLeft[vol.targetRight >> (15 - VOL_RAMPING_EXPONENT)]
+                    * currentRampingTableRight[vol.sourceRight >> (15 - VOL_RAMPING_EXPONENT)];
 
 #if AUDIO_TRIAL == 8 || AUDIO_TRIAL == 10
         /* The last gain step fades across eight samples. Quantized ramp tables
@@ -997,12 +1168,16 @@ u64 *process_envelope(u64 *cmd, struct Note *note, s32 nSamples, u16 inBuf) {
         if (note->stereoStrongRight) {
             aSetBuffer(cmd++, 0, 0, 0, nSamples);
             // 0x8000 is -100%, so subtract sound instead of adding...
-            aMix(cmd++, 0, /*gain*/ 0x8000, /*in*/ DMEM_ADDR_STEREO_STRONG_TEMP_DRY, /*out*/ DMEM_ADDR_LEFT_CH);
-            aMix(cmd++, 0, /*gain*/ 0x8000, /*in*/ DMEM_ADDR_STEREO_STRONG_TEMP_WET, /*out*/ DMEM_ADDR_WET_LEFT_CH);
+            aMix(cmd++, 0, /*gain*/ 0x8000, /*in*/ DMEM_ADDR_STEREO_STRONG_TEMP_DRY,
+                 /*out*/ DMEM_ADDR_LEFT_CH);
+            aMix(cmd++, 0, /*gain*/ 0x8000, /*in*/ DMEM_ADDR_STEREO_STRONG_TEMP_WET,
+                 /*out*/ DMEM_ADDR_WET_LEFT_CH);
         } else if (note->stereoStrongLeft) {
             aSetBuffer(cmd++, 0, 0, 0, nSamples);
-            aMix(cmd++, 0, /*gain*/ 0x8000, /*in*/ DMEM_ADDR_STEREO_STRONG_TEMP_DRY, /*out*/ DMEM_ADDR_RIGHT_CH);
-            aMix(cmd++, 0, /*gain*/ 0x8000, /*in*/ DMEM_ADDR_STEREO_STRONG_TEMP_WET, /*out*/ DMEM_ADDR_WET_RIGHT_CH);
+            aMix(cmd++, 0, /*gain*/ 0x8000, /*in*/ DMEM_ADDR_STEREO_STRONG_TEMP_DRY,
+                 /*out*/ DMEM_ADDR_RIGHT_CH);
+            aMix(cmd++, 0, /*gain*/ 0x8000, /*in*/ DMEM_ADDR_STEREO_STRONG_TEMP_WET,
+                 /*out*/ DMEM_ADDR_WET_RIGHT_CH);
         }
     } else {
         aEnvMixer(cmd++, mixerFlags, VIRTUAL_TO_PHYSICAL2(note->synthesisBuffers->mixEnvelopeState));
@@ -1065,7 +1240,8 @@ u64 *note_apply_headset_pan_effects(u64 *cmd, struct Note *note, s32 bufLen, s32
             aSaveBuffer(cmd++, VIRTUAL_TO_PHYSICAL2(note->synthesisBuffers->panResampleState));
 
             pitch = (bufLen << 0xf) / (bufLen + panShift - prevPanShift + 8);
-            aSetBuffer(cmd++, 0, DMEM_ADDR_NOTE_PAN_TEMP + 8, DMEM_ADDR_TEMP, panShift + bufLen - prevPanShift);
+            aSetBuffer(cmd++, 0, DMEM_ADDR_NOTE_PAN_TEMP + 8, DMEM_ADDR_TEMP,
+                       panShift + bufLen - prevPanShift);
             aResample(cmd++, 0, pitch, VIRTUAL_TO_PHYSICAL2(note->synthesisBuffers->panResampleState));
         } else {
             if (panShift == 0) {
@@ -1074,14 +1250,16 @@ u64 *note_apply_headset_pan_effects(u64 *cmd, struct Note *note, s32 bufLen, s32
                 pitch = (bufLen << 0xf) / (bufLen + panShift - prevPanShift);
             }
 
-            aSetBuffer(cmd++, 0, DMEM_ADDR_NOTE_PAN_TEMP, DMEM_ADDR_TEMP, panShift + bufLen - prevPanShift);
+            aSetBuffer(cmd++, 0, DMEM_ADDR_NOTE_PAN_TEMP, DMEM_ADDR_TEMP,
+                       panShift + bufLen - prevPanShift);
             aResample(cmd++, 0, pitch, VIRTUAL_TO_PHYSICAL2(note->synthesisBuffers->panResampleState));
         }
 
         if (prevPanShift != 0) {
             aSetBuffer(cmd++, 0, DMEM_ADDR_NOTE_PAN_TEMP, 0, prevPanShift);
             aLoadBuffer(cmd++, VIRTUAL_TO_PHYSICAL2(note->synthesisBuffers->panSamplesBuffer));
-            aDMEMMove(cmd++, DMEM_ADDR_TEMP, DMEM_ADDR_NOTE_PAN_TEMP + prevPanShift, panShift + bufLen - prevPanShift);
+            aDMEMMove(cmd++, DMEM_ADDR_TEMP, DMEM_ADDR_NOTE_PAN_TEMP + prevPanShift,
+                      panShift + bufLen - prevPanShift);
         } else {
             aDMEMMove(cmd++, DMEM_ADDR_TEMP, DMEM_ADDR_NOTE_PAN_TEMP, panShift + bufLen - prevPanShift);
         }
@@ -1116,7 +1294,7 @@ void note_init_volume(struct Note *note) {
 
 void note_set_vel_pan_reverb(struct Note *note, f32 velocity, f32 pan, u8 reverbVol) {
     f32 volLeft, volRight;
-    s32 panIndex = (s32)(pan * 127.5f) & 127;
+    s32 panIndex = (s32) (pan * 127.5f) & 127;
 
     if (gSoundMode == SOUND_MODE_MONO) {
         volLeft = 0.707f;
@@ -1124,7 +1302,7 @@ void note_set_vel_pan_reverb(struct Note *note, f32 velocity, f32 pan, u8 reverb
 #ifdef ENABLE_STEREO_HEADSET_EFFECTS
     } else if (note->stereoHeadsetEffects && gSoundMode == SOUND_MODE_HEADSET) {
         s8 smallPanIndex;
-        s8 temp = (s8)(pan * 10.0f);
+        s8 temp = (s8) (pan * 10.0f);
         if (temp < 9) {
             smallPanIndex = temp;
         } else {
@@ -1161,8 +1339,8 @@ void note_set_vel_pan_reverb(struct Note *note, f32 velocity, f32 pan, u8 reverb
     if (velocity < 0) {
         velocity = 0;
     }
-    note->targetVolLeft = (u16)(s32)(velocity * volLeft) & VOLRAMPING_MASK;
-    note->targetVolRight = (u16)(s32)(velocity * volRight) & VOLRAMPING_MASK;
+    note->targetVolLeft = (u16) (s32) (velocity * volLeft) & VOLRAMPING_MASK;
+    note->targetVolRight = (u16) (s32) (velocity * volRight) & VOLRAMPING_MASK;
     if (note->targetVolLeft == 0) {
         note->targetVolLeft++;
     }

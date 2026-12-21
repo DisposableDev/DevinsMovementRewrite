@@ -32,9 +32,10 @@ void bhv_unagi_init(void) {
     } else {
         o->oPathedStartWaypoint = segmented_to_virtual(jrb_seg7_trajectory_unagi_2);
         o->oAction = UNAGI_ACT_IN_CAVE;
-#ifdef ENABLE_VANILLA_LEVEL_SPECIFIC_CHECKS 
+#ifdef ENABLE_VANILLA_LEVEL_SPECIFIC_CHECKS
         // !HackerSM64: Show transparent star if collected
-        if (save_file_get_star_flags(gCurrSaveFileNum - 1, COURSE_NUM_TO_INDEX(COURSE_JRB)) & STAR_FLAG_ACT_2) {
+        if (save_file_get_star_flags(gCurrSaveFileNum - 1, COURSE_NUM_TO_INDEX(COURSE_JRB))
+            & STAR_FLAG_ACT_2) {
             o->oAnimState = UNAGI_ANIM_STATE_HAS_TRANSPARENT_STAR;
         } else {
             o->oAnimState = UNAGI_ANIM_STATE_HAS_STAR;
@@ -50,7 +51,8 @@ void bhv_unagi_init(void) {
 }
 
 void unagi_act_0(void) {
-    if (o->oDistanceToMario > 4500.0f && o->oSubAction != UNAGI_SUB_ACT_SHIP_RESET_PATH_WAIT_FOR_MARIO) {
+    if (o->oDistanceToMario > 4500.0f
+        && o->oSubAction != UNAGI_SUB_ACT_SHIP_RESET_PATH_WAIT_FOR_MARIO) {
         o->oAction = UNAGI_ACT_SHIP_PATH;
         vec3s_to_vec3f(&o->oPosVec, o->oPathedStartWaypoint->pos);
     } else if (o->oUnagiDistanceToMario < 700.0f) {

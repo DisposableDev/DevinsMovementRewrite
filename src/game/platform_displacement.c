@@ -11,6 +11,7 @@
 #include "sm64.h"
 #include "behavior_data.h"
 #include "game_init.h"
+#include "game_options_runtime.h"
 
 #include "config.h"
 
@@ -40,9 +41,9 @@ void update_mario_platform(void) {
     marioX = gMarioObject->oPosX;
     marioY = gMarioObject->oPosY;
     marioZ = gMarioObject->oPosZ;
-    floorHeight = find_floor(marioX, marioY, marioZ, &floor);
+    floorHeight = find_mario_platform_floor(marioX, marioY, marioZ, &floor);
 
-    awayFromFloor =  absf(marioY - floorHeight) >= 4.0f;
+    awayFromFloor = absf(marioY - floorHeight) >= 4.0f;
 
     if (awayFromFloor) {
         gMarioPlatform = NULL;
@@ -196,9 +197,14 @@ void apply_mario_platform_displacement(void) {
                                         &gMarioState->faceAngle[1], platform);
             sMarioInertiaArmed = TRUE;
             sMarioFirstInertiaUpdate = TRUE;
-        } else if (sMarioInertiaArmed && gDoInertia) {
-            apply_mario_inertia();
-            sMarioFirstInertiaUpdate = FALSE;
+        } else if (sMarioInertiaArmed) {
+            if (game_options_cheat_active(GO_DISABLE_PLATFORM_INERTIA)) {
+                // Discard departure momentum so it cannot return midair when the cheat is turned off.
+                sMarioInertiaArmed = FALSE;
+            } else if (gDoInertia) {
+                apply_mario_inertia();
+                sMarioFirstInertiaUpdate = FALSE;
+            }
         }
     }
 }

@@ -16,6 +16,7 @@
 #include "save_file.h"
 #include "engine/surface_collision.h"
 #include "interaction.h"
+#include "object_list_processor.h"
 #include "camera.h"
 #include "level_table.h"
 #include "rumble_init.h"
@@ -26,12 +27,22 @@
 #define HANG_GRAB_MOMENTUM_RETENTION 0.5f
 #define HANG_GRAB_MAX_SPEED 24.0f
 #define HANG_GRAB_COAST_DECEL 2.0f
+#define POLE_CONTROL_STICK_THRESHOLD 16.0f
+#define POLE_CLIMB_RETURN_STICK_THRESHOLD 8.0f
 #define POLE_SPEED_MULTIPLIER 1.3f
 #define POLE_DESCENT_ANGLE_VEL_CAP 0x14CD // 1.3 * vanilla's 0x1000, rounded
 #define POLE_GRAB_ANIM_SPEED 0x14CCD      // 1.3 * vanilla's 0x10000, rounded
 #define POLE_SLOW_GRAB_CANCEL_FRAME 2
 #define POLE_FAST_GRAB_CANCEL_FRAME 10
+#define POLE_FAST_GRAB_RECOVERY_SPEED 0x800
+#define POLE_FAST_GRAB_RECOVERY_ANGLE DEGREES(90)
 #define POLE_HANDSTAND_FACING_ANGLE DEGREES(30)
+#define POLE_HANDSTAND_RETURN_CONTROL_FRAME 1
+
+// Ledge frame constants use native animation indices.
+#define LEDGE_UPWARD_CLIMB_START_FRAME 3
+#define LEDGE_FAST_CLIMB_CONTROL_FRAME 5
+#define LEDGE_FAST_CLIMB_FORWARD_BOOST 20.0f
 
 static s32 pole_handstand_faces_stick(struct MarioState *m) {
     // The handstand pose faces opposite the yaw used while gripping the pole.
@@ -42,8 +53,8 @@ static s32 pole_handstand_faces_stick(struct MarioState *m) {
 static s32 pole_grab_can_cancel(struct MarioState *m, u32 buttonInput, s32 firstFrame) {
     struct AnimInfo *animInfo = &m->marioObj->header.gfx.animInfo;
     return animInfo->animFrame >= firstFrame
-           && (m->input & buttonInput || m->controller->stickY > 16.0f
-               || m->controller->stickY < -16.0f);
+           && (m->input & buttonInput || m->controller->stickY > POLE_CONTROL_STICK_THRESHOLD
+               || m->controller->stickY < -POLE_CONTROL_STICK_THRESHOLD);
 }
 
 void add_tree_leaf_particles(struct MarioState *m) {
@@ -81,10 +92,14 @@ s32 set_pole_position(struct MarioState *m, f32 offsetY) {
         marioObj->oMarioPolePos = poleTop;
     }
 
+    Vec3f start;
+    // Water support has no triangle to use for fractional ground height.
+    get_air_step_floor_start(m->pos, m->floor == &gWaterSurfacePseudoFloor ? NULL : m->floor,
+                             m->floorHeight, start);
     vec3f_copy_y_off(m->pos, &m->usedObj->oPosVec, marioObj->oMarioPolePos + offsetY);
 
     s32 collided = f32_find_wall_collision(&m->pos[0], &m->pos[1], &m->pos[2], 60.0f, 50.0f)
-                 + f32_find_wall_collision(&m->pos[0], &m->pos[1], &m->pos[2], 30.0f, 24.0f);
+                   + f32_find_wall_collision(&m->pos[0], &m->pos[1], &m->pos[2], 30.0f, 24.0f);
 
     f32 ceilHeight = find_mario_ceil(m->pos, m->pos[1], &ceil);
     if (m->pos[1] > ceilHeight - 160.0f) {
@@ -92,8 +107,29 @@ s32 set_pole_position(struct MarioState *m, f32 offsetY) {
         marioObj->oMarioPolePos = m->pos[1] - m->usedObj->oPosY;
     }
 
+    s16 floorQueryFlags = gCollisionFlags;
     f32 floorHeight = find_floor(m->pos[0], m->pos[1], m->pos[2], &floor);
-    if (m->pos[1] < floorHeight) {
+    // A sideways snap into a steep bank can bury the floor above find_floor's buffer.
+    // Keep ordinary floor snaps and skip the sweep while stationary on the pole.
+    s32 crossedFloor = FALSE;
+    if ((start[0] != m->pos[0] || start[2] != m->pos[2])
+        && (floor == NULL || floorHeight < m->pos[1])) {
+        Vec3f contact;
+        struct Surface *contactFloor;
+        if (find_air_step_floor_contact(start, m->pos, contact, &contactFloor, floorQueryFlags)) {
+            crossedFloor = TRUE;
+            vec3f_copy(m->pos, contact);
+            floor = contactFloor;
+            floorHeight = contact[1];
+            ceilHeight = find_mario_ceil(m->pos, floorHeight, &ceil);
+        }
+    }
+    set_mario_ceil(m, ceil, ceilHeight);
+    // Air recovery still needs the last valid floor when this query has none.
+    if (floor != NULL) {
+        set_mario_floor(m, floor, floorHeight);
+    }
+    if (crossedFloor || m->pos[1] < floorHeight) {
         m->pos[1] = floorHeight;
         set_mario_action(m, ACT_IDLE, 0);
         result = POLE_TOUCHED_FLOOR;
@@ -122,7 +158,13 @@ s32 set_pole_position(struct MarioState *m, f32 offsetY) {
 s32 act_holding_pole(struct MarioState *m) {
     struct Object *marioObj = m->marioObj;
 
-    if ((m->input & INPUT_Z_PRESSED) || m->health < 0x100) {
+    // A moving pole may have advanced since Mario's preceding update.
+    if (((m->input & (INPUT_A_PRESSED | INPUT_Z_PRESSED)) || m->health == 0)
+        && set_pole_position(m, 0.0f) != POLE_NONE) {
+        return TRUE;
+    }
+
+    if ((m->input & INPUT_Z_PRESSED) || m->health == 0) {
         add_tree_leaf_particles(m);
         m->forwardVel = -2.0f;
         return set_mario_action(m, ACT_SOFT_BONK, 0);
@@ -134,7 +176,7 @@ s32 act_holding_pole(struct MarioState *m) {
         return set_mario_action(m, ACT_WALL_KICK_AIR, 0);
     }
 
-    if (m->controller->stickY > 16.0f) {
+    if (m->controller->stickY > POLE_CONTROL_STICK_THRESHOLD) {
         f32 poleTop = m->usedObj->hitboxHeight - 100.0f;
 
         if (marioObj->oMarioPolePos < poleTop - 0.4f) {
@@ -147,7 +189,7 @@ s32 act_holding_pole(struct MarioState *m) {
         }
     }
 
-    if (m->controller->stickY < -16.0f) {
+    if (m->controller->stickY < -POLE_CONTROL_STICK_THRESHOLD) {
         m->angleVel[1] -= m->controller->stickY * 2 * POLE_SPEED_MULTIPLIER;
         if (m->angleVel[1] > POLE_DESCENT_ANGLE_VEL_CAP) {
             m->angleVel[1] = POLE_DESCENT_ANGLE_VEL_CAP;
@@ -162,8 +204,8 @@ s32 act_holding_pole(struct MarioState *m) {
         set_sound_moving_speed(SOUND_BANK_MOVING, m->angleVel[1] / 0x100 * 2);
     } else {
         m->angleVel[1] = 0;
-        if (m->controller->stickY <= 16.0f) {
-            m->faceAngle[1] -= m->controller->stickX * 16.0f;
+        if (m->controller->stickY <= POLE_CONTROL_STICK_THRESHOLD) {
+            m->faceAngle[1] = (s32) (m->faceAngle[1] - m->controller->stickX * 16.0f);
         }
     }
 
@@ -177,7 +219,13 @@ s32 act_holding_pole(struct MarioState *m) {
 s32 act_climbing_pole(struct MarioState *m) {
     struct Object *marioObj = m->marioObj;
 
-    if ((m->input & INPUT_Z_PRESSED) || m->health < 0x100) {
+    // A moving pole may have advanced since Mario's preceding update.
+    if (((m->input & (INPUT_A_PRESSED | INPUT_Z_PRESSED)) || m->health == 0)
+        && set_pole_position(m, 0.0f) != POLE_NONE) {
+        return TRUE;
+    }
+
+    if ((m->input & INPUT_Z_PRESSED) || m->health == 0) {
         add_tree_leaf_particles(m);
         m->forwardVel = -2.0f;
         return set_mario_action(m, ACT_SOFT_BONK, 0);
@@ -189,13 +237,13 @@ s32 act_climbing_pole(struct MarioState *m) {
         return set_mario_action(m, ACT_WALL_KICK_AIR, 0);
     }
 
-    if (m->controller->stickY < 8.0f) {
+    if (m->controller->stickY < POLE_CLIMB_RETURN_STICK_THRESHOLD) {
         return set_mario_action(m, ACT_HOLDING_POLE, 0);
     }
 
     f32 timeScale = mario_get_movement_time_scale(m);
     marioObj->oMarioPolePos += m->controller->stickY / 8.0f * POLE_SPEED_MULTIPLIER * timeScale;
-    m->angleVel[1]  = 0;
+    m->angleVel[1] = 0;
     m->faceAngle[1] = approach_angle(m->faceAngle[1], m->intendedYaw + 0x8000, 0x400);
 
     if (set_pole_position(m, 0.0f) == POLE_NONE) {
@@ -231,11 +279,36 @@ s32 act_grab_pole_slow(struct MarioState *m) {
 
 s32 act_grab_pole_fast(struct MarioState *m) {
     play_sound_if_no_flag(m, SOUND_MARIO_WHOA, MARIO_MARIO_SOUND_PLAYED);
+#if defined(VERSION_SH) || defined(SHINDOU_POLES)
+    s32 previousSpeed = abss(m->angleVel[1]);
+#else
     m->faceAngle[1] += m->angleVel[1];
+#endif
     m->angleVel[1] = m->angleVel[1] * 8 / 10;
+    s32 speed = abss(m->angleVel[1]);
+
+#if defined(VERSION_SH) || defined(SHINDOU_POLES)
+    s16 targetYaw = (s16) m->actionArg;
+    if (speed > POLE_FAST_GRAB_RECOVERY_SPEED) {
+        // Map the swing's deceleration onto the first quarter-turn.
+        s32 remaining = (u16) (targetYaw - m->faceAngle[1]) - POLE_FAST_GRAB_RECOVERY_ANGLE;
+        m->faceAngle[1] +=
+            remaining * (previousSpeed - speed) / (previousSpeed - POLE_FAST_GRAB_RECOVERY_SPEED);
+    } else {
+        // Ease through the second quarter-turn before the recovery accepts input.
+        const struct AnimInfo *animInfo = &m->marioObj->header.gfx.animInfo;
+        s32 frame = animInfo->animID == MARIO_ANIM_GRAB_POLE_SWING_PART2 ? animInfo->animFrame : 0;
+        s32 framesLeft = POLE_FAST_GRAB_CANCEL_FRAME - CLAMP(frame, 0, POLE_FAST_GRAB_CANCEL_FRAME);
+        s32 yawOffset = POLE_FAST_GRAB_RECOVERY_ANGLE * framesLeft * framesLeft
+                        / (POLE_FAST_GRAB_CANCEL_FRAME * POLE_FAST_GRAB_CANCEL_FRAME);
+        m->faceAngle[1] = targetYaw - yawOffset;
+    }
+#endif
 
     if (set_pole_position(m, 0.0f) == POLE_NONE) {
-        if (abss(m->angleVel[1]) > 0x800) {
+        // The first phase holds a one-frame pose while the spin slows.
+        // Early cancellation belongs to the second-phase recovery animation.
+        if (speed > POLE_FAST_GRAB_RECOVERY_SPEED) {
             set_mario_anim_with_accel(m, MARIO_ANIM_GRAB_POLE_SWING_PART1, POLE_GRAB_ANIM_SPEED);
         } else {
             set_mario_anim_with_accel(m, MARIO_ANIM_GRAB_POLE_SWING_PART2, POLE_GRAB_ANIM_SPEED);
@@ -255,7 +328,7 @@ s32 act_grab_pole_fast(struct MarioState *m) {
 }
 
 static s32 try_cancel_pole_handstand(struct MarioState *m) {
-    if (!(m->input & INPUT_Z_PRESSED) && m->health >= 0x100) {
+    if (!(m->input & INPUT_Z_PRESSED) && m->health > 0) {
         return FALSE;
     }
 
@@ -289,7 +362,7 @@ s32 act_top_of_pole_transition(struct MarioState *m) {
         }
     } else {
         set_mario_animation(m, MARIO_ANIM_RETURN_FROM_HANDSTAND);
-        if (m->marioObj->header.gfx.animInfo.animFrame <= 1) {
+        if (m->marioObj->header.gfx.animInfo.animFrame <= POLE_HANDSTAND_RETURN_CONTROL_FRAME) {
             return set_mario_action(m, ACT_HOLDING_POLE, 0);
         }
     }
@@ -328,11 +401,11 @@ s32 act_top_of_pole(struct MarioState *m) {
         vec3f_copy(m->marioObj->header.gfx.pos, m->pos);
         return set_mario_action(m, ACT_TOP_OF_POLE_JUMP, 0);
     }
-    if (m->controller->stickY < -16.0f) {
+    if (m->controller->stickY < -POLE_CONTROL_STICK_THRESHOLD) {
         return set_mario_action(m, ACT_TOP_OF_POLE_TRANSITION, 1);
     }
 
-    m->faceAngle[1] -= m->controller->stickX * 16.0f;
+    m->faceAngle[1] = (s32) (m->faceAngle[1] - m->controller->stickX * 16.0f);
 
     set_mario_animation(m, MARIO_ANIM_HANDSTAND_IDLE);
     set_pole_position(m, return_mario_anim_y_translation(m));
@@ -370,7 +443,7 @@ s32 perform_hanging_step(struct MarioState *m, Vec3f nextPos) {
         return HANG_LEFT_CEIL;
     }
 
-    nextPos[1] = m->ceilHeight - HANG_DISTANCE;
+    nextPos[1] = ceilHeight - HANG_DISTANCE;
     vec3f_copy(m->pos, nextPos);
 
     set_mario_floor(m, floor, floorHeight);
@@ -387,6 +460,7 @@ s32 update_hang_moving(struct MarioState *m) {
     f32 maxSpeed = HANGING_SPEED;
 #endif
 
+    // Retained grab momentum coasts down to the ordinary hanging target.
     if (m->forwardVel > maxSpeed) {
         m->forwardVel = MAX(maxSpeed, m->forwardVel - HANG_GRAB_COAST_DECEL);
     } else {
@@ -395,16 +469,15 @@ s32 update_hang_moving(struct MarioState *m) {
 
 #ifdef BETTER_HANGING
     s16 turnRange = 0x800;
-    s16 dYaw = abs_angle_diff(m->faceAngle[1], m->intendedYaw); // 0x0 is turning forwards, 0x8000 is turning backwards
+    s16 dYaw = abs_angle_diff(m->faceAngle[1], m->intendedYaw);
 
-    if (m->forwardVel < 0.0f) { // Don't modify Mario's speed and turn radius if Mario is moving backwards
-        // Flip controls when moving backwards so Mario still moves towards intendedYaw
+    if (m->forwardVel < 0.0f) {
+        // Reverse the steering target without extra braking for backward travel.
         m->intendedYaw += 0x8000;
-    } else if (dYaw > 0x4000) { // Only modify Mario's speed and turn radius if Mario is turning around
-        // Reduce Mario's forward speed by the turn amount, so Mario won't move off sideward from the intended angle when turning around.
-        m->forwardVel *= ((coss(dYaw) + 1.0f) / 2.0f); // 1.0f is turning forwards, 0.0f is turning backwards
-        // Increase turn speed if forwardVel is lower and intendedMag is higher
-        turnRange *= (2.0f - (absf(m->forwardVel) / MAX(m->intendedMag, NEAR_ZERO))); // 1.0f front, 2.0f back
+    } else if (dYaw > 0x4000) {
+        // Turning around trades forward speed for a faster turn toward the stick.
+        m->forwardVel *= ((coss(dYaw) + 1.0f) / 2.0f);
+        turnRange *= (2.0f - (absf(m->forwardVel) / MAX(m->intendedMag, NEAR_ZERO)));
     }
     m->faceAngle[1] = approach_angle(m->faceAngle[1], m->intendedYaw, turnRange);
 #else
@@ -452,6 +525,7 @@ static s32 update_hang_grab_momentum(struct MarioState *m) {
     nextPos[0] = m->pos[0] - m->ceil->normal.y * m->vel[0] * timeScale;
     nextPos[1] = m->ceilHeight - HANG_DISTANCE;
     nextPos[2] = m->pos[2] - m->ceil->normal.y * m->vel[2] * timeScale;
+    // Travel uses the incoming speed; braking sets the next update's coast speed.
     s32 step = perform_hanging_step(m, nextPos);
     if (step == HANG_LEFT_CEIL) {
         return set_mario_action(m, ACT_FREEFALL, 0);
@@ -474,10 +548,7 @@ s32 act_start_hanging(struct MarioState *m) {
 #ifdef BETTER_HANGING
     // immediately go into hanging if controller stick is pointed far enough in
     // any direction, and it has been at least a frame
-    if (
-        (m->input & INPUT_NONZERO_ANALOG)
-        && m->intendedMag > 16.0f
-        && m->actionTimer > 1) {
+    if ((m->input & INPUT_NONZERO_ANALOG) && m->intendedMag > 16.0f && m->actionTimer > 1) {
         return set_mario_action(m, ACT_HANGING, 0);
     }
 
@@ -504,6 +575,7 @@ s32 act_start_hanging(struct MarioState *m) {
         return set_mario_action(m, ACT_FREEFALL, 0);
     }
 
+    // Sample entry momentum once so coasting does not halve it again.
     if (m->actionTimer == 1) {
         m->forwardVel *= HANG_GRAB_MOMENTUM_RETENTION;
         if (!game_options_cheat_active(GO_NO_SPEED_LIMIT)) {
@@ -587,10 +659,8 @@ s32 act_hang_moving(struct MarioState *m) {
 #ifdef BETTER_HANGING
     // determine animation speed from forward velocity
     set_mario_anim_with_accel(
-        m,
-        (m->actionArg & 0x1) ? MARIO_ANIM_MOVE_ON_WIRE_NET_RIGHT : MARIO_ANIM_MOVE_ON_WIRE_NET_LEFT,
-        (m->forwardVel + 1.0f) * 0x2000
-    );
+        m, (m->actionArg & 0x1) ? MARIO_ANIM_MOVE_ON_WIRE_NET_RIGHT : MARIO_ANIM_MOVE_ON_WIRE_NET_LEFT,
+        (m->forwardVel + 1.0f) * 0x2000);
 #else
     if (m->actionArg & 1) {
         set_mario_animation(m, MARIO_ANIM_MOVE_ON_WIRE_NET_RIGHT);
@@ -606,7 +676,9 @@ s32 act_hang_moving(struct MarioState *m) {
 
 #ifdef BETTER_HANGING
     if (m->input & INPUT_IDLE) {
-        if (m->marioObj->header.gfx.animInfo.animFrame > 6) m->actionArg ^= 1;
+        if (m->marioObj->header.gfx.animInfo.animFrame > 6) {
+            m->actionArg ^= 1;
+        }
         set_mario_action(m, ACT_HANGING, m->actionArg);
     } else if (is_anim_past_end(m)) {
         m->actionArg ^= 1;
@@ -669,7 +741,7 @@ void update_ledge_climb(struct MarioState *m, s32 animation, u32 endAction) {
     s32 startingAnimation = m->marioObj->header.gfx.animInfo.animID != animation;
     set_mario_animation(m, animation);
     if (startingAnimation && animation != MARIO_ANIM_CLIMB_DOWN_LEDGE) {
-        set_anim_to_frame(m, 3);
+        set_anim_to_frame(m, LEDGE_UPWARD_CLIMB_START_FRAME);
     }
     if (is_anim_at_end(m)) {
         set_mario_action(m, endAction, 0);
@@ -683,6 +755,8 @@ s32 act_ledge_grab(struct MarioState *m) {
     f32 heightAboveFloor;
     s16 intendedDYaw = m->intendedYaw - m->faceAngle[1];
     s32 hasSpaceForMario = (m->ceilHeight - m->floorHeight >= 160.0f);
+    s32 bufferedClimb = m->automaticAFrames != 0 && !(m->input & INPUT_STOMPED);
+    m->automaticAFrames = 0;
 
     if (m->actionTimer < 8) {
         m->actionTimer++;
@@ -694,7 +768,7 @@ s32 act_ledge_grab(struct MarioState *m) {
         return let_go_of_ledge(m);
     }
 
-    if ((m->input & INPUT_A_PRESSED) && hasSpaceForMario) {
+    if (((m->input & INPUT_A_PRESSED) || bufferedClimb) && hasSpaceForMario) {
         return set_mario_action(m, ACT_LEDGE_CLIMB_FAST, 0);
     }
 
@@ -787,7 +861,8 @@ s32 act_ledge_climb_fast(struct MarioState *m) {
 
     update_ledge_climb(m, MARIO_ANIM_FAST_LEDGE_GRAB, ACT_IDLE);
 
-    if (m->action == ACT_LEDGE_CLIMB_FAST && m->marioObj->header.gfx.animInfo.animFrame >= 5) {
+    if (m->action == ACT_LEDGE_CLIMB_FAST
+        && m->marioObj->header.gfx.animInfo.animFrame >= LEDGE_FAST_CLIMB_CONTROL_FRAME) {
         // Replay requests before changing families clears their timers.
         if (m->automaticAFrames > 0) {
             m->input |= INPUT_A_PRESSED;
@@ -799,7 +874,7 @@ s32 act_ledge_climb_fast(struct MarioState *m) {
         play_mario_landing_sound(m, SOUND_ACTION_TERRAIN_LANDING);
         set_mario_action(m, ACT_IDLE, 0);
         if (boostForward) {
-            mario_set_forward_vel(m, m->forwardVel + 20.0f);
+            mario_set_forward_vel(m, m->forwardVel + LEDGE_FAST_CLIMB_FORWARD_BOOST);
         }
         climb_up_ledge(m);
         update_ledge_climb_camera(m);
@@ -833,9 +908,31 @@ s32 act_in_cannon(struct MarioState *m) {
     s16 startFacePitch = m->faceAngle[0];
     s16 startFaceYaw = m->faceAngle[1];
 
-    if (m->health < 0x100) {
+    // Ignore the press that put Mario in the cannon. A fresh Z can interrupt the rise or aim.
+    s32 hopOut =
+        m->health > 0 && m->actionState != ACT_STATE_IN_CANNON_INIT && (m->input & INPUT_Z_PRESSED);
+    if (m->health == 0 || hopOut) {
         marioObj->header.gfx.node.flags |= GRAPH_RENDER_ACTIVE;
-        m->usedObj->oAction = OPENED_CANNON_ACT_SHOOT;
+        m->usedObj->oAction = hopOut ? OPENED_CANNON_ACT_HOP_OUT : OPENED_CANNON_ACT_SHOOT;
+        if (hopOut) {
+            f32 *cannonSoundPos = m->usedObj->header.gfx.cameraToObject;
+            stop_sound(SOUND_OBJ_CANNON_RISE, cannonSoundPos);
+            stop_sound(SOUND_OBJ_CANNON_TURN, cannonSoundPos);
+            stop_sound(SOUND_OBJ_CANNON_BARREL_PITCH, cannonSoundPos);
+            stop_sound(SOUND_MOVING_AIM_CANNON, marioObj->header.gfx.cameraToObject);
+            // Before READY the rising base can still catch Mario on the next update.
+            m->usedObj->oIntangibleTimer = -1;
+            m->usedObj->oCannonIsActive = FALSE;
+            m->usedObj->header.gfx.node.flags &= ~GRAPH_RENDER_ACTIVE;
+            m->usedObj = NULL;
+            m->interactObj = NULL;
+            m->statusForCamera->usedObj = NULL;
+            // Freefall runs immediately. Consume the exit press before it can start a pound.
+            m->input &= ~(INPUT_Z_PRESSED | INPUT_A_PRESSED | INPUT_B_PRESSED);
+            m->faceAngle[0] = 0;
+            mario_set_forward_vel(m, 20.0f);
+            m->vel[1] = 32.0f;
+        }
         m->statusForCamera->cameraEvent = CAM_EVENT_NONE;
         m->area->camera->cutscene = CUTSCENE_NONE;
         set_camera_mode(m->area->camera, m->area->camera->defMode, 1);
@@ -864,7 +961,7 @@ s32 act_in_cannon(struct MarioState *m) {
                 m->faceAngle[1] = m->usedObj->oMoveAngleYaw;
 
                 marioObj->oMarioCannonObjectYaw = m->usedObj->oMoveAngleYaw;
-                marioObj->oMarioCannonInputYaw  = 0x0;
+                marioObj->oMarioCannonInputYaw = 0x0;
 
                 m->actionState = ACT_STATE_IN_CANNON_READY;
             }
@@ -898,6 +995,7 @@ s32 act_in_cannon(struct MarioState *m) {
 
                 marioObj->header.gfx.node.flags |= GRAPH_RENDER_ACTIVE;
 
+                gMarioShotFromCannon = TRUE;
                 set_mario_action(m, ACT_SHOT_FROM_CANNON, 0);
                 queue_rumble_data(60, 70);
                 m->usedObj->oAction = OPENED_CANNON_ACT_SHOOT;
@@ -923,6 +1021,10 @@ s32 act_tornado_twirling(struct MarioState *m) {
     f32 floorHeight;
     struct Object *marioObj = m->marioObj;
     struct Object *usedObj = m->usedObj;
+    if (usedObj->oIntangibleTimer != 0) {
+        return set_mario_action(m, ACT_FREEFALL, 0);
+    }
+
     s16 prevTwirlYaw = m->twirlYaw;
 
     f32 dx = (m->pos[0] - usedObj->oPosX) * 0.95f;
@@ -1006,14 +1108,14 @@ s32 check_common_automatic_cancels(struct MarioState *m) {
 
 void mario_apply_automatic_buffer(struct MarioState *m) {
     s32 family = mario_move_buffer_family(m->action);
-    if (family >= 1 && family <= 3) {
+    if (family >= MARIO_MOVE_BUFFER_POLE && family <= MARIO_MOVE_BUFFER_LEDGE) {
         if (m->automaticZFrames > 0) {
             m->input |= INPUT_Z_PRESSED;
         }
-        if (family == 1 && m->automaticAFrames > 0) {
+        if (family == MARIO_MOVE_BUFFER_POLE && m->automaticAFrames > 0) {
             m->input |= INPUT_A_PRESSED;
         }
-        if (family == 2) {
+        if (family == MARIO_MOVE_BUFFER_HANGING) {
             if (m->automaticAFrames > 0) {
                 m->input |= INPUT_A_PRESSED;
             }

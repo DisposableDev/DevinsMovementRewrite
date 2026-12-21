@@ -7,6 +7,12 @@
 #define PLAYER_STATS_MAGIC 0x50535431u
 #define PLAYER_STATS_MAX_VALUE (~(u64) 0)
 #define PLAYER_STATS_BOTH_COPIES 3
+// Invalidate the old header with one aligned transfer; retain its payload bytes.
+#define PLAYER_STATS_LEGACY_RETIRE_SIZE 16
+#define BOWSER_RETRY_TAUNT_DEFEATS 10
+
+static u8 sBowserRetryDefeats[PLAYER_STATS_SAVE_FILES][3];
+static u8 sBowser3DancePercent[PLAYER_STATS_SAVE_FILES];
 
 struct PlayerStatsSave {
     u32 magic;
@@ -21,153 +27,39 @@ struct PlayerStatsSave {
     u32 cachePadding[4];
 };
 
-/* Version 1 shipped IDs 0..114. Array offsets change when IDs are appended. */
-struct PlayerStatsDataV1 {
-    u64 values[115];
-    u16 levels[115];
-    u8 areas[115];
+// All versions share a 24-byte header. Appending IDs moves both location
+// arrays, and the payload includes padding up to the next eight-byte boundary.
+struct StatsLayout {
+    u16 count;
+    u16 payloadSize;
 };
 
-struct PlayerStatsSaveV1 {
-    u32 magic;
-    u32 version;
-    u32 generation;
-    u32 payloadSize;
-    u32 fileIndex;
-    u32 headerReserved;
-    struct PlayerStatsDataV1 data;
-    u32 checksum;
-    u32 reserved;
-    u32 cachePadding[2];
+static const struct StatsLayout sStatsLayouts[] = {
+    [1] = { 115, 1272 },
+    [2] = { 133, 1464 },
+    [3] = { 143, 1576 },
+    [4] = { 146, 1608 },
+    [5] = { 147, 1624 },
+    [6] = { 149, 1640 },
+    [7] = { 160, 1760 },
+    [PLAYER_STATS_SAVE_VERSION] = { PLAYER_STAT_COUNT, sizeof(struct PlayerStatsData) },
 };
 
-struct PlayerStatsDataV2 {
-    u64 values[133];
-    u16 levels[133];
-    u8 areas[133];
-};
-
-struct PlayerStatsSaveV2 {
-    u32 magic;
-    u32 version;
-    u32 generation;
-    u32 payloadSize;
-    u32 fileIndex;
-    u32 headerReserved;
-    struct PlayerStatsDataV2 data;
-    u32 checksum;
-    u32 reserved;
-    u32 cachePadding[2];
-};
-
-struct PlayerStatsDataV3 {
-    u64 values[143];
-    u16 levels[143];
-    u8 areas[143];
-};
-
-struct PlayerStatsSaveV3 {
-    u32 magic;
-    u32 version;
-    u32 generation;
-    u32 payloadSize;
-    u32 fileIndex;
-    u32 headerReserved;
-    struct PlayerStatsDataV3 data;
-    u32 checksum;
-    u32 reserved;
-    u32 cachePadding[2];
-};
-
-struct PlayerStatsDataV4 {
-    u64 values[146];
-    u16 levels[146];
-    u8 areas[146];
-};
-
-struct PlayerStatsSaveV4 {
-    u32 magic;
-    u32 version;
-    u32 generation;
-    u32 payloadSize;
-    u32 fileIndex;
-    u32 headerReserved;
-    struct PlayerStatsDataV4 data;
-    u32 checksum;
-    u32 reserved;
-    u32 cachePadding[2];
-};
-
-struct PlayerStatsDataV5 {
-    u64 values[147];
-    u16 levels[147];
-    u8 areas[147];
-};
-
-struct PlayerStatsSaveV5 {
-    u32 magic;
-    u32 version;
-    u32 generation;
-    u32 payloadSize;
-    u32 fileIndex;
-    u32 headerReserved;
-    struct PlayerStatsDataV5 data;
-    u32 checksum;
-    u32 reserved;
-    u32 cachePadding[2];
-};
-
-struct PlayerStatsDataV6 {
-    u64 values[149];
-    u16 levels[149];
-    u8 areas[149];
-};
-
-struct PlayerStatsSaveV6 {
-    u32 magic;
-    u32 version;
-    u32 generation;
-    u32 payloadSize;
-    u32 fileIndex;
-    u32 headerReserved;
-    struct PlayerStatsDataV6 data;
-    u32 checksum;
-    u32 reserved;
-    u32 cachePadding[2];
-};
-
-union PlayerStatsSaveScratch {
-    struct PlayerStatsSave current;
-    struct PlayerStatsSaveV1 v1;
-    struct PlayerStatsSaveV2 v2;
-    struct PlayerStatsSaveV3 v3;
-    struct PlayerStatsSaveV4 v4;
-    struct PlayerStatsSaveV5 v5;
-    struct PlayerStatsSaveV6 v6;
-};
-
-_Static_assert(sizeof(struct PlayerStatsSaveV6) == 1680, "Version 6 statistics layout changed");
-_Static_assert(offsetof(struct PlayerStatsSaveV6, checksum) == 1664,
-               "Version 6 statistics CRC offset changed");
-_Static_assert(sizeof(struct PlayerStatsSaveV5) == 1664, "Version 5 statistics layout changed");
-_Static_assert(offsetof(struct PlayerStatsSaveV5, checksum) == 1648,
-               "Version 5 statistics CRC offset changed");
-_Static_assert(sizeof(struct PlayerStatsSaveV4) == 1648, "Version 4 statistics layout changed");
-_Static_assert(offsetof(struct PlayerStatsSaveV4, checksum) == 1632,
-               "Version 4 statistics CRC offset changed");
-_Static_assert(sizeof(struct PlayerStatsSaveV3) == 1616, "Version 3 statistics layout changed");
-_Static_assert(offsetof(struct PlayerStatsSaveV3, checksum) == 1600,
-               "Version 3 statistics CRC offset changed");
-_Static_assert(sizeof(struct PlayerStatsSaveV2) == 1504, "Version 2 statistics layout changed");
-_Static_assert(offsetof(struct PlayerStatsSaveV2, checksum) == 1488,
-               "Version 2 statistics CRC offset changed");
+// Versions 1 and 2 occupy the old region. Read the larger record once per bank.
+#define PLAYER_STATS_LEGACY_LAST_VERSION 2
+#define PLAYER_STATS_LEGACY_READ_SIZE 1504
+_Static_assert(PLAYER_STATS_SAVE_VERSION == 8 && PLAYER_STAT_COUNT == 161,
+               "Add a statistics layout and migration when adding counters");
+_Static_assert(offsetof(struct PlayerStatsSave, data) == 24
+                   && offsetof(struct PlayerStatsSave, checksum) == 1800
+                   && sizeof(struct PlayerStatsSave) == 1824,
+               "Version 8 statistics layout changed");
+_Static_assert(PLAYER_STATS_LEGACY_READ_SIZE <= PLAYER_STATS_LEGACY_SAVE_STRIDE,
+               "Legacy read exceeds its SRAM bank");
 _Static_assert(PLAYER_STATS_LEGACY_SRAM_OFFSET
                        + PLAYER_STATS_SAVE_FILES * 2 * PLAYER_STATS_LEGACY_SAVE_STRIDE
                    <= PLAYER_STATS_SRAM_OFFSET,
                "Current statistics must preserve legacy SRAM during migration");
-_Static_assert(sizeof(struct PlayerStatsSaveV1) == 1312, "Legacy statistics layout changed");
-_Static_assert(offsetof(struct PlayerStatsSaveV1, checksum) == 1296,
-               "Legacy statistics CRC offset changed");
 _Static_assert(sizeof(struct PlayerStatsSave) <= PLAYER_STATS_SAVE_STRIDE,
                "Statistics exceed their SRAM record allocation");
 _Static_assert(sizeof(struct PlayerStatsSave) % 16 == 0, "Statistics DMA must be aligned");
@@ -178,6 +70,7 @@ _Static_assert(PLAYER_STATS_SRAM_OFFSET + PLAYER_STATS_SAVE_FILES * 2 * PLAYER_S
 struct PlayerStatsData gPlayerStats[PLAYER_STATS_SAVE_FILES];
 static PlayerStatsRead sRead;
 static PlayerStatsWrite sWrite;
+static s32 (*sWriteGuard)(s32 file);
 static s32 sActiveFile = -1;
 static u8 sDirty[PLAYER_STATS_SAVE_FILES];
 // Current-region bank selected by load or the last verified write; -1 if none.
@@ -190,7 +83,7 @@ static u8 sLoadReadFailed[PLAYER_STATS_SAVE_FILES];
 /* Erase/copy must replace both histories, including across a failed-write retry. */
 static u8 sCopiesToReplace[PLAYER_STATS_SAVE_FILES];
 /* DMA scratch is shared only by synchronous main-thread save operations. */
-static union PlayerStatsSaveScratch sSaveScratch[2] __attribute__((aligned(16)));
+static struct PlayerStatsSave sSaveScratch[2] __attribute__((aligned(16)));
 
 const struct PlayerStatInfo gPlayerStatInfo[PLAYER_STAT_COUNT] = {
     [PS_TOTAL_PLAY_TIME] = { "Total Play Time", PS_CATEGORY_GENERAL, PLAYER_STATS_TIME, 0 },
@@ -227,6 +120,8 @@ const struct PlayerStatInfo gPlayerStatInfo[PLAYER_STAT_COUNT] = {
                                            PLAYER_STATS_COUNT, 0 },
     [PS_1_UP_MUSHROOMS_COLLECTED] = { "1-Up Mushrooms Collected", PS_CATEGORY_COLLECTIBLES,
                                       PLAYER_STATS_COUNT, 0 },
+    [PS_USELESS_1_UPS_COLLECTED] = { "Useless 1-ups collected", PS_CATEGORY_COLLECTIBLES,
+                                     PLAYER_STATS_COUNT, 0 },
     [PS_WING_CAPS_COLLECTED] = { "Wing Caps Collected", PS_CATEGORY_COLLECTIBLES, PLAYER_STATS_COUNT,
                                  0 },
     [PS_METAL_CAPS_COLLECTED] = { "Metal Caps Collected", PS_CATEGORY_COLLECTIBLES, PLAYER_STATS_COUNT,
@@ -406,21 +301,22 @@ const struct PlayerStatInfo gPlayerStatInfo[PLAYER_STAT_COUNT] = {
     [PS_CAP_POWERS_LOST_TO_DAMAGE] = { "Cap Powers Lost to Damage", PS_CATEGORY_DAMAGE,
                                        PLAYER_STATS_COUNT, 0 },
     [PS_BOWSER_TIMED_ESCAPES] = { "Bowser Timed Escapes", PS_CATEGORY_COMBAT, PLAYER_STATS_COUNT, 0 },
-    [PS_HE_THICC_PLAY_TIME] = { "Play Time as HE THICC", PS_CATEGORY_HE_THICC, PLAYER_STATS_TIME, 0 },
-    [PS_HE_THICC_CLAPS] = { "Butt Claps", PS_CATEGORY_HE_THICC, PLAYER_STATS_COUNT, 0 },
-    [PS_HE_THICC_WAVEDASHES] = { "Wavedashes", PS_CATEGORY_HE_THICC, PLAYER_STATS_COUNT, 0 },
-    [PS_HE_THICC_BELLY_SLAMS] = { "Belly Slams", PS_CATEGORY_HE_THICC, PLAYER_STATS_COUNT, 0 },
-    [PS_HE_THICC_BELLY_BOUNCES] = { "Timed Belly Bounces", PS_CATEGORY_HE_THICC, PLAYER_STATS_COUNT,
-                                    0 },
-    [PS_HE_THICC_POUND_BOUNCES] = { "Ground-Pound Bounces", PS_CATEGORY_HE_THICC, PLAYER_STATS_COUNT,
-                                    0 },
-    [PS_HE_THICC_WALL_KICKS] = { "Butt Wall Kicks", PS_CATEGORY_HE_THICC, PLAYER_STATS_COUNT, 0 },
-    [PS_HE_THICC_SLIDE_KICK_BOUNCES] = { "Slide-Kick Bounces", PS_CATEGORY_HE_THICC, PLAYER_STATS_COUNT,
-                                         0 },
-    [PS_HE_THICC_EXPLOSIVE_STRIKES] = { "Explosive Strikes", PS_CATEGORY_HE_THICC, PLAYER_STATS_COUNT,
-                                        0 },
-    [PS_HE_THICC_SWIMMING_STROKES] = { "Swimming Strokes", PS_CATEGORY_HE_THICC, PLAYER_STATS_COUNT,
-                                       0 },
+    [PS_NEW_BROTHER_PLAY_TIME] = { "Play Time as HE THICC", PS_CATEGORY_NEW_BROTHER, PLAYER_STATS_TIME,
+                                   0 },
+    [PS_NEW_BROTHER_CLAPS] = { "Butt Claps", PS_CATEGORY_NEW_BROTHER, PLAYER_STATS_COUNT, 0 },
+    [PS_NEW_BROTHER_WAVEDASHES] = { "Wavedashes", PS_CATEGORY_NEW_BROTHER, PLAYER_STATS_COUNT, 0 },
+    [PS_NEW_BROTHER_BELLY_SLAMS] = { "Belly Slams", PS_CATEGORY_NEW_BROTHER, PLAYER_STATS_COUNT, 0 },
+    [PS_NEW_BROTHER_BELLY_BOUNCES] = { "Timed Belly Bounces", PS_CATEGORY_NEW_BROTHER,
+                                       PLAYER_STATS_COUNT, 0 },
+    [PS_NEW_BROTHER_POUND_BOUNCES] = { "Ground-Pound Bounces", PS_CATEGORY_NEW_BROTHER,
+                                       PLAYER_STATS_COUNT, 0 },
+    [PS_NEW_BROTHER_WALL_KICKS] = { "Butt Wall Kicks", PS_CATEGORY_NEW_BROTHER, PLAYER_STATS_COUNT, 0 },
+    [PS_NEW_BROTHER_SLIDE_KICK_BOUNCES] = { "Slide-Kick Bounces", PS_CATEGORY_NEW_BROTHER,
+                                            PLAYER_STATS_COUNT, 0 },
+    [PS_NEW_BROTHER_EXPLOSIVE_STRIKES] = { "Explosive Strikes", PS_CATEGORY_NEW_BROTHER,
+                                           PLAYER_STATS_COUNT, 0 },
+    [PS_NEW_BROTHER_SWIMMING_STROKES] = { "Swimming Strokes", PS_CATEGORY_NEW_BROTHER,
+                                          PLAYER_STATS_COUNT, 0 },
     [PS_DEFEATED_BY_BOWSER_1] = { "Defeated by Bowser 1", PS_CATEGORY_COMBAT, PLAYER_STATS_COUNT, 0 },
     [PS_DEFEATED_BY_BOWSER_2] = { "Defeated by Bowser 2", PS_CATEGORY_COMBAT, PLAYER_STATS_COUNT, 0 },
     [PS_DEFEATED_BY_BOWSER_3] = { "Defeated by Bowser 3", PS_CATEGORY_COMBAT, PLAYER_STATS_COUNT, 0 },
@@ -453,54 +349,68 @@ static u32 record_checksum(const void *record, u32 size) {
     return ~crc;
 }
 
-static s32 valid_record(const struct PlayerStatsSave *record, s32 file) {
-    return record->magic == PLAYER_STATS_MAGIC && record->version == PLAYER_STATS_SAVE_VERSION
-           && record->fileIndex == (u32) file && record->payloadSize == sizeof(struct PlayerStatsData)
-           && record->checksum == record_checksum(record, offsetof(struct PlayerStatsSave, checksum));
-}
+enum StatsRegion {
+    STATS_REGION_CURRENT,
+    STATS_REGION_LEGACY,
+};
 
-static s32 valid_v1_record(const struct PlayerStatsSaveV1 *record, s32 file) {
-    return record->magic == PLAYER_STATS_MAGIC && record->version == 1
-           && record->fileIndex == (u32) file && record->payloadSize == sizeof(struct PlayerStatsDataV1)
-           && record->checksum == record_checksum(record, offsetof(struct PlayerStatsSaveV1, checksum));
-}
-
-static s32 valid_v2_record(const struct PlayerStatsSaveV2 *record, s32 file) {
-    return record->magic == PLAYER_STATS_MAGIC && record->version == 2
-           && record->fileIndex == (u32) file && record->payloadSize == sizeof(struct PlayerStatsDataV2)
-           && record->checksum == record_checksum(record, offsetof(struct PlayerStatsSaveV2, checksum));
-}
-
-static s32 valid_v3_record(const struct PlayerStatsSaveV3 *record, s32 file) {
-    return record->magic == PLAYER_STATS_MAGIC && record->version == 3
-           && record->fileIndex == (u32) file && record->payloadSize == sizeof(struct PlayerStatsDataV3)
-           && record->checksum == record_checksum(record, offsetof(struct PlayerStatsSaveV3, checksum));
-}
-
-static s32 valid_v4_record(const struct PlayerStatsSaveV4 *record, s32 file) {
-    return record->magic == PLAYER_STATS_MAGIC && record->version == 4
-           && record->fileIndex == (u32) file && record->payloadSize == sizeof(struct PlayerStatsDataV4)
-           && record->checksum == record_checksum(record, offsetof(struct PlayerStatsSaveV4, checksum));
-}
-
-static s32 valid_v5_record(const struct PlayerStatsSaveV5 *record, s32 file) {
-    return record->magic == PLAYER_STATS_MAGIC && record->version == 5
-           && record->fileIndex == (u32) file && record->payloadSize == sizeof(struct PlayerStatsDataV5)
-           && record->checksum == record_checksum(record, offsetof(struct PlayerStatsSaveV5, checksum));
-}
-
-static s32 valid_v6_record(const struct PlayerStatsSaveV6 *record, s32 file) {
-    return record->magic == PLAYER_STATS_MAGIC && record->version == 6
-           && record->fileIndex == (u32) file && record->payloadSize == sizeof(struct PlayerStatsDataV6)
-           && record->checksum == record_checksum(record, offsetof(struct PlayerStatsSaveV6, checksum));
-}
-
-static s32 load_record(s32 file, u32 offset, void *data, u32 size) {
-    if (sRead == NULL || sRead(offset, data, size) != 0) {
+static s32 read_stats_bank(s32 file, s32 copy, enum StatsRegion region) {
+    struct PlayerStatsSave *record = &sSaveScratch[copy];
+    s32 legacy = region == STATS_REGION_LEGACY;
+    u32 offset = legacy ? legacy_record_offset(file, copy) : record_offset(file, copy);
+    u32 size = legacy ? PLAYER_STATS_LEGACY_READ_SIZE : sizeof(*record);
+    if (sRead == NULL || sRead(offset, record, size) != 0) {
         sLoadReadFailed[file] = 1;
         return 0;
     }
-    return 1;
+
+    u32 version = record->version;
+    if (record->magic != PLAYER_STATS_MAGIC || record->fileIndex != (u32) file || version == 0
+        || version > PLAYER_STATS_SAVE_VERSION
+        || (version <= PLAYER_STATS_LEGACY_LAST_VERSION) != legacy
+        || record->payloadSize != sStatsLayouts[version].payloadSize) {
+        return 0;
+    }
+    u32 crcOffset = offsetof(struct PlayerStatsSave, data) + record->payloadSize;
+    u32 checksum;
+    memcpy(&checksum, (const u8 *) record + crcOffset, sizeof(checksum));
+    return checksum == record_checksum(record, crcOffset);
+}
+
+static void restore_stats(s32 file, const struct PlayerStatsSave *record) {
+    struct PlayerStatsData *stats = &gPlayerStats[file];
+    sGeneration[file] = record->generation;
+    if (record->version == PLAYER_STATS_SAVE_VERSION) {
+        *stats = record->data;
+        return;
+    }
+
+    // Initialization zeroed the new counters. Copy only the three shipped prefixes.
+    u32 count = sStatsLayouts[record->version].count;
+    const u8 *values = (const u8 *) &record->data;
+    const u8 *levels = values + count * sizeof(u64);
+    const u8 *areas = levels + count * sizeof(u16);
+    memcpy(stats->values, values, count * sizeof(u64));
+    memcpy(stats->levels, levels, count * sizeof(u16));
+    memcpy(stats->areas, areas, count * sizeof(u8));
+}
+
+// Called with at least one valid bank. Preserve the original scan order on ties:
+// v7 through v3 in descending order, otherwise the first physical bank.
+static s32 newest_stats_copy(u8 copies) {
+    if (copies != PLAYER_STATS_BOTH_COPIES) {
+        return copies == 1 ? 0 : 1;
+    }
+    u32 first = sSaveScratch[0].version;
+    u32 second = sSaveScratch[1].version;
+    s32 preferred = second > PLAYER_STATS_LEGACY_LAST_VERSION && second > first;
+    s32 other = preferred ^ 1;
+    u32 generationDelta = sSaveScratch[other].generation - sSaveScratch[preferred].generation;
+    return (s32) generationDelta > 0 ? other : preferred;
+}
+
+void player_stats_set_write_guard(s32 (*guard)(s32 file)) {
+    sWriteGuard = guard;
 }
 
 void player_stats_init(PlayerStatsRead read, PlayerStatsWrite write) {
@@ -508,6 +418,7 @@ void player_stats_init(PlayerStatsRead read, PlayerStatsWrite write) {
     s32 copy;
     sRead = read;
     sWrite = write;
+    sWriteGuard = NULL;
     sActiveFile = -1;
     memset(gPlayerStats, 0, sizeof(gPlayerStats));
     memset(sDirty, 0, sizeof(sDirty));
@@ -518,132 +429,34 @@ void player_stats_init(PlayerStatsRead read, PlayerStatsWrite write) {
     memset(sCopiesToReplace, 0, sizeof(sCopiesToReplace));
     memset(sSelectedCopy, -1, sizeof(sSelectedCopy));
     for (file = 0; file < PLAYER_STATS_SAVE_FILES; file++) {
-        s32 legacySelected = 0;
-        u8 previousCopies = 0;
         for (copy = 0; copy < 2; copy++) {
-            struct PlayerStatsSave *record = &sSaveScratch[copy].current;
-            if (!load_record(file, record_offset(file, copy), record, sizeof(*record))
-                || !valid_record(record, file)) {
+            if (!read_stats_bank(file, copy, STATS_REGION_CURRENT)) {
                 continue;
             }
-            sCurrentFormatCopies[file] |= 1 << copy;
-            if (sSelectedCopy[file] >= 0 && (s32) (record->generation - sGeneration[file]) <= 0) {
-                continue;
-            }
-            gPlayerStats[file] = record->data;
-            sGeneration[file] = record->generation;
-            sSelectedCopy[file] = copy;
-        }
-        for (copy = 0; copy < 2; copy++) {
-            struct PlayerStatsSaveV6 *record = &sSaveScratch[copy].v6;
-            if (!load_record(file, record_offset(file, copy), record, sizeof(*record))
-                || !valid_v6_record(record, file)) {
-                continue;
-            }
-            previousCopies |= 1 << copy;
-            if (sCurrentFormatCopies[file] != 0
-                || (sSelectedCopy[file] >= 0 && (s32) (record->generation - sGeneration[file]) <= 0)) {
-                continue;
-            }
-            memset(&gPlayerStats[file], 0, sizeof(gPlayerStats[file]));
-            memcpy(gPlayerStats[file].values, record->data.values, sizeof(record->data.values));
-            memcpy(gPlayerStats[file].levels, record->data.levels, sizeof(record->data.levels));
-            memcpy(gPlayerStats[file].areas, record->data.areas, sizeof(record->data.areas));
-            sGeneration[file] = record->generation;
-            sSelectedCopy[file] = copy;
-        }
-        for (copy = 0; copy < 2; copy++) {
-            struct PlayerStatsSaveV5 *record = &sSaveScratch[copy].v5;
-            if (!load_record(file, record_offset(file, copy), record, sizeof(*record))
-                || !valid_v5_record(record, file)) {
-                continue;
-            }
-            previousCopies |= 1 << copy;
-            if (sCurrentFormatCopies[file] != 0
-                || (sSelectedCopy[file] >= 0 && (s32) (record->generation - sGeneration[file]) <= 0)) {
-                continue;
-            }
-            memset(&gPlayerStats[file], 0, sizeof(gPlayerStats[file]));
-            memcpy(gPlayerStats[file].values, record->data.values, sizeof(record->data.values));
-            memcpy(gPlayerStats[file].levels, record->data.levels, sizeof(record->data.levels));
-            memcpy(gPlayerStats[file].areas, record->data.areas, sizeof(record->data.areas));
-            sGeneration[file] = record->generation;
-            sSelectedCopy[file] = copy;
-        }
-        for (copy = 0; copy < 2; copy++) {
-            struct PlayerStatsSaveV4 *record = &sSaveScratch[copy].v4;
-            if (!load_record(file, record_offset(file, copy), record, sizeof(*record))
-                || !valid_v4_record(record, file)) {
-                continue;
-            }
-            previousCopies |= 1 << copy;
-            if (sCurrentFormatCopies[file] != 0
-                || (sSelectedCopy[file] >= 0 && (s32) (record->generation - sGeneration[file]) <= 0)) {
-                continue;
-            }
-            memset(&gPlayerStats[file], 0, sizeof(gPlayerStats[file]));
-            memcpy(gPlayerStats[file].values, record->data.values, sizeof(record->data.values));
-            memcpy(gPlayerStats[file].levels, record->data.levels, sizeof(record->data.levels));
-            memcpy(gPlayerStats[file].areas, record->data.areas, sizeof(record->data.areas));
-            sGeneration[file] = record->generation;
-            sSelectedCopy[file] = copy;
-        }
-        for (copy = 0; copy < 2; copy++) {
-            struct PlayerStatsSaveV3 *record = &sSaveScratch[copy].v3;
-            if (!load_record(file, record_offset(file, copy), record, sizeof(*record))
-                || !valid_v3_record(record, file)) {
-                continue;
-            }
-            previousCopies |= 1 << copy;
-            if (sCurrentFormatCopies[file] != 0
-                || (sSelectedCopy[file] >= 0 && (s32) (record->generation - sGeneration[file]) <= 0)) {
-                continue;
-            }
-            memset(&gPlayerStats[file], 0, sizeof(gPlayerStats[file]));
-            memcpy(gPlayerStats[file].values, record->data.values, sizeof(record->data.values));
-            memcpy(gPlayerStats[file].levels, record->data.levels, sizeof(record->data.levels));
-            memcpy(gPlayerStats[file].areas, record->data.areas, sizeof(record->data.areas));
-            sGeneration[file] = record->generation;
-            sSelectedCopy[file] = copy;
-        }
-        sCopiesToReplace[file] = previousCopies;
-        for (copy = 0; copy < 2; copy++) {
-            union PlayerStatsSaveScratch *scratch = &sSaveScratch[copy];
-            s32 v1;
-            if (!load_record(file, legacy_record_offset(file, copy), scratch, sizeof(scratch->v2))) {
-                continue;
-            }
-            v1 = valid_v1_record(&scratch->v1, file);
-            if (!v1 && !valid_v2_record(&scratch->v2, file)) {
-                continue;
-            }
-            sLegacyCopiesToRetire[file] |= 1 << copy;
-            // Any current copy owns this slot, even after erase or generation wrap.
-            if (sCurrentFormatCopies[file] != 0 || previousCopies != 0
-                || (legacySelected && (s32) (scratch->v2.generation - sGeneration[file]) <= 0)) {
-                continue;
-            }
-            memset(&gPlayerStats[file], 0, sizeof(gPlayerStats[file]));
-            if (v1) {
-                memcpy(gPlayerStats[file].values, scratch->v1.data.values,
-                       sizeof(scratch->v1.data.values));
-                memcpy(gPlayerStats[file].levels, scratch->v1.data.levels,
-                       sizeof(scratch->v1.data.levels));
-                memcpy(gPlayerStats[file].areas, scratch->v1.data.areas,
-                       sizeof(scratch->v1.data.areas));
+            if (sSaveScratch[copy].version == PLAYER_STATS_SAVE_VERSION) {
+                sCurrentFormatCopies[file] |= 1 << copy;
             } else {
-                memcpy(gPlayerStats[file].values, scratch->v2.data.values,
-                       sizeof(scratch->v2.data.values));
-                memcpy(gPlayerStats[file].levels, scratch->v2.data.levels,
-                       sizeof(scratch->v2.data.levels));
-                memcpy(gPlayerStats[file].areas, scratch->v2.data.areas,
-                       sizeof(scratch->v2.data.areas));
+                sCopiesToReplace[file] |= 1 << copy;
             }
-            sGeneration[file] = scratch->v2.generation;
-            legacySelected = 1;
         }
-        // Finish both new backups before retiring legacy data, including after reboot.
-        sDirty[file] = previousCopies != 0 || legacySelected || (sLegacyCopiesToRetire[file] != 0);
+        // A current record outranks all older formats, even after erase or generation wrap.
+        u8 copies = sCurrentFormatCopies[file] ? sCurrentFormatCopies[file] : sCopiesToReplace[file];
+        if (copies != 0) {
+            sSelectedCopy[file] = newest_stats_copy(copies);
+            restore_stats(file, &sSaveScratch[sSelectedCopy[file]]);
+        }
+
+        // Find every old header that must be retired before timing can reuse this space.
+        // A legacy copy never selects a write destination in the current region.
+        for (copy = 0; copy < 2; copy++) {
+            if (read_stats_bank(file, copy, STATS_REGION_LEGACY)) {
+                sLegacyCopiesToRetire[file] |= 1 << copy;
+            }
+        }
+        if (copies == 0 && sLegacyCopiesToRetire[file] != 0) {
+            restore_stats(file, &sSaveScratch[newest_stats_copy(sLegacyCopiesToRetire[file])]);
+        }
+        sDirty[file] = sCopiesToReplace[file] != 0 || sLegacyCopiesToRetire[file] != 0;
     }
 }
 
@@ -653,6 +466,41 @@ void player_stats_select_file(s32 fileIndex) {
 
 s32 player_stats_active_file(void) {
     return sActiveFile;
+}
+
+void player_stats_record_bowser_retry_defeat(s32 file, s32 fight) {
+    if (!valid_file(file) || fight < 0 || fight >= 3) {
+        return;
+    }
+    if (sBowserRetryDefeats[file][fight] <= BOWSER_RETRY_TAUNT_DEFEATS) {
+        sBowserRetryDefeats[file][fight]++;
+    }
+    // The one-time dialogue saturates before the opening dance becomes certain.
+    if (fight == 2 && sBowser3DancePercent[file] < 100) {
+        sBowser3DancePercent[file] += 5;
+    }
+}
+
+u8 player_stats_bowser3_dance_percent(void) {
+    return valid_file(sActiveFile) ? sBowser3DancePercent[sActiveFile] : 0;
+}
+
+void player_stats_reset_bowser3_dance(void) {
+    if (valid_file(sActiveFile)) {
+        sBowser3DancePercent[sActiveFile] = 0;
+    }
+}
+
+enum BowserRetryDialogue player_stats_take_bowser_retry_dialogue(s32 file, s32 fight) {
+    if (!valid_file(file) || fight < 0 || fight >= 3 || sBowserRetryDefeats[file][fight] == 0) {
+        return BOWSER_RETRY_ORIGINAL;
+    }
+    if (sBowserRetryDefeats[file][fight] == BOWSER_RETRY_TAUNT_DEFEATS) {
+        // Consume the line even if Mario leaves the next attempt alive.
+        sBowserRetryDefeats[file][fight]++;
+        return BOWSER_RETRY_TAUNT;
+    }
+    return BOWSER_RETRY_SKIP;
 }
 
 void player_stats_add(enum PlayerStatId id, u64 amount) {
@@ -680,14 +528,17 @@ void player_stats_record(enum PlayerStatId id, u64 value, u16 level, u8 area) {
 }
 
 s32 player_stats_checkpoint(s32 fileIndex) {
-    struct PlayerStatsSave *record = &sSaveScratch[0].current;
-    struct PlayerStatsSave *verify = &sSaveScratch[1].current;
+    struct PlayerStatsSave *record = &sSaveScratch[0];
+    struct PlayerStatsSave *verify = &sSaveScratch[1];
     s32 copy;
     if (!valid_file(fileIndex)) {
         return 0;
     }
     if (!sDirty[fileIndex]) {
         return 1;
+    }
+    if (sWriteGuard != NULL && !sWriteGuard(fileIndex)) {
+        return 0;
     }
     // Unread totals stay protected until a successful reload or explicit replacement.
     if (sWrite == NULL || sRead == NULL || sLoadReadFailed[fileIndex]) {
@@ -717,14 +568,17 @@ s32 player_stats_checkpoint(s32 fileIndex) {
         s32 legacy;
         // Keep old backups until both larger records have passed readback verification.
         // Retiring them also prevents erased/copied histories returning on CRC failure.
-        memset(record, 0, 16);
+        memset(record, 0, PLAYER_STATS_LEGACY_RETIRE_SIZE);
         for (legacy = 0; legacy < 2; legacy++) {
             if (!(sLegacyCopiesToRetire[fileIndex] & (1 << legacy))) {
                 continue;
             }
-            if (sWrite(legacy_record_offset(fileIndex, legacy), record, 16) != 0
-                || sRead(legacy_record_offset(fileIndex, legacy), verify, 16) != 0
-                || memcmp(record, verify, 16) != 0) {
+            if (sWrite(legacy_record_offset(fileIndex, legacy), record, PLAYER_STATS_LEGACY_RETIRE_SIZE)
+                    != 0
+                || sRead(legacy_record_offset(fileIndex, legacy), verify,
+                         PLAYER_STATS_LEGACY_RETIRE_SIZE)
+                       != 0
+                || memcmp(record, verify, PLAYER_STATS_LEGACY_RETIRE_SIZE) != 0) {
                 return 0;
             }
             sLegacyCopiesToRetire[fileIndex] &= ~(1 << legacy);
@@ -750,13 +604,21 @@ s32 player_stats_retire_legacy(s32 fileIndex) {
            && !sLegacyCopiesToRetire[fileIndex] && !sCopiesToReplace[fileIndex];
 }
 
+// Replacement starts a fresh retry history and authorizes overwriting both banks.
+// A failed checkpoint leaves the remaining banks marked for retry.
+static void replace_stats_history(s32 file) {
+    sBowser3DancePercent[file] = 0;
+    memset(sBowserRetryDefeats[file], 0, sizeof(sBowserRetryDefeats[file]));
+    sDirty[file] = 1;
+    sCopiesToReplace[file] = PLAYER_STATS_BOTH_COPIES;
+    sLoadReadFailed[file] = 0;
+    player_stats_checkpoint(file);
+}
+
 void player_stats_erase(s32 fileIndex) {
     if (valid_file(fileIndex)) {
         memset(&gPlayerStats[fileIndex], 0, sizeof(gPlayerStats[fileIndex]));
-        sDirty[fileIndex] = 1;
-        sCopiesToReplace[fileIndex] = PLAYER_STATS_BOTH_COPIES;
-        sLoadReadFailed[fileIndex] = 0;
-        player_stats_checkpoint(fileIndex);
+        replace_stats_history(fileIndex);
     }
 }
 
@@ -767,10 +629,7 @@ s32 player_stats_can_copy(s32 source) {
 void player_stats_copy(s32 source, s32 destination) {
     if (player_stats_can_copy(source) && valid_file(destination) && source != destination) {
         gPlayerStats[destination] = gPlayerStats[source];
-        sDirty[destination] = 1;
-        sCopiesToReplace[destination] = PLAYER_STATS_BOTH_COPIES;
-        sLoadReadFailed[destination] = 0;
-        player_stats_checkpoint(destination);
+        replace_stats_history(destination);
     }
 }
 

@@ -5,6 +5,11 @@
 // 0x0600E290
 
 // 0x0600E2A8
+#ifdef PHYSICS_LAB_SHARED_ENEMY_TEXTURES
+#include "texture_storage_alias.h"
+TEXTURE_STORAGE_ALIAS(bub_seg6_texture_0600E2A8, bubba_seg5_texture_05001408);
+TEXTURE_STORAGE_ALIAS(bub_seg6_texture_0600EAA8, bubba_seg5_texture_05001C08);
+#else
 ALIGNED8 static const Texture bub_seg6_texture_0600E2A8[] = {
 #include "actors/bub/bub_eye_border.rgba16.inc.c"
 };
@@ -13,6 +18,7 @@ ALIGNED8 static const Texture bub_seg6_texture_0600E2A8[] = {
 ALIGNED8 static const Texture bub_seg6_texture_0600EAA8[] = {
 #include "actors/bub/bub_fins.rgba16.inc.c"
 };
+#endif
 
 // 0x0600F2A8
 ALIGNED8 static const Texture bub_seg6_texture_0600F2A8[] = {

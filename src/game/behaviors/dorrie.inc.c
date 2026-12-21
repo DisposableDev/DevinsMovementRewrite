@@ -8,12 +8,8 @@ void dorrie_raise_head(void) {
     f32 xzDisp = 440.0f * (coss(o->oDorrieNeckAngle) - coss(startAngle));
     f32 yDisp = 440.0f * (sins(o->oDorrieNeckAngle) - sins(startAngle));
 
-    vec3f_set(
-        gMarioState->pos,
-        gMarioObject->oPosX + (xzDisp * sins(o->oMoveAngleYaw)),
-        gMarioObject->oPosY - yDisp,
-        gMarioObject->oPosZ + (xzDisp * coss(o->oMoveAngleYaw))
-    );
+    vec3f_set(gMarioState->pos, gMarioObject->oPosX + (xzDisp * sins(o->oMoveAngleYaw)),
+              gMarioObject->oPosY - yDisp, gMarioObject->oPosZ + (xzDisp * coss(o->oMoveAngleYaw)));
 }
 
 void dorrie_act_move(void) {
@@ -36,7 +32,7 @@ void dorrie_act_move(void) {
             targetSpeed = 10;
         } else {
             s16 circularTurn = 0x4000 - atan2s(2000.0f, o->oDorrieDistToHome - 2000.0f);
-            if ((s16)(o->oMoveAngleYaw - o->oDorrieAngleToHome) < 0) {
+            if ((s16) (o->oMoveAngleYaw - o->oDorrieAngleToHome) < 0) {
                 circularTurn = -circularTurn;
             }
 
@@ -46,7 +42,7 @@ void dorrie_act_move(void) {
 
         obj_forward_vel_approach(targetSpeed, 0.5f);
         o->oDorrieYawVel =
-            approach_s16_symmetric(o->oDorrieYawVel, (s16)(targetYaw - o->oMoveAngleYaw) / 50, 5);
+            approach_s16_symmetric(o->oDorrieYawVel, (s16) (targetYaw - o->oMoveAngleYaw) / 50, 5);
         o->oMoveAngleYaw += o->oDorrieYawVel;
     }
 
@@ -109,7 +105,8 @@ void bhv_dorrie_update(void) {
         o->oDorrieDistToHome = cur_obj_lateral_dist_to_home();
 
         // Shift dorrie's bounds to account for her neck
-        f32 boundsShift = 440.0f * coss(o->oDorrieNeckAngle) * coss(o->oMoveAngleYaw - o->oDorrieAngleToHome);
+        f32 boundsShift =
+            440.0f * coss(o->oDorrieNeckAngle) * coss(o->oMoveAngleYaw - o->oDorrieAngleToHome);
 
         if (clamp_f32(&o->oDorrieDistToHome, 1650.0f + boundsShift, 2300.0f + boundsShift)) {
             o->oPosX = o->oHomeX - o->oDorrieDistToHome * sins(o->oDorrieAngleToHome);
@@ -117,6 +114,9 @@ void bhv_dorrie_update(void) {
         }
 
         o->oDorrieGroundPounded = cur_obj_is_mario_ground_pounding_platform();
+        if (o->oDorrieGroundPounded) {
+            game_timing_note_combat_damage(game_options_active_file());
+        }
 
         if (gMarioObject->platform == o || o->oDorrieGroundPounded) {
             maxOffsetY = -17.0f;

@@ -208,34 +208,110 @@ void bhv_metal_cap_loop(void) {
     cap_despawn();
 }
 
+static s32 normal_cap_place_on_floor(f32 x, f32 probeY, f32 z, f32 minY) {
+    struct Surface *floor;
+    f32 y = find_floor(x, probeY, z, &floor);
+    if (floor == NULL || y < minY || floor->normal.y <= 0.5f || SURFACE_IS_UNSAFE(floor->type)
+        || floor->type == SURFACE_DEATH_PLANE || floor->type == SURFACE_VERTICAL_WIND) {
+        return FALSE;
+    }
+
+    vec3f_set(&o->oPosVec, x, y, z);
+    o->oFloor = floor;
+    o->oFloorHeight = y;
+    o->oAction = CAP_ACT_MOVE;
+    o->oForwardVel = 0.0f;
+    o->oVelX = 0.0f;
+    o->oVelY = 0.0f;
+    o->oVelZ = 0.0f;
+    o->oFaceAnglePitch = 0;
+    o->oFaceAngleRoll = 0;
+    o->oGraphYOffset = 0.0f;
+    o->oCapDoScaleVertically = FALSE;
+    // A recovered cap can rest on a submerged floor without floating up from it.
+    o->oBuoyancy = 1.0f;
+    cur_obj_scale(1.0f);
+    cur_obj_enable_rendering();
+    cur_obj_become_tangible();
+    save_file_clear_flags(SAVE_FLAG_CAP_ON_KLEPTO | SAVE_FLAG_CAP_ON_UKIKI
+                          | SAVE_FLAG_CAP_ON_MR_BLIZZARD);
+    save_file_set_cap_pos(o->oPosX, o->oPosY, o->oPosZ);
+    return TRUE;
+}
+
+static void normal_cap_recover_at_spawn(s32 searchEntrance) {
+    static const struct {
+        s16 level;
+        Vec3s position;
+    } areaOneSpawns[] = {
+        { LEVEL_DDD, { -2500, -5119, -1920 } }, // Flat channel floor outside the whirlpool's pull.
+        { LEVEL_TOTWC, { -850, -2047, 100 } },  // Entrance-facing side of the switch platform.
+        { LEVEL_WDW, { 3395, 1280, 1080 } },    // Raised ledge beside the entrance.
+    };
+    // Prefer a nearby spot at entrance height before looking below an aerial entrance.
+    static const Vec2s directions[] = {
+        { 1, 0 }, { -1, 0 }, { 0, 1 }, { 0, -1 }, { 1, 1 }, { -1, 1 }, { 1, -1 }, { -1, -1 },
+    };
+    const f32 *spawn = gMarioState->capRecoverySpawn;
+    if (searchEntrance) {
+        if (gCurrAreaIndex == 1) {
+            for (u32 i = 0; i < ARRAY_COUNT(areaOneSpawns); i++) {
+                const s16 *pos = areaOneSpawns[i].position;
+                if (gCurrLevelNum == areaOneSpawns[i].level
+                    && normal_cap_place_on_floor(pos[0], pos[1] - FIND_FLOOR_BUFFER + 16.0f, pos[2],
+                                                 pos[1] - 16.0f)) {
+                    return;
+                }
+            }
+        }
+        for (s32 pass = 0; pass < 2; pass++) {
+            f32 minY = pass == 0 ? spawn[1] - 500.0f : FLOOR_LOWER_LIMIT;
+            s32 maxRadius = pass == 0 ? 180 : 1440;
+            for (s32 radius = 180; radius <= maxRadius; radius *= 2) {
+                for (u32 i = 0; i < ARRAY_COUNT(directions); i++) {
+                    f32 x = spawn[0] + radius * directions[i][0];
+                    f32 z = spawn[2] + radius * directions[i][1];
+                    if (normal_cap_place_on_floor(x, spawn[1] + 100.0f, z, minY)) {
+                        return;
+                    }
+                }
+                if (radius == 180
+                    && normal_cap_place_on_floor(spawn[0], spawn[1] + 100.0f, spawn[2], minY)) {
+                    return;
+                }
+            }
+        }
+    }
+
+    // If the entrance has no suitable floor, wait for Mario to reach one.
+    const f32 *pos = gMarioState->pos;
+    if (!normal_cap_place_on_floor(pos[0], pos[1] - FIND_FLOOR_BUFFER + 4.0f, pos[2], pos[1] - 4.0f)) {
+        o->oAction = CAP_ACT_RECOVER_AT_SPAWN;
+        cur_obj_disable_rendering();
+        cur_obj_become_intangible();
+    }
+}
+
 void bhv_normal_cap_init(void) {
+    // A power-up cap can clear this object before its first update.
+    if (o->activeFlags == ACTIVE_FLAG_DEACTIVATED) {
+        return;
+    }
+
     o->oGravity = 0.7f;
     o->oFriction = 0.89f;
     o->oBuoyancy = 0.9f;
     o->oOpacity = 255;
 
-    save_file_set_cap_pos(o->oPosX, o->oPosY, o->oPosZ);
-}
-
-void normal_cap_set_save_flags(void) {
-    save_file_clear_flags(SAVE_FLAG_CAP_ON_GROUND);
-
-    switch (gCurrCourseNum) {
-        case COURSE_SSL:
-            save_file_set_flags(SAVE_FLAG_CAP_ON_KLEPTO);
-            break;
-
-        case COURSE_SL:
-            save_file_set_flags(SAVE_FLAG_CAP_ON_MR_BLIZZARD);
-            break;
-
-        case COURSE_TTM:
-            save_file_set_flags(SAVE_FLAG_CAP_ON_UKIKI);
-            break;
-
-        default:
-            save_file_set_flags(SAVE_FLAG_CAP_ON_KLEPTO);
-            break;
+    if (o->oAction == CAP_ACT_RESTORE_SAVED) {
+        if (!normal_cap_place_on_floor(o->oPosX, o->oPosY - FIND_FLOOR_BUFFER + 4.0f, o->oPosZ,
+                                       FLOOR_LOWER_LIMIT)) {
+            normal_cap_recover_at_spawn(TRUE);
+        }
+    } else if (o->oAction == CAP_ACT_RECOVER_AT_SPAWN) {
+        normal_cap_recover_at_spawn(TRUE);
+    } else {
+        save_file_set_cap_pos(o->oPosX, o->oPosY, o->oPosZ);
     }
 }
 
@@ -326,6 +402,10 @@ void bhv_normal_cap_loop(void) {
     if (o->activeFlags == ACTIVE_FLAG_DEACTIVATED) {
         return;
     }
+    if (o->oAction == CAP_ACT_RECOVER_AT_SPAWN) {
+        normal_cap_recover_at_spawn(o->oTimer != 0 && o->oTimer % 30 == 0);
+        return;
+    }
 
     // Resolve collection before movement can sink the cap and save it as lost again.
     if (cap_set_hitbox()) {
@@ -333,6 +413,7 @@ void bhv_normal_cap_loop(void) {
         return;
     }
 
+    s32 activeFlags = o->activeFlags;
     switch (o->oAction) {
         case CAP_ACT_MOVE:
             normal_cap_act_0();
@@ -344,14 +425,29 @@ void bhv_normal_cap_loop(void) {
             break;
     }
 
-    if ((s32) o->oForwardVel != 0) {
+    // object_step can bounce at an unsupported projected position. Test the
+    // actual position in that case so a cap suspended over the void is recovered.
+    struct Surface *floor = sObjFloor;
+    f32 floorHeight = o->oFloorHeight;
+    if (floor == NULL && o->activeFlags != ACTIVE_FLAG_DEACTIVATED) {
+        floorHeight = find_floor(o->oPosX, o->oPosY, o->oPosZ, &floor);
+    }
+    // A death barrier can catch a cap before object_step reports it as grounded.
+    s32 atDeathBarrier = floor != NULL
+                         && (floor->type == SURFACE_DEATH_PLANE || floor->type == SURFACE_VERTICAL_WIND)
+                         && o->oPosY <= floorHeight + 37.0f;
+    if (atDeathBarrier) {
+        sObjFloor = floor;
+        if (normal_cap_return_to_bowser_arena()) {
+            return;
+        }
+    }
+    if (o->activeFlags == ACTIVE_FLAG_DEACTIVATED || floor == NULL || atDeathBarrier) {
+        o->activeFlags = activeFlags;
+        normal_cap_recover_at_spawn(TRUE);
+    } else if ((s32) o->oForwardVel != 0) {
         save_file_set_cap_pos(o->oPosX, o->oPosY, o->oPosZ);
     }
-
-    if (o->activeFlags == ACTIVE_FLAG_DEACTIVATED) {
-        normal_cap_set_save_flags();
-    }
-
 }
 
 void bhv_vanish_cap_init(void) {

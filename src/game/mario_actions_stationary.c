@@ -3,7 +3,6 @@
 #include "sm64.h"
 #include "game_options.h"
 #include "mario_actions_stationary.h"
-#include "mario_actions_object.h"
 #include "mario_actions_airborne.h"
 #include "mario_actions_moving.h"
 #include "mario_punch.h"
@@ -16,7 +15,7 @@
 #include "interaction.h"
 #include "level_update.h"
 #include "mario.h"
-#include "mario_he_thicc.h"
+#include "mario_new_brother.h"
 #include "mario_character.h"
 #include "mario_dab.h"
 #include "mario_spin_dizzy.h"
@@ -38,7 +37,7 @@ s32 check_common_idle_cancels(struct MarioState *m) {
     }
 
     if (m->input & INPUT_A_PRESSED) {
-        if ((m->input & INPUT_Z_DOWN) && m->zHeldFrames == 1) {
+        if ((m->input & INPUT_Z_DOWN) && m->zHeldFrames == 1 && MARIO_ALLOWS_BACKWARD_MOVE(m)) {
             return set_jumping_action(m, ACT_BACKFLIP, 0);
         }
         return set_jumping_action(m, ACT_JUMP, 0);
@@ -56,6 +55,7 @@ s32 check_common_idle_cancels(struct MarioState *m) {
         return set_mario_action(m, ACT_FIRST_PERSON, 0);
     }
 
+    // Honor the delayed Z press before movement/attack; steady held Z keeps their priority.
     if (m->zCrouchBuffered && m->zHeldFrames >= 1) {
         m->zCrouchBuffered = FALSE;
         return set_mario_action(m, absf(m->forwardVel) >= 1.0f ? ACT_CROUCH_SLIDE : ACT_START_CROUCHING,
@@ -87,7 +87,7 @@ s32 check_common_hold_idle_cancels(struct MarioState *m) {
 
     if (m->heldObj->oInteractionSubtype & INT_SUBTYPE_DROP_IMMEDIATELY) {
         m->heldObj->oInteractionSubtype =
-            (s32)(m->heldObj->oInteractionSubtype & ~INT_SUBTYPE_DROP_IMMEDIATELY);
+            (s32) (m->heldObj->oInteractionSubtype & ~INT_SUBTYPE_DROP_IMMEDIATELY);
         return set_mario_action(m, ACT_PLACING_DOWN, 0);
     }
 
@@ -112,7 +112,7 @@ s32 check_common_hold_idle_cancels(struct MarioState *m) {
         return set_mario_action(m, ACT_HOLD_WALKING, 0);
     }
 
-    if (m->input & INPUT_B_PRESSED) {
+    if ((m->input & INPUT_B_PRESSED) || m->objectThrowInputFrames != 0) {
         return set_mario_action(m, ACT_THROWING, 0);
     }
 
@@ -133,7 +133,7 @@ s32 act_idle(struct MarioState *m) {
         return set_mario_action(m, ACT_COUGHING, 0);
     }
 
-    if (!(m->actionArg & 1) && m->health < 0x300) {
+    if (!(m->actionArg & 1) && m->health < 3) {
         return set_mario_action(m, ACT_PANTING, 0);
     }
 
@@ -150,9 +150,9 @@ s32 act_idle(struct MarioState *m) {
         s32 capless = !(m->flags & MARIO_CAPS);
         s32 cold = (m->area->terrainType & TERRAIN_MASK) == TERRAIN_SNOW;
         s32 sleepDelay;
-        s32 heThicc = mario_character_palette() == MARIO_PALETTE_HE_THICC;
-        if (heThicc) {
-            sleepDelay = HE_THICC_IDLE_SLEEP_FRAMES;
+        s32 heNewBrother = mario_character_palette() == MARIO_PALETTE_NEW_BROTHER;
+        if (heNewBrother) {
+            sleepDelay = NEW_BROTHER_IDLE_SLEEP_FRAMES;
             cold = FALSE;
         } else if (cold) {
             sleepDelay = capless ? IDLE_SHIVER_DELAY_CAPLESS_FRAMES : IDLE_SHIVER_DELAY_CAPPED_FRAMES;
@@ -167,7 +167,7 @@ s32 act_idle(struct MarioState *m) {
                 m->pos[1] - find_floor_height_relative_polar(m, -0x8000, 60.0f);
             if (deltaYOfFloorBehindMario >= -24.0f && deltaYOfFloorBehindMario <= 24.0f) {
                 set_mario_action(m, cold ? ACT_SHIVERING : ACT_START_SLEEPING, 0);
-                if (heThicc) {
+                if (heNewBrother) {
                     m->actionState = ACT_STATE_START_SLEEPING_YAWN;
                 }
                 return TRUE;
@@ -268,7 +268,8 @@ s32 act_start_sleeping(struct MarioState *m) {
 
     play_anim_sound(m, ACT_STATE_START_SLEEPING_SCRATCH, 41, SOUND_ACTION_PAT_BACK);
     play_anim_sound(m, ACT_STATE_START_SLEEPING_SCRATCH, 49, SOUND_ACTION_PAT_BACK);
-    play_anim_sound(m, ACT_STATE_START_SLEEPING_SITTING, 15, m->terrainSoundAddend + SOUND_ACTION_TERRAIN_BODY_HIT_GROUND);
+    play_anim_sound(m, ACT_STATE_START_SLEEPING_SITTING, 15,
+                    m->terrainSoundAddend + SOUND_ACTION_TERRAIN_BODY_HIT_GROUND);
 
     if (is_anim_at_end(m)) {
         m->actionState++;
@@ -340,12 +341,17 @@ s32 act_sleeping(struct MarioState *m) {
             break;
 
         case ACT_SLEEPING_STATE_LYING:
-            animFrame = set_mario_animation(m, MARIO_ANIM_SLEEP_LYING);
+            set_mario_animation(m, MARIO_ANIM_SLEEP_LYING);
             play_sound_if_no_flag(m, SOUND_MARIO_SNORING3, MARIO_ACTION_SOUND_PLAYED);
             break;
     }
     return FALSE;
 }
+
+// Recovery counts gameplay updates; animation acceleration uses 16.16 fixed point.
+#define MARIO_WAKE_CAPPED_RECOVERY_UPDATES 20
+#define MARIO_WAKE_CAPLESS_RECOVERY_UPDATES 40
+#define MARIO_WAKE_CAPLESS_ANIM_ACCEL 0x8000
 
 s32 act_waking_up(struct MarioState *m) {
     if (!m->actionTimer) {
@@ -371,7 +377,8 @@ s32 act_waking_up(struct MarioState *m) {
 
     m->actionTimer++;
 
-    if (m->actionTimer > (m->actionState ? 40 : 20)) {
+    if (m->actionTimer
+        > (m->actionState ? MARIO_WAKE_CAPLESS_RECOVERY_UPDATES : MARIO_WAKE_CAPPED_RECOVERY_UPDATES)) {
         return set_mario_action(m, ACT_IDLE, 0);
     }
 
@@ -379,7 +386,7 @@ s32 act_waking_up(struct MarioState *m) {
 
     s32 animation = !m->actionArg ? MARIO_ANIM_WAKE_FROM_SLEEP : MARIO_ANIM_WAKE_FROM_LYING;
     if (m->actionState) {
-        set_mario_anim_with_accel(m, animation, 0x8000);
+        set_mario_anim_with_accel(m, animation, MARIO_WAKE_CAPLESS_ANIM_ACCEL);
     } else {
         set_mario_animation(m, animation);
     }
@@ -444,6 +451,9 @@ s32 act_shivering(struct MarioState *m) {
 s32 act_coughing(struct MarioState *m) {
     s32 animFrame;
     if (m->actionArg == ACT_ARG_COUGHING_SHALLOW_WATER) {
+        if (!game_options_get(GO_SHALLOW_WATER_DROWNING)) {
+            return set_mario_action(m, ACT_IDLE, 0);
+        }
         u32 savedInput = m->input;
         m->input &= ~(INPUT_NONZERO_ANALOG | INPUT_A_PRESSED | INPUT_B_PRESSED | INPUT_Z_DOWN
                       | INPUT_Z_PRESSED | INPUT_FIRST_PERSON);
@@ -517,12 +527,13 @@ s32 act_hold_heavy_idle(struct MarioState *m) {
         return set_mario_action(m, ACT_HOLD_HEAVY_WALKING, 0);
     }
 
-    if (m->input & INPUT_B_PRESSED) {
+    if ((m->input & INPUT_B_PRESSED) || m->objectThrowInputFrames != 0) {
         return set_mario_action(m, ACT_HEAVY_THROW, 0);
     }
 
     if (coasting_ground_step(m) == GROUND_STEP_LEFT_GROUND) {
         drop_and_set_mario_action(m, ACT_FREEFALL, 0);
+        // The ground step already ran; defer air movement to the next update.
         return FALSE;
     }
     set_mario_animation(m, MARIO_ANIM_IDLE_HEAVY_OBJ);
@@ -587,7 +598,7 @@ s32 act_crouching(struct MarioState *m) {
             && m->controller->stickMag > 0.0f && (m->input & INPUT_Z_DOWN)) {
             return set_jumping_action(m, ACT_LONG_JUMP, 0);
         }
-        return set_jumping_action(m, ACT_BACKFLIP, 0);
+        return set_jumping_action(m, MARIO_ALLOWS_BACKWARD_MOVE(m) ? ACT_BACKFLIP : ACT_JUMP, 0);
     }
 
     if (m->input & INPUT_OFF_FLOOR) {
@@ -606,8 +617,8 @@ s32 act_crouching(struct MarioState *m) {
         return set_mario_action(m, ACT_STOP_CROUCHING, 0);
     }
 
-    if (m->input & INPUT_B_PRESSED) {
-        return start_stationary_crouch_attack(m);
+    if ((m->input & INPUT_B_PRESSED) && start_stationary_crouch_attack(m)) {
+        return TRUE;
     }
 
     // Keep the brief chain window in crouching instead of immediately crawling.
@@ -617,6 +628,7 @@ s32 act_crouching(struct MarioState *m) {
 
     if (coasting_ground_step(m) == GROUND_STEP_LEFT_GROUND) {
         set_mario_action(m, ACT_FREEFALL, 0);
+        // The ground step already ran; defer air movement to the next update.
         return FALSE;
     }
     set_mario_animation(m, MARIO_ANIM_CROUCHING);
@@ -628,7 +640,7 @@ s32 act_panting(struct MarioState *m) {
         return set_mario_action(m, ACT_SHOCKWAVE_BOUNCE, 0);
     }
 
-    if (m->health >= 0x500) {
+    if (m->health >= 5) {
         return set_mario_action(m, ACT_IDLE, 0);
     }
 
@@ -655,7 +667,7 @@ s32 act_hold_panting_unused(struct MarioState *m) {
         return drop_and_set_mario_action(m, ACT_SHOCKWAVE_BOUNCE, 0);
     }
 
-    if (m->health >= 0x500) {
+    if (m->health >= 5) {
         return set_mario_action(m, ACT_HOLD_IDLE, 0);
     }
 
@@ -687,6 +699,23 @@ s32 act_braking_stop(struct MarioState *m) {
 }
 
 s32 act_butt_slide_stop(struct MarioState *m) {
+    if (m->prevAction == ACT_GROUND_POUND_LAND) {
+        if (!(m->input & (INPUT_STOMPED | INPUT_OFF_FLOOR | INPUT_FIRST_PERSON))) {
+            if (m->automaticAFrames > 0 && !(m->input & INPUT_A_PRESSED)) {
+                m->input |= INPUT_A_PRESSED;
+                m->landingJumpBufferedEdge = TRUE;
+            }
+            if (m->automaticBFrames > 0) {
+                m->input |= INPUT_B_PRESSED;
+            }
+            if (m->automaticZFrames > 0) {
+                m->input |= INPUT_Z_DOWN;
+            }
+        }
+        m->automaticAFrames = 0;
+        m->automaticBFrames = 0;
+        m->automaticZFrames = 0;
+    }
     if (check_common_landing_cancels(m, ACT_JUMP)) {
         return TRUE;
     }
@@ -729,6 +758,8 @@ s32 act_slide_kick_slide_stop(struct MarioState *m) {
     return FALSE;
 }
 
+#define MARIO_CROUCH_START_ANIM_FRAME 2
+
 s32 act_start_crouching(struct MarioState *m) {
     if (m->input & INPUT_STOMPED) {
         return set_mario_action(m, ACT_SHOCKWAVE_BOUNCE, 0);
@@ -739,15 +770,15 @@ s32 act_start_crouching(struct MarioState *m) {
     }
 
     if (m->input & INPUT_A_PRESSED) {
-        return set_jumping_action(m, ACT_BACKFLIP, 0);
+        return set_jumping_action(m, MARIO_ALLOWS_BACKWARD_MOVE(m) ? ACT_BACKFLIP : ACT_JUMP, 0);
     }
 
     if (m->input & INPUT_ABOVE_SLIDE) {
         return set_mario_action(m, ACT_BEGIN_SLIDING, 0);
     }
 
-    if (m->input & INPUT_B_PRESSED) {
-        return start_stationary_crouch_attack(m);
+    if ((m->input & INPUT_B_PRESSED) && start_stationary_crouch_attack(m)) {
+        return TRUE;
     }
 
     if (!(m->input & INPUT_Z_DOWN) || (m->input & INPUT_FIRST_PERSON)) {
@@ -756,13 +787,14 @@ s32 act_start_crouching(struct MarioState *m) {
 
     if (coasting_ground_step(m) == GROUND_STEP_LEFT_GROUND) {
         set_mario_action(m, ACT_FREEFALL, 0);
+        // The ground step already ran; defer air movement to the next update.
         return FALSE;
     }
     // Skip only a fresh standing entry; a stopped slide retains its current pose.
     s32 startingAnimation = m->marioObj->header.gfx.animInfo.animID != MARIO_ANIM_START_CROUCHING;
     set_mario_animation(m, MARIO_ANIM_START_CROUCHING);
     if (startingAnimation) {
-        set_anim_to_frame(m, 2);
+        set_anim_to_frame(m, MARIO_CROUCH_START_ANIM_FRAME);
     }
     if (is_anim_at_end(m)) {
         // Finish lowering from standing before the crouch-to-crawl animation.
@@ -770,6 +802,10 @@ s32 act_start_crouching(struct MarioState *m) {
     }
     return FALSE;
 }
+
+#define MARIO_CROUCH_STOP_CANCEL_EARLY_FRAMES 7
+#define MARIO_CRAWL_START_LONG_JUMP_END_FRAME 4
+#define MARIO_CRAWL_STOP_CONTROL_FRAME 2
 
 s32 act_stop_crouching(struct MarioState *m) {
     if (m->input & INPUT_STOMPED) {
@@ -792,14 +828,16 @@ s32 act_stop_crouching(struct MarioState *m) {
                         & (INPUT_A_PRESSED | INPUT_B_PRESSED | INPUT_NONZERO_ANALOG | INPUT_FIRST_PERSON
                            | INPUT_Z_DOWN);
     if (is_anim_past_end(m)
-        || (standingInput && animInfo->animFrame >= animInfo->curAnim->loopEnd - 7)) {
+        || (standingInput
+            && animInfo->animFrame
+                   >= animInfo->curAnim->loopEnd - MARIO_CROUCH_STOP_CANCEL_EARLY_FRAMES)) {
         // Standing inputs open at animation frame 3 (player frame 4), without
         // shortening an uninterrupted stand-up or taking a second ground step.
         return set_mario_action(m, m->forwardVel != 0.0f ? ACT_DECELERATING : ACT_IDLE, 0);
     }
 
     if (m->input & INPUT_A_PRESSED) {
-        return set_jumping_action(m, ACT_BACKFLIP, 0);
+        return set_jumping_action(m, MARIO_ALLOWS_BACKWARD_MOVE(m) ? ACT_BACKFLIP : ACT_JUMP, 0);
     }
 
     if (m->input & INPUT_ABOVE_SLIDE) {
@@ -816,6 +854,7 @@ s32 act_stop_crouching(struct MarioState *m) {
 
     if (coasting_ground_step(m) == GROUND_STEP_LEFT_GROUND) {
         set_mario_action(m, ACT_FREEFALL, 0);
+        // The ground step already ran; defer air movement to the next update.
         return FALSE;
     }
     return FALSE;
@@ -841,7 +880,7 @@ s32 act_start_crawling(struct MarioState *m) {
     struct AnimInfo *animInfo = &m->marioObj->header.gfx.animInfo;
     if ((m->input & INPUT_A_PRESSED) && m->controller->stickMag >= MARIO_STRONG_STICK_THRESHOLD
         && animInfo->animID == MARIO_ANIM_START_CRAWLING && animInfo->animFrame >= 0
-        && animInfo->animFrame < 4) {
+        && animInfo->animFrame < MARIO_CRAWL_START_LONG_JUMP_END_FRAME) {
         return set_jumping_action(m, ACT_LONG_JUMP, 0);
     }
 
@@ -851,6 +890,7 @@ s32 act_start_crawling(struct MarioState *m) {
 
     if (coasting_ground_step(m) == GROUND_STEP_LEFT_GROUND) {
         set_mario_action(m, ACT_FREEFALL, 0);
+        // The ground step already ran; defer air movement to the next update.
         return FALSE;
     }
     set_mario_animation(m, MARIO_ANIM_START_CRAWLING);
@@ -875,7 +915,7 @@ s32 act_stop_crawling(struct MarioState *m) {
     }
 
     set_mario_animation(m, MARIO_ANIM_STOP_CRAWLING);
-    if (m->marioObj->header.gfx.animInfo.animFrame >= 2
+    if (m->marioObj->header.gfx.animInfo.animFrame >= MARIO_CRAWL_STOP_CONTROL_FRAME
         && ((m->input & (INPUT_A_PRESSED | INPUT_B_PRESSED | INPUT_NONZERO_ANALOG | INPUT_FIRST_PERSON))
             || !(m->input & INPUT_Z_DOWN))) {
         // Redispatch through the legal crouching or standing controls on this update.
@@ -888,6 +928,7 @@ s32 act_stop_crawling(struct MarioState *m) {
 
     if (coasting_ground_step(m) == GROUND_STEP_LEFT_GROUND) {
         set_mario_action(m, ACT_FREEFALL, 0);
+        // The ground step already ran; defer air movement to the next update.
         return FALSE;
     }
     if (is_anim_past_end(m)) {
@@ -906,8 +947,7 @@ s32 act_shockwave_bounce(struct MarioState *m) {
             return hurt_and_set_mario_action(m, ACT_SHOCKED, 0, 4);
         }
         if (m->actionTimer == 0 && (m->marioObj->oInteractStatus & INT_STATUS_MARIO_KNOCKBACK_DMG)) {
-            queue_rumble_data(70, 40);
-            return hurt_and_set_mario_action(m, ACT_BACKWARD_GROUND_KB, 0, 12);
+            return mario_bowser_impact_knockback(m, FALSE);
         }
     } else if (impact && m->actionTimer == 0) {
         return mario_bowser_impact_knockback(m, FALSE);
@@ -1012,16 +1052,11 @@ s32 act_freefall_land_stop(struct MarioState *m) {
         if (m->input & (INPUT_STOMPED | INPUT_OFF_FLOOR | INPUT_FIRST_PERSON | INPUT_A_PRESSED)) {
             return check_common_landing_cancels(m, 0);
         }
-        if (m->input & INPUT_ABOVE_SLIDE) {
-            return set_mario_action(m, ACT_BEGIN_SLIDING, 0);
-        }
         if (m->actionArg == ACT_ARG_FORWARD_ROLLOUT_QUEUED_SLIDE_KICK) {
             return set_mario_action(m, ACT_SLIDE_KICK, 0);
         }
-        if ((m->input & INPUT_B_PRESSED) && !(m->input & INPUT_Z_DOWN)
-            && m->controller->stickMag >= MARIO_STRONG_STICK_THRESHOLD
-            && m->prevAction == ACT_BACKWARD_ROLLOUT) {
-            mario_set_forward_vel(m, absf(m->forwardVel));
+        if (m->input & INPUT_ABOVE_SLIDE) {
+            return set_mario_action(m, ACT_BEGIN_SLIDING, 0);
         }
         if (check_ground_dive_or_punch(m) || check_common_landing_cancels(m, 0)) {
             return TRUE;
@@ -1047,10 +1082,12 @@ s32 act_triple_jump_land_stop(struct MarioState *m) {
 }
 
 s32 act_backflip_land_stop(struct MarioState *m) {
+    // A recent press can repeat the backflip after A is released. Consume it
+    // before takeoff so held Z alone cannot repeat it.
     if ((m->input & INPUT_Z_DOWN) && m->framesSinceA < MARIO_BACKFLIP_LANDING_BUFFER_FRAMES
         && !(m->input & (INPUT_OFF_FLOOR | INPUT_STOMPED | INPUT_FIRST_PERSON))) {
         m->framesSinceA = 0xFF;
-        return set_jumping_action(m, ACT_BACKFLIP, 0);
+        return set_jumping_action(m, MARIO_ALLOWS_BACKWARD_MOVE(m) ? ACT_BACKFLIP : ACT_JUMP, 0);
     }
     if (check_common_landing_cancels(m, ACT_JUMP)) {
         return TRUE;
@@ -1076,8 +1113,9 @@ s32 act_long_jump_land_stop(struct MarioState *m) {
         return TRUE;
     }
 
-    landing_step(m, !m->marioObj->oMarioLongJumpIsSlow ? MARIO_ANIM_CROUCH_FROM_FAST_LONGJUMP
-                                                       : MARIO_ANIM_CROUCH_FROM_SLOW_LONGJUMP,
+    landing_step(m,
+                 !m->marioObj->oMarioLongJumpIsSlow ? MARIO_ANIM_CROUCH_FROM_FAST_LONGJUMP
+                                                    : MARIO_ANIM_CROUCH_FROM_SLOW_LONGJUMP,
                  ACT_CROUCHING);
     return FALSE;
 }
@@ -1095,6 +1133,7 @@ s32 act_hold_jump_land_stop(struct MarioState *m) {
         return set_mario_action(m, ACT_HOLD_FREEFALL, 0);
     }
 
+    // Jump and floor/slide exits keep the held action before attack or crouch.
     if (!(m->input & (INPUT_A_PRESSED | INPUT_OFF_FLOOR | INPUT_ABOVE_SLIDE))
         && check_landing_attack_or_crouch(m)) {
         return TRUE;
@@ -1125,6 +1164,7 @@ s32 act_hold_freefall_land_stop(struct MarioState *m) {
         return set_mario_action(m, ACT_HOLD_FREEFALL, 0);
     }
 
+    // Jump and floor/slide exits keep the held action before attack or crouch.
     if (!(m->input & (INPUT_A_PRESSED | INPUT_OFF_FLOOR | INPUT_ABOVE_SLIDE))
         && check_landing_attack_or_crouch(m)) {
         return TRUE;
@@ -1141,6 +1181,9 @@ s32 act_hold_freefall_land_stop(struct MarioState *m) {
     return FALSE;
 }
 
+// Code animation frame 6 is player-facing frame 7; the throw clock is separate.
+#define MARIO_AIR_THROW_LAND_CANCEL_FRAME 6
+
 s32 act_air_throw_land(struct MarioState *m) {
     if (m->input & INPUT_STOMPED) {
         return set_mario_action(m, ACT_SHOCKWAVE_BOUNCE, 0);
@@ -1155,7 +1198,8 @@ s32 act_air_throw_land(struct MarioState *m) {
     }
 
     set_mario_animation(m, MARIO_ANIM_THROW_LIGHT_OBJECT);
-    if (m->heldObj == NULL && m->marioObj->header.gfx.animInfo.animFrame >= 6
+    if (m->heldObj == NULL
+        && m->marioObj->header.gfx.animInfo.animFrame >= MARIO_AIR_THROW_LAND_CANCEL_FRAME
         && check_common_landing_cancels(m, ACT_JUMP)) {
         return TRUE;
     }
@@ -1231,11 +1275,11 @@ s32 act_ground_pound_land(struct MarioState *m) {
         return set_mario_action(m, ACT_FREEFALL, 0);
     }
 
-    if (mario_he_thicc_try_pound_bounce(m)) {
+    if (mario_new_brother_try_pound_bounce(m)) {
         return TRUE;
     }
-    if (mario_character_palette() == MARIO_PALETTE_HE_THICC) {
-        m->actionTimer = MIN(m->actionTimer + 1, HE_THICC_BELLY_JUMP_FRAMES);
+    if (mario_character_palette() == MARIO_PALETTE_NEW_BROTHER) {
+        m->actionTimer = MIN(m->actionTimer + 1, NEW_BROTHER_BELLY_JUMP_FRAMES);
     }
 
     if (m->input & INPUT_ABOVE_SLIDE) {
@@ -1246,18 +1290,24 @@ s32 act_ground_pound_land(struct MarioState *m) {
     return FALSE;
 }
 
+// Binary-angle half-window around the sun (0x800 is 11.25 degrees).
+#define CASTLE_SECRET_LOBBY_SUN_YAW_TOLERANCE 0x800
+#define CASTLE_SECRET_LOBBY_SUN_LOOK_UP_PITCH -0x1800
+
 static s32 castle_secret_lobby_looking_at_sun(struct MarioState *m) {
     s16 yaw;
     s16 yawDifference;
     if (!castle_lobby_finale_sun_ready() || castle_secret_lobby_rejection_dialog() >= 0
-        || m->statusForCamera->headRotation[0] != -0x1800
+        || m->statusForCamera->headRotation[0] != CASTLE_SECRET_LOBBY_SUN_LOOK_UP_PITCH
         || (gCameraMovementFlags & CAM_MOVING_INTO_MODE)) {
         return FALSE;
     }
     yaw = atan2s(gLakituState.focus[2] - gLakituState.pos[2],
                  gLakituState.focus[0] - gLakituState.pos[0]);
+    // Keep a 16-bit difference so the comparison wraps across a full turn.
     yawDifference = yaw - CASTLE_SECRET_LOBBY_SUN_YAW;
-    return yawDifference >= -0x800 && yawDifference <= 0x800;
+    return yawDifference >= -CASTLE_SECRET_LOBBY_SUN_YAW_TOLERANCE
+           && yawDifference <= CASTLE_SECRET_LOBBY_SUN_YAW_TOLERANCE;
 }
 
 s32 act_first_person(struct MarioState *m) {
@@ -1313,7 +1363,7 @@ s32 check_common_stationary_cancels(struct MarioState *m) {
     }
 
     if (m->action != ACT_NO_STANDING_DEATH) {
-        if (m->health < 0x100) {
+        if (m->health == 0) {
             update_mario_sound_and_camera(m);
             return drop_and_set_mario_action(m, ACT_STANDING_DEATH, 0);
         }

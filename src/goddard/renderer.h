@@ -10,27 +10,27 @@
 // types
 /// Properties types used in [gd_setproperty](@ref gd_setproperty); most are stubbed out.
 enum GdProperty {
-    GD_PROP_OVERLAY       = 4,
-    GD_PROP_LIGHTING      = 11,
-    GD_PROP_AMB_COLOUR    = 12,
+    GD_PROP_OVERLAY = 4,
+    GD_PROP_LIGHTING = 11,
+    GD_PROP_AMB_COLOUR = 12,
     GD_PROP_DIFUSE_COLOUR = 13,
-    GD_PROP_LIGHT_DIR     = 15,
-    GD_PROP_CULLING       = 16,
-    GD_PROP_STUB17        = 17,
-    GD_PROP_STUB18        = 18,
-    GD_PROP_STUB19        = 19,
-    GD_PROP_STUB20        = 20,
-    GD_PROP_STUB21        = 21,
-    GD_PROP_ZBUF_FN       = 22
+    GD_PROP_LIGHT_DIR = 15,
+    GD_PROP_CULLING = 16,
+    GD_PROP_STUB17 = 17,
+    GD_PROP_STUB18 = 18,
+    GD_PROP_STUB19 = 19,
+    GD_PROP_STUB20 = 20,
+    GD_PROP_STUB21 = 21,
+    GD_PROP_ZBUF_FN = 22
 };
 
 enum GdSceneId {
     GD_SCENE_YOSHI,  // create yoshi?
-    GD_SCENE_YOSHI1,  // destroy yoshi?
+    GD_SCENE_YOSHI1, // destroy yoshi?
     GD_SCENE_REGULAR_MARIO,
     GD_SCENE_DIZZY_MARIO,
-    GD_SCENE_CAR,   // create car?
-    GD_SCENE_CAR5  // destroy car?
+    GD_SCENE_CAR, // create car?
+    GD_SCENE_CAR5 // destroy car?
 };
 
 // data
@@ -78,21 +78,22 @@ void gd_dl_mul_trans_matrix(f32 x, f32 y, f32 z);
 void gd_dl_load_trans_matrix(f32 x, f32 y, f32 z);
 void gd_dl_scale(f32 x, f32 y, f32 z);
 void func_8019F2C4(f32 arg0, s8 arg1);
-void gd_dl_lookat(struct ObjCamera *cam, f32 arg1, f32 arg2, f32 arg3, f32 arg4, f32 arg5, f32 arg6, f32 arg7);
-void check_tri_display(s32 vtxcount);
+void gd_dl_lookat(struct ObjCamera *cam, f32 arg1, f32 arg2, f32 arg3, f32 arg4, f32 arg5, f32 arg6,
+                  f32 arg7);
+void gd_dl_begin_triangle(s32 vtxCount);
 Vtx *gd_dl_make_vertex(f32 x, f32 y, f32 z, f32 alpha);
-void func_8019FEF0(void);
-void gd_dl_make_triangle(f32 x1, f32 y1, f32 z1, f32 x2, f32 y2, f32 z2, f32 x3, f32 y3, f32 z3);
-void func_801A0038(void);
+void gd_dl_end_triangle(void);
+void gd_dl_reset_vertices(void);
 void gd_dl_flush_vertices(void);
 void set_render_alpha(f32 arg0);
 void set_light_id(s32 index);
 void set_light_num(s32 n);
 s32 create_mtl_gddl(s32 mtlType);
 void branch_to_gddl(s32 dlNum);
-void gd_dl_hilite(s32, struct ObjCamera *, struct GdVec3f *, struct GdVec3f *, struct GdVec3f *, struct GdColour *);
-void gd_dl_hilite(s32 idx, struct ObjCamera *cam, UNUSED struct GdVec3f *arg2, UNUSED struct GdVec3f *arg3,
-                   struct GdVec3f *arg4, struct GdColour *colour);
+void gd_dl_hilite(s32, struct ObjCamera *, struct GdVec3f *, struct GdVec3f *, struct GdVec3f *,
+                  struct GdColour *);
+void gd_dl_hilite(s32 idx, struct ObjCamera *cam, UNUSED struct GdVec3f *arg2,
+                  UNUSED struct GdVec3f *arg3, struct GdVec3f *arg4, struct GdColour *colour);
 s32 gd_dl_material_lighting(s32 id, struct GdColour *colour, s32 material);
 void set_Vtx_norm_buf_1(struct GdVec3f *norm);
 void set_Vtx_norm_buf_2(struct GdVec3f *norm);
@@ -117,10 +118,6 @@ void stub_draw_label_text(UNUSED char *s);
 void set_active_view(struct ObjView *v);
 void func_801A520C(void);
 void gd_init(void);
-void init_pick_buf(s16 *buf, s32 len);
-void store_in_pickbuf(s16 data);
-s32 get_cur_pickbuf_offset(UNUSED s16 *arg0);
-void set_vtx_tc_buf(f32 tcS, f32 tcT);
 struct GdObj *load_dynlist(struct DynList *dynlist);
 
 #endif // GD_RENDERER_H

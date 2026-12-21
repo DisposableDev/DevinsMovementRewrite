@@ -2,12 +2,14 @@
 const Collision ssl_seg7_collision_grindel[] = {
     COL_INIT(),
     COL_VERTEX_INIT(0x8),
+    // Keep the underside within the native crush window at landing, including
+    // after the horizontal Grindel's 90% scale and integer vertex conversion.
     COL_VERTEX(224, 450, -224),
-    COL_VERTEX(224, 3, -224),
-    COL_VERTEX(-224, 3, -224),
+    COL_VERTEX(224, 8, -224),
+    COL_VERTEX(-224, 8, -224),
     COL_VERTEX(-224, 450, -224),
-    COL_VERTEX(-224, 3, 224),
-    COL_VERTEX(224, 3, 224),
+    COL_VERTEX(-224, 8, 224),
+    COL_VERTEX(224, 8, 224),
     COL_VERTEX(224, 450, 224),
     COL_VERTEX(-224, 450, 224),
     COL_TRI_INIT(SURFACE_DEFAULT, 12),

@@ -6,6 +6,9 @@
 
 void bhv_castle_lobby_rejection_sign_init(void) {
     s32 dialog = castle_secret_lobby_rejection_dialog();
+    if (dialog < 0 && castle_secret_lobby_return_visit()) {
+        dialog = DIALOG_CASTLE_LOBBY_RETURN;
+    }
     if (dialog < 0) {
         obj_mark_for_deletion(o);
     } else {

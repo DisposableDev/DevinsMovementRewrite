@@ -1642,6 +1642,33 @@ static const Gfx inside_castle_seg7_dl_07028A38[] = {
     gsSPEndDisplayList(),
 };
 
+static const Gfx castle_lobby_tile_start[] = {
+    gsDPPipeSync(),
+    gsDPSetCombineMode(G_CC_MODULATERGB, G_CC_MODULATERGB),
+    gsSPClearGeometryMode(G_SHADING_SMOOTH),
+    gsDPSetTile(G_IM_FMT_RGBA, G_IM_SIZ_16b, 0, 0, G_TX_LOADTILE, 0, G_TX_WRAP | G_TX_NOMIRROR, G_TX_NOMASK, G_TX_NOLOD, G_TX_WRAP | G_TX_NOMIRROR, G_TX_NOMASK, G_TX_NOLOD),
+    gsSPTexture(0xFFFF, 0xFFFF, 0, G_TX_RENDERTILE, G_ON),
+    gsDPTileSync(),
+    gsDPSetTile(G_IM_FMT_RGBA, G_IM_SIZ_16b, 8, 0, G_TX_RENDERTILE, 0, G_TX_WRAP | G_TX_NOMIRROR, 5, G_TX_NOLOD, G_TX_WRAP | G_TX_NOMIRROR, 5, G_TX_NOLOD),
+    gsDPSetTileSize(0, 0, 0, (32 - 1) << G_TEXTURE_IMAGE_FRAC, (32 - 1) << G_TEXTURE_IMAGE_FRAC),
+    gsSPDisplayList(inside_castle_seg7_dl_07027DE8),
+    gsSPEndDisplayList(),
+};
+
+static const Gfx castle_lobby_tile_finish[] = {
+    gsSPDisplayList(inside_castle_seg7_dl_070286C0),
+    gsDPTileSync(),
+    gsDPSetTile(G_IM_FMT_RGBA, G_IM_SIZ_16b, 16, 0, G_TX_RENDERTILE, 0, G_TX_CLAMP, 5, G_TX_NOLOD, G_TX_WRAP | G_TX_NOMIRROR, 6, G_TX_NOLOD),
+    gsDPSetTileSize(0, 0, 0, (64 - 1) << G_TEXTURE_IMAGE_FRAC, (32 - 1) << G_TEXTURE_IMAGE_FRAC),
+    gsSPDisplayList(inside_castle_seg7_dl_070287C0),
+    gsSPDisplayList(inside_castle_seg7_dl_07028A38),
+    gsSPTexture(0xFFFF, 0xFFFF, 0, G_TX_RENDERTILE, G_OFF),
+    gsDPPipeSync(),
+    gsDPSetCombineMode(G_CC_SHADE, G_CC_SHADE),
+    gsSPSetGeometryMode(G_SHADING_SMOOTH),
+    gsSPEndDisplayList(),
+};
+
 // 0x07028FD0 - 0x07029078
 const Gfx inside_castle_seg7_dl_07028FD0[] = {
     gsDPPipeSync(),
@@ -1664,5 +1691,73 @@ const Gfx inside_castle_seg7_dl_07028FD0[] = {
     gsDPPipeSync(),
     gsDPSetCombineMode(G_CC_SHADE, G_CC_SHADE),
     gsSPSetGeometryMode(G_SHADING_SMOOTH),
+    gsSPEndDisplayList(),
+};
+
+// The eight inner corners follow collision vertices 6, 4, 7, 2, 0, 1, 5, 3.
+// Interpolate the existing checkerboard UVs across the surrounding floor.
+static const Vtx castle_lobby_rim[] = {
+    {{{ -921, -50, 461}, 0, { 1499, 3291}, {0x00, 0x7f, 0x00, 0xff}}},
+    {{{-1125, -50, 461}, 0, {  483, 3291}, {0x00, 0x7f, 0x00, 0xff}}},
+    {{{-1279, -50, 594}, 0, { -285, 3955}, {0x00, 0x7f, 0x00, 0xff}}},
+    {{{-1279, -50, 819}, 0, { -285, 5078}, {0x00, 0x7f, 0x00, 0xff}}},
+    {{{-1125, -50, 973}, 0, {  483, 5846}, {0x00, 0x7f, 0x00, 0xff}}},
+    {{{ -921, -50, 973}, 0, { 1499, 5846}, {0x00, 0x7f, 0x00, 0xff}}},
+    {{{ -767, -50, 819}, 0, { 2267, 5078}, {0x00, 0x7f, 0x00, 0xff}}},
+    {{{ -767, -50, 614}, 0, { 2267, 4054}, {0x00, 0x7f, 0x00, 0xff}}},
+};
+
+static const Vtx castle_lobby_shaft[] = {
+    {{{ -921,  -50, 461}, 0, {0, 0}, {0x4a, 0x3c, 0x39, 0xff}}},
+    {{{-1125,  -50, 461}, 0, {0, 0}, {0x4a, 0x3c, 0x39, 0xff}}},
+    {{{-1279,  -50, 594}, 0, {0, 0}, {0x4a, 0x3c, 0x39, 0xff}}},
+    {{{-1279,  -50, 819}, 0, {0, 0}, {0x4a, 0x3c, 0x39, 0xff}}},
+    {{{-1125,  -50, 973}, 0, {0, 0}, {0x4a, 0x3c, 0x39, 0xff}}},
+    {{{ -921,  -50, 973}, 0, {0, 0}, {0x4a, 0x3c, 0x39, 0xff}}},
+    {{{ -767,  -50, 819}, 0, {0, 0}, {0x4a, 0x3c, 0x39, 0xff}}},
+    {{{ -767,  -50, 614}, 0, {0, 0}, {0x4a, 0x3c, 0x39, 0xff}}},
+    {{{ -921, -360, 461}, 0, {0, 0}, {0x00, 0x00, 0x00, 0xff}}},
+    {{{-1125, -360, 461}, 0, {0, 0}, {0x00, 0x00, 0x00, 0xff}}},
+    {{{-1279, -360, 594}, 0, {0, 0}, {0x00, 0x00, 0x00, 0xff}}},
+    {{{-1279, -360, 819}, 0, {0, 0}, {0x00, 0x00, 0x00, 0xff}}},
+    {{{-1125, -360, 973}, 0, {0, 0}, {0x00, 0x00, 0x00, 0xff}}},
+    {{{ -921, -360, 973}, 0, {0, 0}, {0x00, 0x00, 0x00, 0xff}}},
+    {{{ -767, -360, 819}, 0, {0, 0}, {0x00, 0x00, 0x00, 0xff}}},
+    {{{ -767, -360, 614}, 0, {0, 0}, {0x00, 0x00, 0x00, 0xff}}},
+};
+
+const Gfx castle_lobby_open_carpet_dl[] = {
+    gsSPDisplayList(castle_lobby_tile_start),
+    gsDPSetTextureImage(G_IM_FMT_RGBA, G_IM_SIZ_16b, 1, inside_09004000),
+    gsDPLoadSync(),
+    gsDPLoadBlock(G_TX_LOADTILE, 0, 0, 32 * 32 - 1, CALC_DXT(32, G_IM_SIZ_16b_BYTES)),
+    gsSPVertex(inside_castle_seg7_vertex_07025588, 14, 0),
+    gsSP2Triangles( 0,  1,  2, 0x0,  0,  3,  1, 0x0),
+    // Preserve the original outer corners in slots 4..7.
+    gsSPVertex(castle_lobby_rim, 8, 8),
+    gsSP2Triangles(4, 5, 9, 0, 4, 9, 8, 0),
+    gsSP2Triangles(5, 10, 9, 0, 5, 6, 11, 0),
+    gsSP2Triangles(5, 11, 10, 0, 6, 12, 11, 0),
+    gsSP2Triangles(6, 7, 13, 0, 6, 13, 12, 0),
+    gsSP2Triangles(7, 14, 13, 0, 7, 4, 15, 0),
+    gsSP2Triangles(7, 15, 14, 0, 4, 8, 15, 0),
+    gsSPVertex(inside_castle_seg7_vertex_07025588, 14, 0),
+    // Resume after the six native commands that load the tiles and draw the center.
+    gsSPDisplayList(inside_castle_seg7_dl_07028418 + 6),
+    gsSPDisplayList(castle_lobby_tile_finish),
+    gsSPClearGeometryMode(G_LIGHTING),
+    gsSPVertex(castle_lobby_shaft, 16, 0),
+    gsSP2Triangles(0, 1, 9, 0, 0, 9, 8, 0),
+    gsSP2Triangles(1, 2, 10, 0, 1, 10, 9, 0),
+    gsSP2Triangles(2, 3, 11, 0, 2, 11, 10, 0),
+    gsSP2Triangles(3, 4, 12, 0, 3, 12, 11, 0),
+    gsSP2Triangles(4, 5, 13, 0, 4, 13, 12, 0),
+    gsSP2Triangles(5, 6, 14, 0, 5, 14, 13, 0),
+    gsSP2Triangles(6, 7, 15, 0, 6, 15, 14, 0),
+    gsSP2Triangles(7, 0, 8, 0, 7, 8, 15, 0),
+    gsSP2Triangles(8, 9, 10, 0, 8, 10, 11, 0),
+    gsSP2Triangles(8, 11, 12, 0, 8, 12, 13, 0),
+    gsSP2Triangles(8, 13, 14, 0, 8, 14, 15, 0),
+    gsSPSetGeometryMode(G_LIGHTING),
     gsSPEndDisplayList(),
 };

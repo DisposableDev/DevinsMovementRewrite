@@ -1,38 +1,6 @@
 // Original encounter mechanics, adapted from local origin/master
 // 8953c07aa4592d65ffc974b596c97ae42778a221. Shared safety/ownership code stays in the callers.
 
-static struct ObjectHitbox sOriginalGrowingBowserFlameHitbox = {
-    /* interactType:      */ INTERACT_FLAME,
-    /* downOffset:        */ 20,
-    /* damageOrCoinValue: */ 1,
-    /* health:            */ 0,
-    /* numLootCoins:      */ 0,
-    /* radius:            */ 10,
-    /* height:            */ 40,
-    /* hurtboxRadius:     */ 0,
-    /* hurtboxHeight:     */ 0,
-};
-
-static struct ObjectHitbox sOriginalBowserFlameHitbox = {
-    /* interactType:      */ INTERACT_FLAME,
-    /* downOffset:        */ 0,
-    /* damageOrCoinValue: */ 1,
-    /* health:            */ 0,
-    /* numLootCoins:      */ 0,
-    /* radius:            */ 10,
-    /* height:            */ 40,
-    /* hurtboxRadius:     */ 0,
-    /* hurtboxHeight:     */ 0,
-};
-
-static void original_bowser_flame_despawn(void) {
-    obj_mark_for_deletion(o);
-    spawn_object_with_scale(o, MODEL_NONE, bhvBlackSmokeUpward, 1.0f);
-    if (random_float() < 0.1f) {
-        spawn_object(o, MODEL_YELLOW_COIN, bhvTemporaryYellowCoin);
-    }
-}
-
 static s32 original_bowser_flame_should_despawn(s32 maxTime) {
     if (maxTime < o->oTimer) {
         return TRUE;
@@ -52,25 +20,25 @@ static s32 original_bowser_flame_should_despawn(s32 maxTime) {
 static void original_bhv_flame_bowser_init(void) {
     o->oInteractionSubtype &= ~INT_SUBTYPE_BOWSER_ATTACK;
     o->oAnimState = (s32) (random_float() * 10.0f);
-    o->oMoveAngleYaw = random_u16();
-    o->oVelY = random_float() < 0.2f ? 80.0f : 20.0f;
+    o->oMoveAngleYaw = rng_u16(RNG_GAMEPLAY);
+    o->oVelY = rng_bounded(RNG_GAMEPLAY, 5) == 0 ? 80.0f : 20.0f;
     o->oForwardVel = 10.0f;
-    o->oGravity = -1.0f;
-    o->oFlameScale = random_float() + 1.0f;
+    // Physics setup precedes init here; retain native post-script gravity.
+    o->oGravity = -4.0f;
+    o->oFlameScale = rng_float(RNG_GAMEPLAY) + 1.0f;
 }
 
 static void original_bhv_flame_large_burning_out_init(void) {
     o->oInteractionSubtype &= ~INT_SUBTYPE_BOWSER_ATTACK;
     o->oAnimState = (s32) (random_float() * 10.0f);
-    o->oMoveAngleYaw = random_u16();
+    o->oMoveAngleYaw = rng_u16(RNG_GAMEPLAY);
     o->oVelY = 10.0f;
     o->oForwardVel = 0.0f;
     o->oFlameScale = 7.0f;
 }
 
 static void original_bhv_flame_bowser_loop(void) {
-    cur_obj_update_floor_and_walls();
-    cur_obj_move_standard(78);
+    cur_obj_update_floor_and_move_standard(78);
 
     if (o->oVelY < -4.0f) {
         o->oVelY = -4.0f;
@@ -78,14 +46,14 @@ static void original_bhv_flame_bowser_loop(void) {
 
     if (o->oAction == 0) {
         cur_obj_become_intangible();
-        bowser_flame_move();
+        bowser_flame_move(FALSE);
 
         if (o->oMoveFlags & OBJ_MOVE_LANDED) {
             o->oAction++;
             if (cur_obj_has_behavior(bhvFlameLargeBurningOut)) {
                 o->oFlameScale = 8.0f;
             } else {
-                o->oFlameScale = random_float() * 2 + 6.0f;
+                o->oFlameScale = rng_float(RNG_GAMEPLAY) * 2 + 6.0f;
             }
             o->oForwardVel = 0;
             o->oVelY = 0;
@@ -97,28 +65,28 @@ static void original_bhv_flame_bowser_loop(void) {
         if (o->oTimer > o->oFlameScale * 10 + 5.0f) {
             o->oFlameScale -= 0.15f;
             if (o->oFlameScale <= 0) {
-                bowser_flame_despawn();
+                bowser_flame_despawn_with_preset(TRUE);
             }
         }
     }
 
     cur_obj_scale(o->oFlameScale);
     o->oGraphYOffset = o->header.gfx.scale[1] * 14.0f;
-    obj_set_hitbox(o, &sOriginalBowserFlameHitbox);
+    bowser_flame_set_hitbox();
 }
 
 static void original_bhv_flame_moving_forward_growing_init(void) {
     o->oInteractionSubtype &= ~INT_SUBTYPE_BOWSER_ATTACK;
     o->oForwardVel = 30.0f;
-    obj_translate_xz_random(o, 80.0f);
+    obj_translate_xz_gameplay(o, 80.0f);
     o->oAnimState = (s32) (random_float() * 10.0f);
     o->oFlameScale = 3.0f;
 }
 
 static void original_bhv_flame_moving_forward_growing_loop(void) {
-    obj_set_hitbox(o, &sOriginalGrowingBowserFlameHitbox);
     o->oFlameScale = o->oFlameScale + 0.5f;
     cur_obj_scale(o->oFlameScale);
+    bowser_flame_set_hitbox();
 
     if (o->oMoveAnglePitch > 0x800) {
         o->oMoveAnglePitch -= 0x200;
@@ -141,21 +109,20 @@ static void original_bhv_flame_moving_forward_growing_loop(void) {
 static void original_bhv_flame_floating_landing_init(void) {
     o->oInteractionSubtype &= ~INT_SUBTYPE_BOWSER_ATTACK;
     o->oAnimState = (s32) (random_float() * 10.0f);
-    o->oMoveAngleYaw = random_u16();
+    o->oMoveAngleYaw = rng_u16(RNG_GAMEPLAY);
     if (o->oBehParams2ndByte != 0) {
-        o->oForwardVel = random_float() * 5.0f;
+        o->oForwardVel = rng_float(RNG_GAMEPLAY) * 5.0f;
     } else {
-        o->oForwardVel = random_float() * 70.0f;
+        o->oForwardVel = rng_float(RNG_GAMEPLAY) * 70.0f;
     }
-    o->oVelY = random_float() * 20.0f;
+    o->oVelY = rng_float(RNG_GAMEPLAY) * 20.0f;
     o->oGravity = -1.0f;
-    o->oFlameSpeedTimerOffset = random_float() * 64.0f;
+    o->oFlameSpeedTimerOffset = rng_float(RNG_GAMEPLAY) * 64.0f;
 }
 
 static void original_bhv_flame_floating_landing_loop(void) {
-    cur_obj_update_floor_and_walls();
-    cur_obj_move_standard(78);
-    bowser_flame_move();
+    cur_obj_update_floor_and_move_standard(78);
+    bowser_flame_move(FALSE);
 
     if (bowser_flame_should_despawn(900)) {
         obj_mark_for_deletion(o);
@@ -175,32 +142,31 @@ static void original_bhv_flame_floating_landing_loop(void) {
     }
 
     o->oGraphYOffset = o->header.gfx.scale[1] * 14.0f;
+    bowser_flame_set_hitbox();
 }
 
 static void original_bhv_blue_bowser_flame_init(void) {
     o->oInteractionSubtype &= ~INT_SUBTYPE_BOWSER_ATTACK;
-    obj_translate_xz_random(o, 80.0f);
+    obj_translate_xz_gameplay(o, 80.0f);
     o->oAnimState = (s32) (random_float() * 10.0f);
     o->oVelY = 7.0f;
     o->oForwardVel = 35.0f;
     o->oFlameScale = 3.0f;
     o->oFlameUnusedRand = random_float() * 0.5f;
     o->oGravity = 1.0f;
-    o->oFlameSpeedTimerOffset = (s32) (random_float() * 64.0f);
+    o->oFlameSpeedTimerOffset = (s32) (rng_float(RNG_GAMEPLAY) * 64.0f);
 }
 
 static void original_bhv_blue_bowser_flame_loop(void) {
     s32 i;
-
-    obj_set_hitbox(o, &sOriginalGrowingBowserFlameHitbox);
 
     if (o->oFlameScale < 16.0f) {
         o->oFlameScale = o->oFlameScale + 0.5f;
     }
 
     cur_obj_scale(o->oFlameScale);
-    cur_obj_update_floor_and_walls();
-    cur_obj_move_standard(78);
+    bowser_flame_set_hitbox();
+    cur_obj_update_floor_and_move_standard(78);
 
     if (o->oTimer > 20) {
         if (o->oBehParams2ndByte == 0) {
@@ -224,7 +190,7 @@ static void original_bhv_flame_bouncing_init(void) {
     o->oVelY = 30.0f;
     o->oForwardVel = 20.0f;
     o->oFlameScale = o->header.gfx.scale[0];
-    o->oFlameSpeedTimerOffset = (s32) (random_float() * 64.0f);
+    o->oFlameSpeedTimerOffset = (s32) (rng_float(RNG_GAMEPLAY) * 64.0f);
 }
 
 static void original_bhv_flame_bouncing_loop(void) {
@@ -238,9 +204,8 @@ static void original_bhv_flame_bouncing_loop(void) {
     o->oForwardVel = 15.0f;
     o->oBounciness = -1.0f;
     cur_obj_scale(o->oFlameScale);
-    obj_set_hitbox(o, &sOriginalGrowingBowserFlameHitbox);
-    cur_obj_update_floor_and_walls();
-    cur_obj_move_standard(78);
+    bowser_flame_set_hitbox();
+    cur_obj_update_floor_and_move_standard(78);
 
     if (bowser_flame_should_despawn(300)) {
         obj_mark_for_deletion(o);

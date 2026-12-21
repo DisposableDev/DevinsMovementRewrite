@@ -13,6 +13,18 @@ extern u8 gYoshiCakePcmEnd[];
 extern u8 gSimpleFlipsScreamPcmStart[];
 extern u8 gSimpleFlipsScreamPcmEnd[];
 
+#if AUDIO_PAL50_PCM
+extern u8 gDunkeyPausePcm30kStart[], gDunkeyPausePcm30kEnd[];
+extern u8 gYoshiCakePcm30kStart[], gYoshiCakePcm30kEnd[];
+extern u8 gSimpleFlipsScreamPcm30kStart[], gSimpleFlipsScreamPcm30kEnd[];
+
+// Match the active audio task even while the VI mode is switching. The
+// hardware divisor rounds both the 30 kHz and 32 kHz rates slightly.
+static s32 use_pal50_pcm(void) {
+    return gAiFrequency < 31000;
+}
+#endif
+
 enum StreamedPcmClip { STREAMED_PCM_NONE, STREAMED_PCM_PAUSE, STREAMED_PCM_YOSHI_CAKE };
 
 // The game thread selects the shared pause/cake clip; the audio thread owns its cursor
@@ -44,12 +56,20 @@ s32 simpleflips_scream_pcm_start(void) {
 static u64 *simpleflips_scream_pcm_mix(u64 *cmd, u32 byteCount, u16 scratch, u16 left, u16 right) {
 #ifndef VERSION_SH
     u8 *samples;
-    u32 length = (uintptr_t) gSimpleFlipsScreamPcmEnd - (uintptr_t) gSimpleFlipsScreamPcmStart;
 
     if (!sSimpleFlipsScreamRequested) {
         sSimpleFlipsScreamStarted = FALSE;
         return cmd;
     }
+    u8 *start = gSimpleFlipsScreamPcmStart;
+    u8 *end = gSimpleFlipsScreamPcmEnd;
+#if AUDIO_PAL50_PCM
+    if (use_pal50_pcm()) {
+        start = gSimpleFlipsScreamPcm30kStart;
+        end = gSimpleFlipsScreamPcm30kEnd;
+    }
+#endif
+    u32 length = (uintptr_t) end - (uintptr_t) start;
     if (!sSimpleFlipsScreamStarted) {
         sSimpleFlipsScreamPosition = 0;
         sSimpleFlipsScreamDmaIndex = 0;
@@ -57,13 +77,15 @@ static u64 *simpleflips_scream_pcm_mix(u64 *cmd, u32 byteCount, u16 scratch, u16
     }
 
     // A separate stream survives voice stealing, landings and pause/quote stops.
-    samples = dma_sample_data((uintptr_t) gSimpleFlipsScreamPcmStart + sSimpleFlipsScreamPosition,
-                              ALIGN32(byteCount), 0, &sSimpleFlipsScreamDmaIndex);
-    aSetBuffer(cmd++, 0, scratch, 0, ALIGN32(byteCount));
-    aLoadBuffer(cmd++, VIRTUAL_TO_PHYSICAL2(samples));
-    s16 gain = (s16) (0x7FFF * game_options_effects_gain(TRUE));
-    aMix(cmd++, 0, gain, scratch, left);
-    aMix(cmd++, 0, gain, scratch, right);
+    samples = dma_sample_data((uintptr_t) start + sSimpleFlipsScreamPosition, ALIGN32(byteCount), 0,
+                              &sSimpleFlipsScreamDmaIndex);
+    if (samples != NULL) {
+        aSetBuffer(cmd++, 0, scratch, 0, ALIGN32(byteCount));
+        aLoadBuffer(cmd++, VIRTUAL_TO_PHYSICAL2(samples));
+        s16 gain = (s16) (0x7FFF * game_options_effects_gain());
+        aMix(cmd++, 0, gain, scratch, left);
+        aMix(cmd++, 0, gain, scratch, right);
+    }
     sSimpleFlipsScreamPosition += byteCount;
     if (sSimpleFlipsScreamPosition >= length) {
         sSimpleFlipsScreamRequested = FALSE;
@@ -111,6 +133,12 @@ u64 *pause_pcm_mix(u64 *cmd, u32 byteCount, u16 scratch, u16 left, u16 right) {
     u32 clip = sRequestedClip;
     u8 *start = clip == STREAMED_PCM_YOSHI_CAKE ? gYoshiCakePcmStart : gDunkeyPausePcmStart;
     u8 *end = clip == STREAMED_PCM_YOSHI_CAKE ? gYoshiCakePcmEnd : gDunkeyPausePcmEnd;
+#if AUDIO_PAL50_PCM
+    if (use_pal50_pcm()) {
+        start = clip == STREAMED_PCM_YOSHI_CAKE ? gYoshiCakePcm30kStart : gDunkeyPausePcm30kStart;
+        end = clip == STREAMED_PCM_YOSHI_CAKE ? gYoshiCakePcm30kEnd : gDunkeyPausePcm30kEnd;
+    }
+#endif
     u32 length = (uintptr_t) end - (uintptr_t) start;
     u8 *samples;
 
@@ -126,15 +154,16 @@ u64 *pause_pcm_mix(u64 *cmd, u32 byteCount, u16 scratch, u16 left, u16 right) {
 
     /* The ROM sample has a zero tail covering a complete DMA-cache fetch.
      * Mixer commands round up to 32 bytes; load that entire range too.
-     * The selected ROM asset matches the output rate: 30 kHz in the trial,
-     * 32 kHz otherwise. Both play one PCM sample per output sample. */
+     * Both rates play one PCM sample per output sample. */
     samples =
         dma_sample_data((uintptr_t) start + sStreamByteOffset, ALIGN32(byteCount), 0, &sStreamDmaIndex);
-    aSetBuffer(cmd++, 0, scratch, 0, ALIGN32(byteCount));
-    aLoadBuffer(cmd++, VIRTUAL_TO_PHYSICAL2(samples));
-    s16 gain = (s16) (0x7FFF * game_options_effects_gain(TRUE));
-    aMix(cmd++, 0, gain, scratch, left);
-    aMix(cmd++, 0, gain, scratch, right);
+    if (samples != NULL) {
+        aSetBuffer(cmd++, 0, scratch, 0, ALIGN32(byteCount));
+        aLoadBuffer(cmd++, VIRTUAL_TO_PHYSICAL2(samples));
+        s16 gain = (s16) (0x7FFF * game_options_effects_gain());
+        aMix(cmd++, 0, gain, scratch, left);
+        aMix(cmd++, 0, gain, scratch, right);
+    }
     sStreamByteOffset += byteCount;
     if (sStreamByteOffset >= length) {
         sRequestedClip = STREAMED_PCM_NONE;

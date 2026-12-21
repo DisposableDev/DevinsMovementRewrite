@@ -61,8 +61,9 @@ void water_bomb_cannon_act_1(void) {
                 } else {
                     cur_obj_play_sound_2(SOUND_OBJ_WATER_BOMB_CANNON);
                     o->oWaterCannonIdleTimer = 70;
-                    o->oWaterCannonTargetMovePitch = 0x1000 + 0x400 * (random_u16() & 0x3);
-                    o->oWaterCannonTargetFaceYaw = -0x2000 + o->oMoveAngleYaw + 0x1000 * (random_u16() % 5);
+                    o->oWaterCannonTargetMovePitch = 0x1000 + 0x400 * (rng_u16(RNG_GAMEPLAY) & 0x3);
+                    o->oWaterCannonTargetFaceYaw =
+                        -0x2000 + o->oMoveAngleYaw + 0x1000 * (rng_bounded(RNG_GAMEPLAY, 5));
                     o->oWaterCannonRotationTimer = 60;
                 }
             }

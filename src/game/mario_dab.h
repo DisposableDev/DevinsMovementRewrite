@@ -3,6 +3,16 @@
 
 #include "types.h"
 
+// Action phases shared with character feedback.
+enum DabState {
+    DAB_STATE_ENTER,
+    DAB_STATE_HOLD,
+    DAB_STATE_SETTLE,
+    DAB_STATE_RECOVER,
+    DAB_STATE_ANALOG,
+    DAB_STATE_ANALOG_SETTLE,
+};
+
 // Appended inverse-stick poses in anim_D1: full dab through relaxed wind-up.
 #define DAB_ANALOG_START_FRAME 52
 #define DAB_ANALOG_FRAME_COUNT 64

@@ -30,7 +30,8 @@ extern s16 ttc_movtex_tris_small_surface_treadmill[];
 struct Object *sMasterTreadmill;
 
 void bhv_ttc_treadmill_init(void) {
-    o->collisionData = segmented_to_virtual(sTTCTreadmillCollisionModels[o->oBehParams2ndByte & TREADMILL_BP_SIZE_MASK]);
+    o->collisionData = segmented_to_virtual(
+        sTTCTreadmillCollisionModels[o->oBehParams2ndByte & TREADMILL_BP_SIZE_MASK]);
 
     o->oTTCTreadmillBigSurface = segmented_to_virtual(ttc_movtex_tris_big_surface_treadmill);
     o->oTTCTreadmillSmallSurface = segmented_to_virtual(ttc_movtex_tris_small_surface_treadmill);
@@ -56,7 +57,7 @@ void bhv_ttc_treadmill_update(void) {
                 // Then stop and select new target speed and time until switch
                 if (approach_f32_ptr(&o->oTTCTreadmillSpeed, 0.0f, 10.0f)) {
                     o->oTTCTreadmillTimeUntilSwitch = random_mod_offset(10, 20, 7);
-                    o->oTTCTreadmillTargetSpeed = random_sign() * 50.0f;
+                    o->oTTCTreadmillTargetSpeed = rng_sign(RNG_ENVIRONMENT) * 50.0f;
                     o->oTimer = 0;
                 }
             } else if (o->oTimer > 5) {

@@ -1,5 +1,8 @@
 # Credits
 
+**SheepishGames** created [The Bunny End](docs/asset-sources.md#the-bunny-end)
+for DevinsMovementRewrite.
+
 Custom assets added by this hack, including imported models, music, audio clips
 and locally edited artwork, are documented in [Custom asset sources](docs/asset-sources.md).
 The contributor list below is inherited from HackerSM64.

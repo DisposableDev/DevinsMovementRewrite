@@ -1,59 +1,39 @@
-# Contributing
+# Where to change the game
 
-Build the game with the [build guide](building.md), then use the source map below
-to find the code you want to change. The [gameplay guide](gameplay.md) explains
-the player-visible behavior; [detailed gameplay rules](../gameplay_rules.md)
-record exact timing and edge cases.
+This repository is a source archive. It doesn’t accept contributions.
+Use this map if you’re exploring the code or working on your own fork.
 
-## Source map
-
-| Area | Starting point |
+| Feature | Start here |
 | --- | --- |
-| Mario actions and movement | `src/game/mario.c`, `mario_actions_*.c`, `mario_step.c` |
-| Combat and object interaction | `src/game/interaction.c`, `mario_punch.c`, `behaviors/` |
-| Collision queries and terrain loading | `src/engine/surface_collision.c`, `surface_load.c` |
-| Camera and scene rendering | `src/game/camera.c`, `src/engine/rendering_graph_node.c` |
-| Pause menus and options | `src/game/ingame_menu.c`, `game_options*.c` |
-| Statistics | `src/game/player_stats*.c` and [storage reference](reference/player-stats.md) |
-| Models and levels | `actors/`, `levels/`; [Physics Lab fixtures](../levels/physics_lab/README.md) |
-| Audio | `src/audio/`, `sound/` |
-| Build and validation tools | `tools/`, `tests/` |
+| Movement | [Mario state and actions](../src/game/mario.c) · [Movement steps](../src/game/mario_step.c) |
+| Combat | [Interactions](../src/game/interaction.c) · [Punches](../src/game/mario_punch.c) · [Object behaviours](../src/game/behaviors/) |
+| Collision | [Finding floors, walls and ceilings](../src/engine/surface_collision.c) · [Loading terrain](../src/engine/surface_load.c) |
+| Camera and graphics | [Camera](../src/game/camera.c) · [Scene rendering](../src/game/rendering_graph_node.c) |
+| Menus | [File Select](../src/menu/file_select.c) · [Pause](../src/game/ingame_menu.c) · [Options](../src/game/game_options_menu.c) |
+| Saves and statistics | [Save files](../src/game/save_file.c) · [Stat storage](../src/game/player_stats.c) · [Tracking](../src/game/player_stats_tracking.c) |
+| Models and levels | [Actors](../actors/) · [Courses](../levels/) · [Physics Lab](../levels/physics_lab/README.md) |
+| Audio | [Audio engine](../src/audio/) · [Music and samples](../sound/) · [RSP audio assembly](../asm/rsp_audio.asm) |
+| Object scripts | [Behaviour definitions](../src/behavior_data.c) · [Behaviour functions](../src/game/behaviors/) |
+| Text | [Character map](../text/charmap.txt) · [Course names](../text/courses.h) |
+| Asset extraction | [Manifest](../assets/manifest.json) · [Extractor](../tools/extract_assets.py) |
+| Build and linking | [Makefile](../Makefile) · [Segment rules](../make/segments.mk) · [Linker script](../make/sm64.ld) |
 
-## Make a change
+## Example: changing how Mario climbs
 
-Describe the behavior you want to change and an example that demonstrates it.
-Trace the shared action or object path so equivalent cases get the same fix;
-trees and poles, for example, share climbing actions. Keep unrelated changes out
-of the patch and preserve existing work in the checkout.
+Trees and poles share climbing actions in
+[`mario_actions_automatic.c`](../src/game/mario_actions_automatic.c).
+[Build the game](building.md#4-build-the-game) before and after your edit.
+Compare Mario’s facing direction, animation and controls on each build.
+Try grabbing a tree from both sides of a slope, climbing a pole and jumping
+off near the top.
 
-Follow the local naming and layout conventions. [Coding standards](source-quality-standards.md)
-explain the formatter, check commands and important state/update-order contracts.
-When changing generated assets, edit their generator or source input and use its
-check mode rather than hand-editing generated output.
+The full development checkout also includes a host test for climbing.
+Run `python3 tests/run_regressions.py --case fixes.pole_holding_climbing_facing`
+there. The public ZIP omits the test suite.
 
-ROM-derived numeric assets are reconstructed during extraction. Asset-reading
-tools use `tests/source_asset.py` to expand those includes from the selected
-source and ROM data. See [source releases](source-release.md) for the extraction
-boundary, and [asset sources](asset-sources.md) when adding or adapting artwork.
+## Editing assets
 
-## Verify and describe the result
-
-Use the [test guide](../tests/README.md) to find the cases covering your change.
-Run those checks and the quality checker for the affected files. Changes to
-graphics, sound or controller feel also need an appropriate in-game check:
-host tests cannot establish their appearance or feel. Performance changes need
-matched measurements; see [N64 performance](n64-performance.md).
-
-Update player or developer documentation when the behavior or interface changes.
-In a contribution, describe the problem, resulting behavior, checks performed
-and any remaining limitation. Keep build results, host checks, emulator playtests
-and console measurements distinct.
-
-## Tools that are optional
-
-Fast64 and editor configuration help with authoring and navigation. Capture and
-profiling tools help investigate performance. None is required merely to build
-the ROM. See [optional components](optional-components.md).
-
-The `llm/` directory contains agent procedures and development history. Human
-contributors can use the public guides without following that workflow.
+The ZIP contains the game inputs needed for a normal build. Use the full
+checkout to edit the optional authoring scripts. Extraction can overwrite generated
+files in `assets/rom/generated/`. Check [asset sources](asset-sources.md) for
+credits and conversion notes.

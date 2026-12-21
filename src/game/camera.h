@@ -27,67 +27,66 @@
 
 /**
  * Helper macro for defining which areas of a level should zoom out the camera when the game is paused.
- * Because a mask is used by two levels, the pattern will repeat when more than 4 areas are used by a level.
+ * Because a mask is used by two levels, the pattern will repeat when more than 4 areas are used by a
+ * level.
  */
-#define ZOOMOUT_AREA_MASK(level1Area1, level1Area2, level1Area3, level1Area4, \
-                          level2Area1, level2Area2, level2Area3, level2Area4) \
-    ((level2Area4) << 7 |                                                     \
-     (level2Area3) << 6 |                                                     \
-     (level2Area2) << 5 |                                                     \
-     (level2Area1) << 4 |                                                     \
-     (level1Area4) << 3 |                                                     \
-     (level1Area3) << 2 |                                                     \
-     (level1Area2) << 1 |                                                     \
-     (level1Area1) << 0)
+#define ZOOMOUT_AREA_MASK(level1Area1, level1Area2, level1Area3, level1Area4, level2Area1,             \
+                          level2Area2, level2Area3, level2Area4)                                       \
+    ((level2Area4) << 7 | (level2Area3) << 6 | (level2Area2) << 5 | (level2Area1) << 4                 \
+     | (level1Area4) << 3 | (level1Area3) << 2 | (level1Area2) << 1 | (level1Area1) << 0)
 
+#define AREA_BBH LEVEL_AREA_INDEX(LEVEL_BBH, 1)
+#define AREA_CCM_OUTSIDE LEVEL_AREA_INDEX(LEVEL_CCM, 1)
+#define AREA_CCM_SLIDE LEVEL_AREA_INDEX(LEVEL_CCM, 2)
+#define AREA_CASTLE_LOBBY LEVEL_AREA_INDEX(LEVEL_CASTLE, 1)
+#define AREA_CASTLE_TIPPY LEVEL_AREA_INDEX(LEVEL_CASTLE, 2)
+#define AREA_CASTLE_BASEMENT LEVEL_AREA_INDEX(LEVEL_CASTLE, 3)
+#define AREA_HMC LEVEL_AREA_INDEX(LEVEL_HMC, 1)
+#define AREA_SSL_OUTSIDE LEVEL_AREA_INDEX(LEVEL_SSL, 1)
+#define AREA_SSL_PYRAMID LEVEL_AREA_INDEX(LEVEL_SSL, 2)
+#define AREA_SSL_EYEROK LEVEL_AREA_INDEX(LEVEL_SSL, 3)
+#define AREA_BOB LEVEL_AREA_INDEX(LEVEL_BOB, 1)
+#define AREA_SL_OUTSIDE LEVEL_AREA_INDEX(LEVEL_SL, 1)
+#define AREA_SL_IGLOO LEVEL_AREA_INDEX(LEVEL_SL, 2)
+#define AREA_WDW_MAIN LEVEL_AREA_INDEX(LEVEL_WDW, 1)
+#define AREA_WDW_TOWN LEVEL_AREA_INDEX(LEVEL_WDW, 2)
+#define AREA_JRB_MAIN LEVEL_AREA_INDEX(LEVEL_JRB, 1)
+#define AREA_JRB_SHIP LEVEL_AREA_INDEX(LEVEL_JRB, 2)
+#define AREA_THI_HUGE LEVEL_AREA_INDEX(LEVEL_THI, 1)
+#define AREA_THI_TINY LEVEL_AREA_INDEX(LEVEL_THI, 2)
+#define AREA_THI_WIGGLER LEVEL_AREA_INDEX(LEVEL_THI, 3)
+#define AREA_TTC LEVEL_AREA_INDEX(LEVEL_TTC, 1)
+#define AREA_RR LEVEL_AREA_INDEX(LEVEL_RR, 1)
+#define AREA_CASTLE_GROUNDS LEVEL_AREA_INDEX(LEVEL_CASTLE_GROUNDS, 1)
+#define AREA_BITDW LEVEL_AREA_INDEX(LEVEL_BITDW, 1)
+#define AREA_VCUTM LEVEL_AREA_INDEX(LEVEL_VCUTM, 1)
+#define AREA_BITFS LEVEL_AREA_INDEX(LEVEL_BITFS, 1)
+#define AREA_SA LEVEL_AREA_INDEX(LEVEL_SA, 1)
+#define AREA_BITS LEVEL_AREA_INDEX(LEVEL_BITS, 1)
+#define AREA_LLL_OUTSIDE LEVEL_AREA_INDEX(LEVEL_LLL, 1)
+#define AREA_LLL_VOLCANO LEVEL_AREA_INDEX(LEVEL_LLL, 2)
+#define AREA_DDD_WHIRLPOOL LEVEL_AREA_INDEX(LEVEL_DDD, 1)
+#define AREA_DDD_SUB LEVEL_AREA_INDEX(LEVEL_DDD, 2)
+#define AREA_WF LEVEL_AREA_INDEX(LEVEL_WF, 1)
+#define AREA_ENDING LEVEL_AREA_INDEX(LEVEL_ENDING, 1)
+#define AREA_COURTYARD LEVEL_AREA_INDEX(LEVEL_CASTLE_COURTYARD, 1)
+#define AREA_PSS LEVEL_AREA_INDEX(LEVEL_PSS, 1)
+#define AREA_COTMC LEVEL_AREA_INDEX(LEVEL_COTMC, 1)
+#define AREA_TOTWC LEVEL_AREA_INDEX(LEVEL_TOTWC, 1)
+#define AREA_BOWSER_1 LEVEL_AREA_INDEX(LEVEL_BOWSER_1, 1)
+#define AREA_WMOTR LEVEL_AREA_INDEX(LEVEL_WMOTR, 1)
+#define AREA_BOWSER_2 LEVEL_AREA_INDEX(LEVEL_BOWSER_2, 1)
+#define AREA_BOWSER_3 LEVEL_AREA_INDEX(LEVEL_BOWSER_3, 1)
+#define AREA_TTM_OUTSIDE LEVEL_AREA_INDEX(LEVEL_TTM, 1)
 
-#define AREA_BBH                LEVEL_AREA_INDEX(LEVEL_BBH, 1)
-#define AREA_CCM_OUTSIDE        LEVEL_AREA_INDEX(LEVEL_CCM, 1)
-#define AREA_CCM_SLIDE          LEVEL_AREA_INDEX(LEVEL_CCM, 2)
-#define AREA_CASTLE_LOBBY       LEVEL_AREA_INDEX(LEVEL_CASTLE, 1)
-#define AREA_CASTLE_TIPPY       LEVEL_AREA_INDEX(LEVEL_CASTLE, 2)
-#define AREA_CASTLE_BASEMENT    LEVEL_AREA_INDEX(LEVEL_CASTLE, 3)
-#define AREA_HMC                LEVEL_AREA_INDEX(LEVEL_HMC, 1)
-#define AREA_SSL_OUTSIDE        LEVEL_AREA_INDEX(LEVEL_SSL, 1)
-#define AREA_SSL_PYRAMID        LEVEL_AREA_INDEX(LEVEL_SSL, 2)
-#define AREA_SSL_EYEROK         LEVEL_AREA_INDEX(LEVEL_SSL, 3)
-#define AREA_BOB                LEVEL_AREA_INDEX(LEVEL_BOB, 1)
-#define AREA_SL_OUTSIDE         LEVEL_AREA_INDEX(LEVEL_SL, 1)
-#define AREA_SL_IGLOO           LEVEL_AREA_INDEX(LEVEL_SL, 2)
-#define AREA_WDW_MAIN           LEVEL_AREA_INDEX(LEVEL_WDW, 1)
-#define AREA_WDW_TOWN           LEVEL_AREA_INDEX(LEVEL_WDW, 2)
-#define AREA_JRB_MAIN           LEVEL_AREA_INDEX(LEVEL_JRB, 1)
-#define AREA_JRB_SHIP           LEVEL_AREA_INDEX(LEVEL_JRB, 2)
-#define AREA_THI_HUGE           LEVEL_AREA_INDEX(LEVEL_THI, 1)
-#define AREA_THI_TINY           LEVEL_AREA_INDEX(LEVEL_THI, 2)
-#define AREA_THI_WIGGLER        LEVEL_AREA_INDEX(LEVEL_THI, 3)
-#define AREA_TTC                LEVEL_AREA_INDEX(LEVEL_TTC, 1)
-#define AREA_RR                 LEVEL_AREA_INDEX(LEVEL_RR, 1)
-#define AREA_CASTLE_GROUNDS     LEVEL_AREA_INDEX(LEVEL_CASTLE_GROUNDS, 1)
-#define AREA_BITDW              LEVEL_AREA_INDEX(LEVEL_BITDW, 1)
-#define AREA_VCUTM              LEVEL_AREA_INDEX(LEVEL_VCUTM, 1)
-#define AREA_BITFS              LEVEL_AREA_INDEX(LEVEL_BITFS, 1)
-#define AREA_SA                 LEVEL_AREA_INDEX(LEVEL_SA, 1)
-#define AREA_BITS               LEVEL_AREA_INDEX(LEVEL_BITS, 1)
-#define AREA_LLL_OUTSIDE        LEVEL_AREA_INDEX(LEVEL_LLL, 1)
-#define AREA_LLL_VOLCANO        LEVEL_AREA_INDEX(LEVEL_LLL, 2)
-#define AREA_DDD_WHIRLPOOL      LEVEL_AREA_INDEX(LEVEL_DDD, 1)
-#define AREA_DDD_SUB            LEVEL_AREA_INDEX(LEVEL_DDD, 2)
-#define AREA_WF                 LEVEL_AREA_INDEX(LEVEL_WF, 1)
-#define AREA_ENDING             LEVEL_AREA_INDEX(LEVEL_ENDING, 1)
-#define AREA_COURTYARD          LEVEL_AREA_INDEX(LEVEL_CASTLE_COURTYARD, 1)
-#define AREA_PSS                LEVEL_AREA_INDEX(LEVEL_PSS, 1)
-#define AREA_COTMC              LEVEL_AREA_INDEX(LEVEL_COTMC, 1)
-#define AREA_TOTWC              LEVEL_AREA_INDEX(LEVEL_TOTWC, 1)
-#define AREA_BOWSER_1           LEVEL_AREA_INDEX(LEVEL_BOWSER_1, 1)
-#define AREA_WMOTR              LEVEL_AREA_INDEX(LEVEL_WMOTR, 1)
-#define AREA_BOWSER_2           LEVEL_AREA_INDEX(LEVEL_BOWSER_2, 1)
-#define AREA_BOWSER_3           LEVEL_AREA_INDEX(LEVEL_BOWSER_3, 1)
-#define AREA_TTM_OUTSIDE        LEVEL_AREA_INDEX(LEVEL_TTM, 1)
+#define CAM_MODE_MARIO_ACTIVE 0x01
+#define CAM_MODE_LAKITU_WAS_ZOOMED_OUT 0x02
+#define CAM_MODE_MARIO_SELECTED 0x04
 
-#define CAM_MODE_MARIO_ACTIVE           0x01
-#define CAM_MODE_LAKITU_WAS_ZOOMED_OUT  0x02
-#define CAM_MODE_MARIO_SELECTED         0x04
+#if JRB_PERF_TRIALS
+// Runtime diagnostic toggle, default-off. Set from the debugger for private camera-ray captures.
+extern s32 gCameraRayUpperBoundDiagnostic;
+#endif
 
 #ifdef REONUCAM
 #define REONUCAM_SPEED_COUNT 5
@@ -139,26 +138,27 @@ enum CameraModes {
 };
 
 enum CameraMovementFlags {
-    CAM_MOVE_RETURN_TO_MIDDLE       = (1 <<  0), // 0x0001
-    CAM_MOVE_ZOOMED_OUT             = (1 <<  1), // 0x0002
-    CAM_MOVE_ROTATE_RIGHT           = (1 <<  2), // 0x0004
-    CAM_MOVE_ROTATE_LEFT            = (1 <<  3), // 0x0008
-    CAM_MOVE_ENTERED_ROTATE_SURFACE = (1 <<  4), // 0x0010
-    CAM_MOVE_METAL_BELOW_WATER      = (1 <<  5), // 0x0020
-    CAM_MOVE_FIX_IN_PLACE           = (1 <<  6), // 0x0040
-    CAM_MOVE_UNKNOWN_8              = (1 <<  7), // 0x0080
-    CAM_MOVING_INTO_MODE            = (1 <<  8), // 0x0100
-    CAM_MOVE_STARTED_EXITING_C_UP   = (1 <<  9), // 0x0200
-    CAM_MOVE_UNKNOWN_11             = (1 << 10), // 0x0400
-    CAM_MOVE_INIT_CAMERA            = (1 << 11), // 0x0800
-    CAM_MOVE_ALREADY_ZOOMED_OUT     = (1 << 12), // 0x1000
-    CAM_MOVE_C_UP_MODE              = (1 << 13), // 0x2000
-    CAM_MOVE_SUBMERGED              = (1 << 14), // 0x4000
-    CAM_MOVE_PAUSE_SCREEN           = (1 << 15), // 0x8000
+    CAM_MOVE_RETURN_TO_MIDDLE = (1 << 0),       // 0x0001
+    CAM_MOVE_ZOOMED_OUT = (1 << 1),             // 0x0002
+    CAM_MOVE_ROTATE_RIGHT = (1 << 2),           // 0x0004
+    CAM_MOVE_ROTATE_LEFT = (1 << 3),            // 0x0008
+    CAM_MOVE_ENTERED_ROTATE_SURFACE = (1 << 4), // 0x0010
+    CAM_MOVE_METAL_BELOW_WATER = (1 << 5),      // 0x0020
+    CAM_MOVE_FIX_IN_PLACE = (1 << 6),           // 0x0040
+    CAM_MOVE_UNKNOWN_8 = (1 << 7),              // 0x0080
+    CAM_MOVING_INTO_MODE = (1 << 8),            // 0x0100
+    CAM_MOVE_STARTED_EXITING_C_UP = (1 << 9),   // 0x0200
+    CAM_MOVE_UNKNOWN_11 = (1 << 10),            // 0x0400
+    CAM_MOVE_INIT_CAMERA = (1 << 11),           // 0x0800
+    CAM_MOVE_ALREADY_ZOOMED_OUT = (1 << 12),    // 0x1000
+    CAM_MOVE_C_UP_MODE = (1 << 13),             // 0x2000
+    CAM_MOVE_SUBMERGED = (1 << 14),             // 0x4000
+    CAM_MOVE_PAUSE_SCREEN = (1 << 15),          // 0x8000
 
-    CAM_MOVE_ROTATE   = (CAM_MOVE_ROTATE_RIGHT | CAM_MOVE_ROTATE_LEFT | CAM_MOVE_RETURN_TO_MIDDLE),
+    CAM_MOVE_ROTATE = (CAM_MOVE_ROTATE_RIGHT | CAM_MOVE_ROTATE_LEFT | CAM_MOVE_RETURN_TO_MIDDLE),
     /// These flags force the camera to move a certain way
-    CAM_MOVE_RESTRICT = (CAM_MOVE_ENTERED_ROTATE_SURFACE | CAM_MOVE_METAL_BELOW_WATER | CAM_MOVE_FIX_IN_PLACE | CAM_MOVE_UNKNOWN_8),
+    CAM_MOVE_RESTRICT = (CAM_MOVE_ENTERED_ROTATE_SURFACE | CAM_MOVE_METAL_BELOW_WATER
+                         | CAM_MOVE_FIX_IN_PLACE | CAM_MOVE_UNKNOWN_8),
 };
 
 enum CameraSounds {
@@ -172,33 +172,33 @@ enum CameraSounds {
 };
 
 enum CameraFlags {
-    CAM_FLAG_SMOOTH_MOVEMENT        = (1 <<  0), // 0x0001
-    CAM_FLAG_BLOCK_SMOOTH_MOVEMENT  = (1 <<  1), // 0x0002
-    CAM_FLAG_FRAME_AFTER_CAM_INIT   = (1 <<  2), // 0x0004
-    CAM_FLAG_CHANGED_PARTRACK_INDEX = (1 <<  3), // 0x0008
-    CAM_FLAG_CCM_SLIDE_SHORTCUT     = (1 <<  4), // 0x0010
-    CAM_FLAG_CAM_NEAR_WALL          = (1 <<  5), // 0x0020
-    CAM_FLAG_SLEEPING               = (1 <<  6), // 0x0040
-    CAM_FLAG_UNUSED_7               = (1 <<  7), // 0x0080
-    CAM_FLAG_UNUSED_8               = (1 <<  8), // 0x0100
-    CAM_FLAG_COLLIDED_WITH_WALL     = (1 <<  9), // 0x0200
-    CAM_FLAG_START_TRANSITION       = (1 << 10), // 0x0400
+    CAM_FLAG_SMOOTH_MOVEMENT = (1 << 0),         // 0x0001
+    CAM_FLAG_BLOCK_SMOOTH_MOVEMENT = (1 << 1),   // 0x0002
+    CAM_FLAG_FRAME_AFTER_CAM_INIT = (1 << 2),    // 0x0004
+    CAM_FLAG_CHANGED_PARTRACK_INDEX = (1 << 3),  // 0x0008
+    CAM_FLAG_CCM_SLIDE_SHORTCUT = (1 << 4),      // 0x0010
+    CAM_FLAG_CAM_NEAR_WALL = (1 << 5),           // 0x0020
+    CAM_FLAG_SLEEPING = (1 << 6),                // 0x0040
+    CAM_FLAG_UNUSED_7 = (1 << 7),                // 0x0080
+    CAM_FLAG_UNUSED_8 = (1 << 8),                // 0x0100
+    CAM_FLAG_COLLIDED_WITH_WALL = (1 << 9),      // 0x0200
+    CAM_FLAG_START_TRANSITION = (1 << 10),       // 0x0400
     CAM_FLAG_TRANSITION_OUT_OF_C_UP = (1 << 11), // 0x0800
-    CAM_FLAG_BLOCK_AREA_PROCESSING  = (1 << 12), // 0x1000
-    CAM_FLAG_UNUSED_13              = (1 << 13), // 0x2000
+    CAM_FLAG_BLOCK_AREA_PROCESSING = (1 << 12),  // 0x1000
+    CAM_FLAG_UNUSED_13 = (1 << 13),              // 0x2000
     CAM_FLAG_UNUSED_CUTSCENE_ACTIVE = (1 << 14), // 0x4000
     CAM_FLAG_BEHIND_MARIO_POST_DOOR = (1 << 15), // 0x8000
 };
 
 enum CameraStatus {
-    CAM_STATUS_NONE   = (0 << 0), // 0x00
-    CAM_STATUS_MARIO  = (1 << 0), // 0x01
+    CAM_STATUS_NONE = (0 << 0),   // 0x00
+    CAM_STATUS_MARIO = (1 << 0),  // 0x01
     CAM_STATUS_LAKITU = (1 << 1), // 0x02
-    CAM_STATUS_FIXED  = (1 << 2), // 0x04
+    CAM_STATUS_FIXED = (1 << 2),  // 0x04
     CAM_STATUS_C_DOWN = (1 << 3), // 0x08
-    CAM_STATUS_C_UP   = (1 << 4), // 0x10
+    CAM_STATUS_C_UP = (1 << 4),   // 0x10
 
-    CAM_STATUS_MODE_GROUP   = (CAM_STATUS_MARIO | CAM_STATUS_LAKITU | CAM_STATUS_FIXED),
+    CAM_STATUS_MODE_GROUP = (CAM_STATUS_MARIO | CAM_STATUS_LAKITU | CAM_STATUS_FIXED),
     CAM_STATUS_C_MODE_GROUP = (CAM_STATUS_C_DOWN | CAM_STATUS_C_UP),
 };
 
@@ -214,8 +214,8 @@ enum CameraShake {
     SHAKE_HIT_FROM_BELOW,
     SHAKE_FALL_DAMAGE,
     SHAKE_SHOCK,
-    SHAKE_HE_THICC_CONTACT,
-    SHAKE_HE_THICC_GROUND_POUND
+    SHAKE_NEW_BROTHER_CONTACT,
+    SHAKE_NEW_BROTHER_GROUND_POUND
 };
 
 enum CameraShakeEnv {
@@ -279,7 +279,7 @@ enum Cutscenes {
     CUTSCENE_SUFFOCATION_DEATH,
     CUTSCENE_EXIT_BOWSER_SUCC,
     CUTSCENE_EXIT_BOWSER_DEATH, // Never activated
-    CUTSCENE_WATER_DEATH, // Not in cutscene switch
+    CUTSCENE_WATER_DEATH,       // Not in cutscene switch
     CUTSCENE_EXIT_PAINTING_SUCC,
     CUTSCENE_CAP_SWITCH_PRESS,
     CUTSCENE_DIALOG,
@@ -307,11 +307,11 @@ enum Cutscenes {
 /**
  * Stop the cutscene.
  */
-#define CUTSCENE_STOP         0x8000
+#define CUTSCENE_STOP 0x8000
 /**
  * Play the current cutscene shot indefinitely (until canceled).
  */
-#define CUTSCENE_LOOP         0x7FFF
+#define CUTSCENE_LOOP 0x7FFF
 
 enum CameraHandCamShake {
     HAND_CAM_SHAKE_OFF,
@@ -323,11 +323,7 @@ enum CameraHandCamShake {
     HAND_CAM_SHAKE_LOW
 };
 
-enum CameraDoor {
-    DOOR_DEFAULT,
-    DOOR_LEAVING_SPECIAL,
-    DOOR_ENTER_LOBBY
-};
+enum CameraDoor { DOOR_DEFAULT, DOOR_LEAVING_SPECIAL, DOOR_ENTER_LOBBY };
 
 // Might rename these to reflect what they are used for instead "SET_45" etc.
 enum CameraFov {
@@ -404,7 +400,8 @@ struct TransitionInfo {
     /*0x0C*/ f32 focDist;
     /*0x10*/ s32 framesLeft;
     /*0x14*/ Vec3f marioPos;
-    /*0x20*/ u8 unused; // for the structs to align, there has to be an extra unused variable here. type is unknown.
+    /*0x20*/ u8 unused; // for the structs to align, there has to be an extra unused variable here. type
+                        // is unknown.
 };
 
 /**
@@ -474,7 +471,8 @@ struct Cutscene {
  * Info for the camera's field of view and the FOV shake effect.
  */
 struct CameraFOVStatus {
-    /// The current function being used to set the camera's field of view (before any fov shake is applied).
+    /// The current function being used to set the camera's field of view (before any fov shake is
+    /// applied).
     /*0x00*/ u8 fovFunc;
     /// The current field of view in degrees
     /*0x04*/ f32 fov;
@@ -601,10 +599,10 @@ struct Camera {
     /**
      * Determines what direction Mario moves in when the analog stick is moved.
      *
-     * @warning This is NOT the camera's xz-rotation in world space. This is the angle calculated from the
-     *          camera's focus TO the camera's position, instead of the other way around like it should
-     *          be. It's effectively the opposite of the camera's actual yaw. Use
-     *          vec3f_get_dist_and_angle() if you need the camera's yaw.
+     * @warning This is NOT the camera's xz-rotation in world space. This is the angle calculated from
+     * the camera's focus TO the camera's position, instead of the other way around like it should be.
+     * It's effectively the opposite of the camera's actual yaw. Use vec3f_get_dist_and_angle() if you
+     * need the camera's yaw.
      */
     /*0x02*/ s16 yaw;
     /*0x04*/ Vec3f focus;
@@ -636,11 +634,13 @@ struct Camera {
  */
 struct LakituState {
     /**
-     * Lakitu's position, which (when CAM_FLAG_SMOOTH_MOVEMENT is set), approaches his goalPos every frame.
+     * Lakitu's position, which (when CAM_FLAG_SMOOTH_MOVEMENT is set), approaches his goalPos every
+     * frame.
      */
     /*0x00*/ Vec3f curFocus;
     /**
-     * Lakitu's focus, which (when CAM_FLAG_SMOOTH_MOVEMENT is set), approaches his goalFocus every frame.
+     * Lakitu's focus, which (when CAM_FLAG_SMOOTH_MOVEMENT is set), approaches his goalFocus every
+     * frame.
      */
     /*0x0C*/ Vec3f curPos;
     /**
@@ -664,9 +664,9 @@ struct LakituState {
     /*0x3E*/ u8 filler2[10];
 
     /*0x48*/ f32 focusDistance; // unused
-    /*0x4C*/ s16 oldPitch; // unused
-    /*0x4E*/ s16 oldYaw;   // unused
-    /*0x50*/ s16 oldRoll;  // unused
+    /*0x4C*/ s16 oldPitch;      // unused
+    /*0x4E*/ s16 oldYaw;        // unused
+    /*0x50*/ s16 oldRoll;       // unused
 
     /// The angular offsets added to lakitu's pitch, yaw, and roll
     /*0x52*/ Vec3s shakeMagnitude;
@@ -750,7 +750,8 @@ void select_mario_cam_mode(void);
 Gfx *geo_camera_main(s32 callContext, struct GraphNode *g, void *context);
 void object_pos_to_vec3f(Vec3f dst, struct Object *obj);
 void vec3f_to_object_pos(struct Object *obj, Vec3f src);
-s32 move_point_along_spline(Vec3f p, struct CutsceneSplinePoint spline[], s16 *splineSegment, f32 *progress);
+s32 move_point_along_spline(Vec3f p, struct CutsceneSplinePoint spline[], s16 *splineSegment,
+                            f32 *progress);
 s32 cam_select_alt_mode(s32 angle);
 s32 set_cam_angle(s32 mode);
 void set_handheld_shake(u8 mode);
@@ -804,7 +805,8 @@ u8 get_cutscene_from_mario_status(struct Camera *c);
 void warp_camera(f32 displacementX, f32 displacementY, f32 displacementZ);
 void approach_camera_height(struct Camera *c, f32 goal, f32 inc);
 void offset_rotated(Vec3f dst, Vec3f from, Vec3f to, Vec3s rotation);
-s16 next_lakitu_state(Vec3f newPos, Vec3f newFoc, Vec3f curPos, Vec3f curFoc, Vec3f oldPos, Vec3f oldFoc, s16 yaw);
+s16 next_lakitu_state(Vec3f newPos, Vec3f newFoc, Vec3f curPos, Vec3f curFoc, Vec3f oldPos,
+                      Vec3f oldFoc, s16 yaw);
 void set_fixed_cam_axis_sa_lobby(UNUSED s16 preset);
 s16 camera_course_processing(struct Camera *c);
 void resolve_geometry_collisions(Vec3f pos);
@@ -815,14 +817,15 @@ s16 cutscene_object_with_dialog(u8 cutscene, struct Object *obj, s16 dialogID);
 s16 cutscene_object_without_dialog(u8 cutscene, struct Object *obj);
 s16 cutscene_object(u8 cutscene, struct Object *obj);
 void play_cutscene(struct Camera *c);
-void cutscene_event(CameraEvent event, struct Camera * c, s16 start, s16 end);
+void cutscene_event(CameraEvent event, struct Camera *c, s16 start, s16 end);
 void cutscene_spawn_obj(u32 obj, s16 frame);
 void set_fov_shake(s16 amplitude, s16 decay, s16 shakeSpeed);
 
 void set_fov_function(u8 func);
 void cutscene_set_fov_shake_preset(u8 preset);
 void set_fov_shake_from_point_preset(u8 preset, f32 posX, f32 posY, f32 posZ);
-void obj_rotate_towards_point(struct Object *obj, Vec3f point, s16 pitchOff, s16 yawOff, s16 pitchDiv, s16 yawDiv);
+void obj_rotate_towards_point(struct Object *obj, Vec3f point, s16 pitchOff, s16 yawOff, s16 pitchDiv,
+                              s16 yawDiv);
 
 Gfx *geo_camera_fov(s32 callContext, struct GraphNode *g, UNUSED void *context);
 

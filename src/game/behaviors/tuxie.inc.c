@@ -2,11 +2,9 @@
 
 void play_penguin_walking_sound(s32 walk) {
     if (o->oSoundStateID == PENGUIN_ANIM_WALK) {
-        set_obj_anim_with_accel_and_sound(
-            1,
-            11,
-            walk == PENGUIN_SOUND_WALK_BABY ? SOUND_OBJ_BABY_PENGUIN_WALK : SOUND_OBJ_BIG_PENGUIN_WALK
-        );
+        set_obj_anim_with_accel_and_sound(1, 11,
+                                          walk == PENGUIN_SOUND_WALK_BABY ? SOUND_OBJ_BABY_PENGUIN_WALK
+                                                                          : SOUND_OBJ_BIG_PENGUIN_WALK);
     }
 }
 
@@ -47,14 +45,13 @@ void tuxies_mother_act_receiving_baby(void) {
             cur_obj_init_animation_with_sound(PENGUIN_ANIM_IDLE);
             if (!cur_obj_is_mario_on_platform()) {
                 s32 motherParam = GET_BPARAM2(o->oBehParams);
-                s32 babyParam   = GET_BPARAM2(o->prevObj->oBehParams);
+                s32 babyParam = GET_BPARAM2(o->prevObj->oBehParams);
                 s32 dialogID = ((motherParam == babyParam) ? DIALOG_058 : DIALOG_059);
 
-                if (cur_obj_update_dialog_with_cutscene(MARIO_DIALOG_LOOK_UP, 
-                        DIALOG_FLAG_TURN_TO_MARIO, CUTSCENE_DIALOG, dialogID)) {
-                    o->oSubAction = dialogID == DIALOG_058
-                        ? MOTHER_PENGUIN_SUB_ACT_CORRECT_BABY
-                        : MOTHER_PENGUIN_SUB_ACT_WRONG_BABY;
+                if (cur_obj_update_dialog_with_cutscene(MARIO_DIALOG_LOOK_UP, DIALOG_FLAG_TURN_TO_MARIO,
+                                                        CUTSCENE_DIALOG, dialogID)) {
+                    o->oSubAction = dialogID == DIALOG_058 ? MOTHER_PENGUIN_SUB_ACT_CORRECT_BABY
+                                                           : MOTHER_PENGUIN_SUB_ACT_WRONG_BABY;
                     o->prevObj->oInteractionSubtype |= INT_SUBTYPE_DROP_IMMEDIATELY;
                 }
             } else {
@@ -68,7 +65,7 @@ void tuxies_mother_act_receiving_baby(void) {
                 player_stats_add(PS_BABY_PENGUINS_RETURNED, 1);
                 obj_set_behavior(o->prevObj, bhvSmallPenguinReturned);
                 cur_obj_spawn_star_at_y_offset(3167.0f, -4300.0f, 5108.0f, 200.0f);
-                o->oAction = MOTHER_PENGUIN_SUB_ACT_WRONG_BABY;
+                o->oAction = MOTHER_PENGUIN_ACT_RECEIVED_BABY;
             }
             break;
 
@@ -101,8 +98,8 @@ void tuxies_mother_act_idle(void) {
                 }
                 break;
             case MOTHER_PENGUIN_SUB_ACT_ASK_FOR_BABY:
-                if (cur_obj_update_dialog_with_cutscene(MARIO_DIALOG_LOOK_UP,
-                    DIALOG_FLAG_TURN_TO_MARIO, CUTSCENE_DIALOG, DIALOG_057)) {
+                if (cur_obj_update_dialog_with_cutscene(MARIO_DIALOG_LOOK_UP, DIALOG_FLAG_TURN_TO_MARIO,
+                                                        CUTSCENE_DIALOG, DIALOG_057)) {
                     o->oSubAction++; // MOTHER_PENGUIN_SUB_ACT_ALREADY_ASKED
                 }
                 break;
@@ -144,8 +141,7 @@ void small_penguin_dive_with_mario(void) {
 void small_penguin_act_walking_away_from_mario(void) {
     s32 nearMother = FALSE;
 
-    if (o->oTimer == 0
-        && cur_obj_dist_to_nearest_object_with_behavior(bhvTuxiesMother) < 1000.0f) {
+    if (o->oTimer == 0 && cur_obj_dist_to_nearest_object_with_behavior(bhvTuxiesMother) < 1000.0f) {
         nearMother = TRUE;
     }
     cur_obj_init_animation_with_sound(PENGUIN_ANIM_WALK);
@@ -200,15 +196,16 @@ void small_penguin_act_walking(void) {
 
     cur_obj_init_animation_with_sound(PENGUIN_ANIM_IDLE);
     if (o->oTimer == 0) {
-        o->oSmallPenguinYawIncrement = (s32)(random_float() * 0x400);
-        o->oSmallPenguinRandomDistanceCheck = random_float() * 100.0f;
-        o->oSmallPenguinNextForwardVel = random_float();
+        o->oSmallPenguinYawIncrement = (s32) rng_bounded(RNG_GAMEPLAY, 0x400);
+        o->oSmallPenguinRandomDistanceCheck = rng_float(RNG_GAMEPLAY) * 100.0f;
+        o->oSmallPenguinNextForwardVel = rng_float(RNG_GAMEPLAY);
         o->oForwardVel = 0.0f;
         if (cur_obj_dist_to_nearest_object_with_behavior(bhvTuxiesMother) < 1000.0f) {
             nearMother = TRUE;
         }
     }
-    if (o->oDistanceToMario < 1000.0f && o->oDistanceToMario > (o->oSmallPenguinRandomDistanceCheck + 600.0f)) {
+    if (o->oDistanceToMario < 1000.0f
+        && o->oDistanceToMario > (o->oSmallPenguinRandomDistanceCheck + 600.0f)) {
         o->oAction = SMALL_PENGUIN_ACT_WALKING_TOWARD_MARIO;
     } else if (o->oDistanceToMario < o->oSmallPenguinRandomDistanceCheck + 300.0f) {
         o->oAction = SMALL_PENGUIN_ACT_WALKING_AWAY_FROM_MARIO;
@@ -297,12 +294,14 @@ Gfx *geo_switch_tuxie_mother_eyes(s32 callContext, struct GraphNode *node, UNUSE
 
         s32 isMother = obj_has_behavior(obj, bhvTuxiesMother);
         s32 babyDelivered = obj->oAction == MOTHER_PENGUIN_ACT_RECEIVED_BABY;
-        switchCase->selectedCase = (!isMother || babyDelivered) ? PENGUIN_ANIM_STATE_EYES_OPEN : PENGUIN_ANIM_STATE_EYES_SAD;
+        switchCase->selectedCase =
+            (!isMother || babyDelivered) ? PENGUIN_ANIM_STATE_EYES_OPEN : PENGUIN_ANIM_STATE_EYES_SAD;
 
         // timer logic for blinking. uses cases 0-2.
         s32 timer = (gGlobalTimer % 50);
         if (timer < 43) {
-            switchCase->selectedCase = (!isMother || babyDelivered) ? PENGUIN_ANIM_STATE_EYES_OPEN : PENGUIN_ANIM_STATE_EYES_SAD;
+            switchCase->selectedCase = (!isMother || babyDelivered) ? PENGUIN_ANIM_STATE_EYES_OPEN
+                                                                    : PENGUIN_ANIM_STATE_EYES_SAD;
         } else if (timer < 45) {
             switchCase->selectedCase = PENGUIN_ANIM_STATE_EYES_HALF_CLOSED;
         } else if (timer < 47) {

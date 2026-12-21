@@ -18,7 +18,8 @@ void bhv_ukiki_cage_star_loop(void) {
         case UKIKI_CAGE_STAR_ACT_IN_CAGE:
             // Initialization to see if the star is collected (blue) or not (yellow).
             if (o->oTimer == 0
-                && (save_file_get_star_flags(gCurrSaveFileNum - 1, COURSE_NUM_TO_INDEX(gCurrCourseNum)) & STAR_FLAG_ACT_2)) {
+                && (save_file_get_star_flags(gCurrSaveFileNum - 1, COURSE_NUM_TO_INDEX(gCurrCourseNum))
+                    & STAR_FLAG_ACT_2)) {
                 cur_obj_set_model(MODEL_TRANSPARENT_STAR);
             }
 
@@ -71,8 +72,7 @@ void ukiki_cage_act_spin(void) {
  */
 void ukiki_cage_act_fall(void) {
     //! (PARTIAL_UPDATE)
-    cur_obj_update_floor_and_walls();
-    cur_obj_move_standard(78);
+    cur_obj_update_floor_and_move_standard(78);
     if (o->oMoveFlags & (OBJ_MOVE_LANDED | OBJ_MOVE_ENTERED_WATER)) {
         o->oAction = UKIKI_CAGE_ACT_HIDE;
     }

@@ -1,15 +1,15 @@
 // exclamation_box.inc.c
 
 struct ObjectHitbox sExclamationBoxHitbox = {
-    .interactType      = INTERACT_BREAKABLE,
-    .downOffset        = 5,
+    .interactType = INTERACT_BREAKABLE,
+    .downOffset = 5,
     .damageOrCoinValue = 0,
-    .health            = 1,
-    .numLootCoins      = 0,
-    .radius            = 40,
-    .height            = 30,
-    .hurtboxRadius     = 40,
-    .hurtboxHeight     = 30,
+    .health = 1,
+    .numLootCoins = 0,
+    .radius = 40,
+    .height = 30,
+    .hurtboxRadius = 40,
+    .hurtboxHeight = 30,
 };
 
 struct ExclamationBoxContents {
@@ -19,21 +19,21 @@ struct ExclamationBoxContents {
 };
 
 struct ExclamationBoxContents sExclamationBoxContents[] = {
-    [EXCLAMATION_BOX_BP_WING_CAP        ] = { MODEL_MARIOS_WING_CAP,  bhvWingCap,               0 },
-    [EXCLAMATION_BOX_BP_METAL_CAP       ] = { MODEL_MARIOS_METAL_CAP, bhvMetalCap,              0 },
-    [EXCLAMATION_BOX_BP_VANISH_CAP      ] = { MODEL_MARIOS_CAP,       bhvVanishCap,             0 },
-    [EXCLAMATION_BOX_BP_KOOPA_SHELL     ] = { MODEL_KOOPA_SHELL,      bhvKoopaShell,            0 },
-    [EXCLAMATION_BOX_BP_COINS_1         ] = { MODEL_YELLOW_COIN,      bhvSingleCoinGetsSpawned, 0 },
-    [EXCLAMATION_BOX_BP_COINS_3         ] = { MODEL_NONE,             bhvThreeCoinsSpawn,       0 },
-    [EXCLAMATION_BOX_BP_COINS_10        ] = { MODEL_NONE,             bhvTenCoinsSpawn,         0 },
-    [EXCLAMATION_BOX_BP_1UP_WALKING     ] = { MODEL_1UP,              bhv1upWalking,            0 },
-    [EXCLAMATION_BOX_BP_STAR_1          ] = { MODEL_STAR,             bhvSpawnedStar,           0 },
-    [EXCLAMATION_BOX_BP_1UP_RUNNING_AWAY] = { MODEL_1UP,              bhv1upRunningAway,        0 },
-    [EXCLAMATION_BOX_BP_STAR_2          ] = { MODEL_STAR,             bhvSpawnedStar,           1 },
-    [EXCLAMATION_BOX_BP_STAR_3          ] = { MODEL_STAR,             bhvSpawnedStar,           2 },
-    [EXCLAMATION_BOX_BP_STAR_4          ] = { MODEL_STAR,             bhvSpawnedStar,           3 },
-    [EXCLAMATION_BOX_BP_STAR_5          ] = { MODEL_STAR,             bhvSpawnedStar,           4 },
-    [EXCLAMATION_BOX_BP_STAR_6          ] = { MODEL_STAR,             bhvSpawnedStar,           5 },
+    [EXCLAMATION_BOX_BP_WING_CAP] = { MODEL_MARIOS_WING_CAP, bhvWingCap, 0 },
+    [EXCLAMATION_BOX_BP_METAL_CAP] = { MODEL_MARIOS_METAL_CAP, bhvMetalCap, 0 },
+    [EXCLAMATION_BOX_BP_VANISH_CAP] = { MODEL_MARIOS_CAP, bhvVanishCap, 0 },
+    [EXCLAMATION_BOX_BP_KOOPA_SHELL] = { MODEL_KOOPA_SHELL, bhvKoopaShell, 0 },
+    [EXCLAMATION_BOX_BP_COINS_1] = { MODEL_YELLOW_COIN, bhvSingleCoinGetsSpawned, 0 },
+    [EXCLAMATION_BOX_BP_COINS_3] = { MODEL_NONE, bhvThreeCoinsSpawn, 0 },
+    [EXCLAMATION_BOX_BP_COINS_10] = { MODEL_NONE, bhvTenCoinsSpawn, 0 },
+    [EXCLAMATION_BOX_BP_1UP_WALKING] = { MODEL_1UP, bhv1upWalking, 0 },
+    [EXCLAMATION_BOX_BP_STAR_1] = { MODEL_STAR, bhvSpawnedStar, 0 },
+    [EXCLAMATION_BOX_BP_1UP_RUNNING_AWAY] = { MODEL_1UP, bhv1upRunningAway, 0 },
+    [EXCLAMATION_BOX_BP_STAR_2] = { MODEL_STAR, bhvSpawnedStar, 1 },
+    [EXCLAMATION_BOX_BP_STAR_3] = { MODEL_STAR, bhvSpawnedStar, 2 },
+    [EXCLAMATION_BOX_BP_STAR_4] = { MODEL_STAR, bhvSpawnedStar, 3 },
+    [EXCLAMATION_BOX_BP_STAR_5] = { MODEL_STAR, bhvSpawnedStar, 4 },
+    [EXCLAMATION_BOX_BP_STAR_6] = { MODEL_STAR, bhvSpawnedStar, 5 },
 };
 
 void bhv_rotating_exclamation_mark_loop(void) {
@@ -104,15 +104,12 @@ void exclamation_box_act_scaling(void) {
         o->oVelY = 0.0f;
         o->oGravity = 0.0f;
     }
-    o->oGraphYOffset                  = ((-sins(o->oExclamationBoxScaleAngle) + 1.0f) * 26.0f);
-    o->oExclamationBoxHorizontalScale = ((-sins(o->oExclamationBoxScaleAngle) + 1.0f) *  0.5f) + 1.0f;
-    o->oExclamationBoxVerticalScale   = (( sins(o->oExclamationBoxScaleAngle) + 1.0f) *  0.3f) + 0.0f;
+    o->oGraphYOffset = ((-sins(o->oExclamationBoxScaleAngle) + 1.0f) * 26.0f);
+    o->oExclamationBoxHorizontalScale = ((-sins(o->oExclamationBoxScaleAngle) + 1.0f) * 0.5f) + 1.0f;
+    o->oExclamationBoxVerticalScale = ((sins(o->oExclamationBoxScaleAngle) + 1.0f) * 0.3f) + 0.0f;
     o->oExclamationBoxScaleAngle += 0x1000;
-    obj_scale_xyz(o,
-        (o->oExclamationBoxHorizontalScale * 2.0f),
-        (o->oExclamationBoxVerticalScale   * 2.0f),
-        (o->oExclamationBoxHorizontalScale * 2.0f)
-    );
+    obj_scale_xyz(o, (o->oExclamationBoxHorizontalScale * 2.0f),
+                  (o->oExclamationBoxVerticalScale * 2.0f), (o->oExclamationBoxHorizontalScale * 2.0f));
     if (o->oTimer == 7) {
         o->oAction = EXCLAMATION_BOX_ACT_EXPLODE;
     }
@@ -140,10 +137,54 @@ void exclamation_box_spawn_contents(struct ExclamationBoxContents *contentsList,
     }
 }
 
+// Place puffs on a horizontal ring and give them equal outward speed.
+static void exclamation_box_spawn_mist_ring(s32 requested) {
+    s32 count = particle_budget_burst_count(PARTICLE_PRIORITY_MIST, requested);
+    for (s32 i = 0; i < count; i++) {
+        f32 scale = random_float() * 0.23f + 4.6f;
+        struct Object *puff =
+            try_spawn_particle(o, MODEL_MIST, bhvWhitePuffExplosion, PARTICLE_PRIORITY_MIST);
+        if (puff == NULL) {
+            break;
+        }
+
+        // Match the native mist emitter's RNG calls per successful allocation.
+        (void) random_u16();
+        (void) random_float();
+        (void) random_float();
+        u16 yaw = i * 0x10000 / count;
+        f32 sine, cosine;
+        if (count == 8) {
+            sine = gWdwMistDirs[i][0];
+            cosine = gWdwMistDirs[i][1];
+            puff->oWdwMistIndex = i + 1;
+        } else {
+            sincos_bhaskara(yaw, &sine, &cosine);
+        }
+        puff->oPosX += 90.0f * sine;
+        puff->oPosZ += 90.0f * cosine;
+        puff->oMoveAngleYaw = yaw;
+        puff->oBehParams2ndByte = WHITE_PUFF_EXPLODE_BP_FAST_FADE;
+        puff->oGravity = sVariableMistParticles.gravity;
+        puff->oDragStrength = 30.0f;
+        puff->oForwardVel = 42.5f;
+        puff->oVelY = 40.0f;
+        obj_scale(puff, scale);
+    }
+}
+
 void exclamation_box_act_explode(void) {
+    s32 smallBurst = gCurrLevelNum == LEVEL_WDW && o->oBehParams2ndByte == EXCLAMATION_BOX_BP_COINS_10;
     exclamation_box_spawn_contents(sExclamationBoxContents, o->oBehParams2ndByte);
-    spawn_mist_particles_variable(0, 0, 46.0f);
-    spawn_triangle_break_particles(20, MODEL_CARTOON_STAR, 0.3f, o->oAnimState);
+    if (smallBurst) {
+        if (!compact_spawn_box_burst(o)) {
+            exclamation_box_spawn_mist_ring(8);
+            spawn_box_star_burst(8, o->oAnimState);
+        }
+    } else {
+        spawn_mist_particles_variable(20, 0, 46.0f);
+        spawn_box_star_burst(20, o->oAnimState);
+    }
     create_sound_spawner(SOUND_GENERAL_BREAK_BOX);
     if (o->oBehParams2ndByte <= EXCLAMATION_BOX_BP_KOOPA_SHELL) {
         // Cap boxes + Koopa shell boxes.
@@ -161,12 +202,8 @@ void exclamation_box_act_wait_for_respawn(void) {
 }
 
 ObjActionFunc sExclamationBoxActions[] = {
-    exclamation_box_act_init,
-    exclamation_box_act_outline,
-    exclamation_box_act_active,
-    exclamation_box_act_scaling,
-    exclamation_box_act_explode,
-    exclamation_box_act_wait_for_respawn,
+    exclamation_box_act_init,    exclamation_box_act_outline, exclamation_box_act_active,
+    exclamation_box_act_scaling, exclamation_box_act_explode, exclamation_box_act_wait_for_respawn,
 };
 
 void bhv_exclamation_box_loop(void) {

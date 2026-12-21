@@ -29,6 +29,7 @@ s32 mario_update_punch_sequence(struct MarioState *m);
 // Action entry, exit or restart clears the mode; animation follow-ups retain it.
 void mario_reset_punch_sequence(void);
 s32 mario_is_first_punch(struct MarioState *m);
+s32 mario_is_first_punch_grab_active(struct MarioState *m);
 void apply_punch_lunge(struct MarioState *m);
 void apply_punch_ground_drag(struct MarioState *m);
 

@@ -2,14 +2,11 @@
 #define _PRINTF_H_
 #include <stdarg.h>
 
-typedef struct
-{
+typedef struct {
     union {
         /* 00 */ s64 s64;
         u64 u64;
         f64 f64;
-        u32 u32;
-        u16 u16;
     } value;
     /* 08 */ char *buff;
     /* 0c */ s32 part1_len;
@@ -27,13 +24,16 @@ typedef struct
 
 enum PrintfFlags {
     FLAGS_SPACE = (1 << 0), // 0x01
-    FLAGS_PLUS  = (1 << 1), // 0x02
+    FLAGS_PLUS = (1 << 1),  // 0x02
     FLAGS_MINUS = (1 << 2), // 0x04
-    FLAGS_HASH  = (1 << 3), // 0x08
-    FLAGS_ZERO  = (1 << 4), // 0x10
+    FLAGS_HASH = (1 << 3),  // 0x08
+    FLAGS_ZERO = (1 << 4),  // 0x10
 };
 
 s32 _Printf(char *(*prout)(char *, const char *, size_t), char *dst, const char *fmt, va_list args);
+// Write at most capacity - 1 bytes and return the length actually stored.
+// A zero capacity leaves text untouched. All other outputs are terminated.
+s32 format_text_buffer(char *text, size_t capacity, const char *fmt, va_list args);
 void _Litob(printf_struct *args, u8 type);
 void _Ldtob(printf_struct *args, u8 type);
 #endif

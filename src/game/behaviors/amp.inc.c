@@ -18,6 +18,28 @@ static struct ObjectHitbox sAmpHitbox = {
     /* hurtboxHeight:     */ 60,
 };
 
+// Only the distant WDW model drops the arcs. The object's animation still advances.
+Gfx *geo_switch_amp_detail(s32 callContext, struct GraphNode *node, UNUSED void *context) {
+    if (callContext == GEO_CONTEXT_RENDER) {
+        struct GraphNodeSwitchCase *detail = (struct GraphNodeSwitchCase *) node;
+        detail->selectedCase = gCurrLevelNum == LEVEL_WDW && gCurGraphNodeObject != NULL
+                               && gCurGraphNodeCamera != NULL
+                               && gCurGraphNodeObject->cameraToObject[2] < -700.0f;
+    }
+    return NULL;
+}
+
+Gfx *geo_switch_amp_direction(s32 callContext, struct GraphNode *node, UNUSED void *context) {
+    if (callContext == GEO_CONTEXT_RENDER) {
+        struct GraphNodeSwitchCase *face = (struct GraphNodeSwitchCase *) node;
+        s16 yaw = atan2s(gCurGraphNodeCamera->pos[2] - gCurGraphNodeObject->pos[2],
+                         gCurGraphNodeCamera->pos[0] - gCurGraphNodeObject->pos[0]);
+        // Round to the nearest quarter turn relative to the Amp's facing.
+        face->selectedCase = (u16) (yaw - gCurGraphNodeObject->angle[1] + 0x2000) >> 14;
+    }
+    return NULL;
+}
+
 /**
  * Homing amp initialization function.
  */
@@ -74,7 +96,7 @@ static void homing_amp_appear_loop(void) {
     // evaluates to 0.1, which is the same as it was before. After 30 frames, it ends at
     // a scale factor of 0.97. The amp remains at 97% of its real height for 60 more frames.
     if (o->oTimer < 30) {
-        cur_obj_scale(0.1f + 0.9f * (f32)(o->oTimer / 30.0f));
+        cur_obj_scale(0.1f + 0.9f * (f32) (o->oTimer / 30.0f));
     } else {
         o->oAnimState = 1;
     }
@@ -247,7 +269,7 @@ void bhv_circling_amp_init(void) {
 
     // Choose a random point along the amp's circle.
     // The amp's move angle represents its angle along the circle.
-    o->oMoveAngleYaw = random_u16();
+    o->oMoveAngleYaw = rng_u16(RNG_ENEMY);
 
     o->oAction = AMP_ACT_IDLE;
 }

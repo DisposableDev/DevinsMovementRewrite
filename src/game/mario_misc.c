@@ -63,16 +63,12 @@ enum UnlockDoorStarStates {
  */
 static s8 gMarioBlinkAnimation[7] = { 1, 2, 1, 0, 1, 2, 1 };
 
-/**
- * The scale values per frame for Mario's foot/hand for his attack animation
- * There are 3 scale animations in groups of 6 frames.
- * The first animation starts at frame index 3 and goes down, the others start at frame index 5.
- * The values get divided by 10 before assigning, so e.g. 12 gives a scale factor 1.2.
- * All combined, this means e.g. the first animation scales Mario's fist by {2.4, 1.6, 1.2, 1.0} on
- * successive frames.
- */
-static s8 gMarioAttackScaleAnimation[3 * 6] = {
-    10, 12, 16, 24, 10, 10, 10, 14, 20, 30, 10, 10, 10, 16, 20, 26, 26, 20,
+// The first punch uses the stock fist pulse at full extension and early recovery.
+static const f32 sFirstPunchRecoveryFistScale[] = { 1.6f, 1.2f, 1.0f };
+// The second punch and kick still use their original countdown, in tenths of normal size.
+static const u8 sMarioAttackScaleAnimation[][6] = {
+    { 10, 14, 20, 30, 10, 10 },
+    { 10, 16, 20, 26, 26, 20 },
 };
 
 struct MarioBodyState gBodyStates[2]; // 2nd is never accessed in practice, most likely Luigi related
@@ -127,8 +123,11 @@ static void toad_message_opaque(void) {
 }
 
 static void toad_message_talking(void) {
-    if (cur_obj_update_dialog_with_cutscene(MARIO_DIALOG_LOOK_DOWN,
-        DIALOG_FLAG_TURN_TO_MARIO, CUTSCENE_DIALOG, o->oToadMessageDialogId)) {
+    s32 finished = cur_obj_update_dialog_with_cutscene(
+        MARIO_DIALOG_LOOK_DOWN, DIALOG_FLAG_TURN_TO_MARIO, CUTSCENE_DIALOG, o->oToadMessageDialogId);
+    // The waving animation faces 30 degrees to the right of the object's yaw.
+    o->oFaceAngleYaw = (s16) (o->oMoveAngleYaw - DEGREES(30));
+    if (finished) {
         player_stats_add(PS_TOAD_CONVERSATIONS, 1);
         o->oToadMessageRecentlyTalked = TRUE;
         o->oToadMessageState = TOAD_MESSAGE_FADING;
@@ -189,7 +188,8 @@ void bhv_toad_message_init(void) {
 #ifdef UNLOCK_ALL
     s32 starCount = 999;
 #else
-    s32 starCount = save_file_get_total_star_count(gCurrSaveFileNum - 1, COURSE_MIN - 1, COURSE_MAX - 1);
+    s32 starCount =
+        save_file_get_total_star_count(gCurrSaveFileNum - 1, COURSE_MIN - 1, COURSE_MAX - 1);
 #endif
     s32 dialogId = GET_BPARAM1(o->oBehParams);
     s32 enoughStars = TRUE;
@@ -257,9 +257,8 @@ void bhv_unlock_door_star_loop(void) {
     }
     switch (o->oUnlockDoorStarState) {
         case UNLOCK_DOOR_STAR_RISING:
-            o->oPosY += 3.4f; // Raise the star up in the air
-            o->oMoveAngleYaw +=
-                o->oUnlockDoorStarYawVel; // Apply yaw velocity
+            o->oPosY += 3.4f;                                      // Raise the star up in the air
+            o->oMoveAngleYaw += o->oUnlockDoorStarYawVel;          // Apply yaw velocity
             cur_obj_scale(o->oUnlockDoorStarTimer / 50.0f + 0.5f); // Scale the star to be bigger
             if (++o->oUnlockDoorStarTimer == 30) {
                 o->oUnlockDoorStarTimer = 0;
@@ -267,11 +266,10 @@ void bhv_unlock_door_star_loop(void) {
             }
             break;
         case UNLOCK_DOOR_STAR_WAITING:
-            o->oMoveAngleYaw +=
-                o->oUnlockDoorStarYawVel; // Apply yaw velocity
+            o->oMoveAngleYaw += o->oUnlockDoorStarYawVel; // Apply yaw velocity
             if (++o->oUnlockDoorStarTimer == 30) {
                 play_sound(SOUND_MENU_STAR_SOUND, o->header.gfx.cameraToObject); // Play final sound
-                cur_obj_hide(); // Hide the object
+                cur_obj_hide();                                                  // Hide the object
                 o->oUnlockDoorStarTimer = 0;
                 o->oUnlockDoorStarState++; // Sets state to UNLOCK_DOOR_STAR_SPAWNING_PARTICLES
             }
@@ -295,9 +293,8 @@ void bhv_unlock_door_star_loop(void) {
     // Checks if the angle has cycled back to 0.
     // This means that the code will execute when the star completes a full revolution.
     if (prevYaw > (s16) o->oMoveAngleYaw) {
-        play_sound(
-            SOUND_GENERAL_SHORT_STAR,
-            o->header.gfx.cameraToObject); // Play a sound every time the star spins once
+        play_sound(SOUND_GENERAL_SHORT_STAR,
+                   o->header.gfx.cameraToObject); // Play a sound every time the star spins once
     }
 }
 
@@ -305,17 +302,17 @@ void bhv_unlock_door_star_loop(void) {
  * Generate a display list that sets the correct blend mode and color for mirror Mario.
  */
 static Gfx *make_gfx_mario_alpha(struct GraphNodeGenerated *node, s16 alpha) {
-    Gfx *gfx;
-    Gfx *gfxHead = NULL;
+    s32 opaque = alpha == 255;
+    SET_GRAPH_NODE_LAYER(node->fnNode.node.flags, opaque ? LAYER_OPAQUE : LAYER_TRANSPARENT);
+    s32 translucentCommands = SILHOUETTE ? 4 : 3;
+    s32 commandCount = opaque ? 2 : translucentCommands;
+    Gfx *gfxHead = alloc_display_list(commandCount * sizeof(*gfxHead));
+    if (gfxHead == NULL) {
+        return NULL;
+    }
 
-    if (alpha == 255) {
-        SET_GRAPH_NODE_LAYER(node->fnNode.node.flags, LAYER_OPAQUE);
-        gfxHead = alloc_display_list(2 * sizeof(*gfxHead));
-        gfx = gfxHead;
-    } else {
-        SET_GRAPH_NODE_LAYER(node->fnNode.node.flags, LAYER_TRANSPARENT);
-        gfxHead = alloc_display_list((SILHOUETTE ? 4 : 3) * sizeof(*gfxHead));
-        gfx = gfxHead;
+    Gfx *gfx = gfxHead;
+    if (!opaque) {
 #if SILHOUETTE
         gDPSetAlphaCompare(gfx++, G_AC_NONE);
 #else
@@ -334,9 +331,9 @@ static Gfx *make_gfx_mario_alpha(struct GraphNodeGenerated *node, s16 alpha) {
 #endif
     gDPSetEnvColor(gfx++, 255, 255, 255, blendAlpha);
 #if SILHOUETTE
-    if (alpha != 255) {
+    if (!opaque) {
         // Cutout alpha is separate from opaque blending. Native materials use
-        // 0..8 coverage; Mupen materials need the full 0..255 opacity.
+        // 0..8 coverage; noise materials need the full 0..255 opacity.
         gDPSetPrimColor(gfx++, 0, 0, 255, 255, 255, mario_dither_alpha(alpha));
     }
 #endif
@@ -485,25 +482,38 @@ Gfx *geo_switch_mario_hand(s32 callContext, struct GraphNode *node, UNUSED Mat4 
  * Since animation geo nodes only support rotation, this scaling animation
  * was scripted separately. The node with this script should be placed before
  * a scaling node containing the hand / foot geo layout.
- * ! Since the animation gets updated in GEO_CONTEXT_RENDER, drawing Mario multiple times
- * (such as in the mirror room) results in a faster and desynced punch / kick animation.
  */
 Gfx *geo_mario_hand_foot_scaler(s32 callContext, struct GraphNode *node, UNUSED Mat4 *mtx) {
-    static s16 sMarioAttackAnimCounter = 0;
+    static u16 sMarioAttackAnimCounter;
     struct GraphNodeGenerated *asGenerated = (struct GraphNodeGenerated *) node;
     struct GraphNodeScale *scaleNode = (struct GraphNodeScale *) node->next;
     struct MarioBodyState *bodyState = &gBodyStates[0];
 
     if (callContext == GEO_CONTEXT_RENDER) {
         scaleNode->scale = 1.0f;
-        if (asGenerated->parameter == bodyState->punchState >> 6) {
-            if (sMarioAttackAnimCounter != gAreaUpdateCounter && (bodyState->punchState & PUNCH_STATE_TIMER_MASK) > 0) {
+        if (asGenerated->parameter == PUNCH_STATE_TYPE_FIRST_PUNCH >> 6) {
+            if (gCurGraphNodeObject != NULL
+                && (bodyState->action == ACT_PUNCHING || bodyState->action == ACT_MOVE_PUNCHING)) {
+                const struct AnimInfo *info = &gCurGraphNodeObject->animInfo;
+                if (info->curAnim != NULL) {
+                    if (info->animID == MARIO_ANIM_FIRST_PUNCH
+                        && info->animFrame == info->curAnim->loopEnd - 1) {
+                        scaleNode->scale = 2.4f;
+                    } else if (info->animID == MARIO_ANIM_FIRST_PUNCH_FAST) {
+                        s32 frame = info->animFrame - info->curAnim->startFrame;
+                        scaleNode->scale = sFirstPunchRecoveryFistScale[CLAMP(
+                            frame, 0, ARRAY_COUNT(sFirstPunchRecoveryFistScale) - 1)];
+                    }
+                }
+            }
+        } else if (asGenerated->parameter == bodyState->punchState >> 6) {
+            if (sMarioAttackAnimCounter != gAreaUpdateCounter
+                && (bodyState->punchState & PUNCH_STATE_TIMER_MASK) > 0) {
                 bodyState->punchState -= 1;
                 sMarioAttackAnimCounter = gAreaUpdateCounter;
             }
-            scaleNode->scale =
-                gMarioAttackScaleAnimation[asGenerated->parameter * 6 + (bodyState->punchState & PUNCH_STATE_TIMER_MASK)]
-                / 10.0f;
+            u8 frame = MIN(bodyState->punchState & PUNCH_STATE_TIMER_MASK, 5);
+            scaleNode->scale = sMarioAttackScaleAnimation[asGenerated->parameter - 1][frame] / 10.0f;
         }
     }
     return NULL;
@@ -535,7 +545,8 @@ Gfx *geo_switch_mario_cap_on_off(s32 callContext, struct GraphNode *node, UNUSED
         switchCase->selectedCase = bodyState->capState & MARIO_HAS_DEFAULT_CAP_OFF;
         while (next != node) {
             if (next->type == GRAPH_NODE_TYPE_TRANSLATION_ROTATION) {
-                COND_BIT((bodyState->capState & MARIO_HAS_WING_CAP_ON), next->flags, GRAPH_RENDER_ACTIVE);
+                COND_BIT((bodyState->capState & MARIO_HAS_WING_CAP_ON), next->flags,
+                         GRAPH_RENDER_ACTIVE);
             }
             next = next->next;
         }
@@ -620,7 +631,7 @@ Gfx *geo_render_mirror_mario(s32 callContext, struct GraphNode *node, UNUSED Mat
             geo_remove_child(&gMirrorMario.node);
             break;
         case GEO_CONTEXT_RENDER:
-            if (mario->header.gfx.pos[0] > 1700.0f) {
+            if (!gCastleMirrorLost && mario->header.gfx.pos[0] > 1700.0f) {
                 // HACKERSM64_DO: Is this a geo layout copy or a graph node copy?
                 gMirrorMario.sharedChild = mario->header.gfx.sharedChild;
                 gMirrorMario.areaIndex = mario->header.gfx.areaIndex;
@@ -647,29 +658,31 @@ Gfx *geo_render_mirror_mario(s32 callContext, struct GraphNode *node, UNUSED Mat
  * This node corrects that by changing the culling mode accordingly.
  */
 Gfx *geo_mirror_mario_backface_culling(s32 callContext, struct GraphNode *node, UNUSED Mat4 *mtx) {
-    struct GraphNodeGenerated *asGenerated = (struct GraphNodeGenerated *) node;
-    Gfx *gfx = NULL;
-
-    if (callContext == GEO_CONTEXT_RENDER && gCurGraphNodeObject == &gMirrorMario) {
-        gfx = alloc_display_list(3 * sizeof(*gfx));
-
-        if (asGenerated->parameter == 0) {
-            gSPClearGeometryMode(&gfx[0], G_CULL_BACK);
-            gSPSetGeometryMode(&gfx[1], G_CULL_FRONT);
-            gSPEndDisplayList(&gfx[2]);
-        } else {
-            gSPClearGeometryMode(&gfx[0], G_CULL_FRONT);
-            gSPSetGeometryMode(&gfx[1], G_CULL_BACK);
-            gSPEndDisplayList(&gfx[2]);
-        }
-        SET_GRAPH_NODE_LAYER(asGenerated->fnNode.node.flags, LAYER_OPAQUE);
+    // Keep both sides of the culling change available even if the frame pool fills mid-draw.
+    static const Gfx mirror[] = {
+        gsSPClearGeometryMode(G_CULL_BACK),
+        gsSPSetGeometryMode(G_CULL_FRONT),
+        gsSPEndDisplayList(),
+    };
+    static const Gfx restore[] = {
+        gsSPClearGeometryMode(G_CULL_FRONT),
+        gsSPSetGeometryMode(G_CULL_BACK),
+        gsSPEndDisplayList(),
+    };
+    if (callContext != GEO_CONTEXT_RENDER || gCurGraphNodeObject != &gMirrorMario) {
+        return NULL;
     }
-    return gfx;
+
+    struct GraphNodeGenerated *generated = (struct GraphNodeGenerated *) node;
+    SET_GRAPH_NODE_LAYER(generated->fnNode.node.flags, LAYER_OPAQUE);
+    return (Gfx *) (generated->parameter == 0 ? mirror : restore);
 }
 
 // These callbacks only select immutable geometry; gameplay changes at spawn.
 Gfx *geo_switch_mario_character(s32 callContext, struct GraphNode *node, UNUSED Mat4 *mtx) {
-    if (callContext == GEO_CONTEXT_RENDER) {
+    if (callContext == GEO_CONTEXT_CREATE) {
+        geo_reset_mario_body_graph();
+    } else if (callContext == GEO_CONTEXT_RENDER) {
         ((struct GraphNodeSwitchCase *) node)->selectedCase = mario_character_active_index();
     }
     return NULL;

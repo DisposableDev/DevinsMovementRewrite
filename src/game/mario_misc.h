@@ -31,7 +31,12 @@ Gfx *geo_switch_mario_hand_grab_pos(s32 callContext, struct GraphNode *node, Mat
 Gfx *geo_render_mirror_mario(s32 callContext, struct GraphNode *node, UNUSED Mat4 *mtx);
 Gfx *geo_mirror_mario_backface_culling(s32 callContext, struct GraphNode *node, UNUSED Mat4 *mtx);
 
-Gfx *geo_switch_mario_character(s32 callContext, struct GraphNode *node, Mat4 *mtx);
-Gfx *geo_switch_mario_palette(s32 callContext, struct GraphNode *node, Mat4 *mtx);
+// GEO_SWITCH_CASE callbacks require a writable GraphNodeSwitchCase.
+// Render context selects a child; other contexts leave it unchanged.
+// Both callbacks ignore the matrix and always return NULL.
+// Character children follow mario_character_active_index() ordering.
+Gfx *geo_switch_mario_character(s32 callContext, struct GraphNode *node, UNUSED Mat4 *mtx);
+// Palette children follow enum MarioPalette ordering.
+Gfx *geo_switch_mario_palette(s32 callContext, struct GraphNode *node, UNUSED Mat4 *mtx);
 
 #endif // MARIO_MISC_H

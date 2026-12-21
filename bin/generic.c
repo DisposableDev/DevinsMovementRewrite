@@ -20,7 +20,11 @@ ALIGNED8 const Texture generic_09001000[] = {
 
 // 0x09001800
 ALIGNED8 const Texture generic_09001800[] = {
-#include "textures/generic/bob_textures.01800.rgba16.inc.c"
+#include "textures/generic/bob_textures.01800.rgba16.lossless_ci8.inc.c"
+};
+
+ALIGNED8 const Texture generic_09001800_tlut[] = {
+#include "textures/generic/bob_textures.01800.rgba16.lossless_ci8.pal"
 };
 
 // 0x09002000
@@ -30,17 +34,29 @@ ALIGNED8 const Texture generic_09002000[] = {
 
 // 0x09002800
 ALIGNED8 const Texture generic_09002800[] = {
-#include "textures/generic/bob_textures.02800.rgba16.inc.c"
+#include "textures/generic/bob_textures.02800.rgba16.lossless_ci8.inc.c"
+};
+
+ALIGNED8 const Texture generic_09002800_tlut[] = {
+#include "textures/generic/bob_textures.02800.rgba16.lossless_ci8.pal"
 };
 
 // 0x09003000
 ALIGNED8 const Texture generic_09003000[] = {
-#include "textures/generic/bob_textures.03000.rgba16.inc.c"
+#include "textures/generic/bob_textures.03000.rgba16.lossless_ci8.inc.c"
+};
+
+ALIGNED8 const Texture generic_09003000_tlut[] = {
+#include "textures/generic/bob_textures.03000.rgba16.lossless_ci8.pal"
 };
 
 // 0x09003800
 ALIGNED8 const Texture generic_09003800[] = {
-#include "textures/generic/bob_textures.03800.rgba16.inc.c"
+#include "textures/generic/bob_textures.03800.rgba16.lossless_ci8.inc.c"
+};
+
+ALIGNED8 const Texture generic_09003800_tlut[] = {
+#include "textures/generic/bob_textures.03800.rgba16.lossless_ci8.pal"
 };
 
 // 0x09004000
@@ -50,22 +66,38 @@ ALIGNED8 const Texture generic_09004000[] = {
 
 // 0x09004800
 ALIGNED8 const Texture generic_09004800[] = {
-#include "textures/generic/bob_textures.04800.rgba16.inc.c"
+#include "textures/generic/bob_textures.04800.rgba16.lossless_ci8.inc.c"
+};
+
+ALIGNED8 const Texture generic_09004800_tlut[] = {
+#include "textures/generic/bob_textures.04800.rgba16.lossless_ci8.pal"
 };
 
 // 0x09005000
 ALIGNED8 const Texture generic_09005000[] = {
-#include "textures/generic/bob_textures.05000.rgba16.inc.c"
+#include "textures/generic/bob_textures.05000.rgba16.lossless_ci8.inc.c"
+};
+
+ALIGNED8 const Texture generic_09005000_tlut[] = {
+#include "textures/generic/bob_textures.05000.rgba16.lossless_ci8.pal"
 };
 
 // 0x09005800
 ALIGNED8 const Texture generic_09005800[] = {
-#include "textures/generic/bob_textures.05800.rgba16.inc.c"
+#include "textures/generic/bob_textures.05800.rgba16.lossless_ci8.inc.c"
+};
+
+ALIGNED8 const Texture generic_09005800_tlut[] = {
+#include "textures/generic/bob_textures.05800.rgba16.lossless_ci8.pal"
 };
 
 // 0x09006000
 ALIGNED8 const Texture generic_09006000[] = {
-#include "textures/generic/bob_textures.06000.rgba16.inc.c"
+#include "textures/generic/bob_textures.06000.rgba16.lossless_ci8.inc.c"
+};
+
+ALIGNED8 const Texture generic_09006000_tlut[] = {
+#include "textures/generic/bob_textures.06000.rgba16.lossless_ci8.pal"
 };
 
 // 0x09007000
@@ -80,7 +112,11 @@ ALIGNED8 const Texture generic_09007800[] = {
 
 // 0x09008000
 ALIGNED8 const Texture generic_09008000[] = {
-#include "textures/generic/bob_textures.08000.rgba16.inc.c"
+#include "textures/generic/bob_textures.08000.rgba16.lossless_ci8.inc.c"
+};
+
+ALIGNED8 const Texture generic_09008000_tlut[] = {
+#include "textures/generic/bob_textures.08000.rgba16.lossless_ci8.pal"
 };
 
 // 0x09008800
@@ -90,7 +126,11 @@ ALIGNED8 const Texture generic_09008800[] = {
 
 // 0x09009000
 ALIGNED8 const Texture generic_09009000[] = {
-#include "textures/generic/bob_textures.09000.rgba16.inc.c"
+#include "textures/generic/bob_textures.09000.rgba16.lossless_ci8.inc.c"
+};
+
+ALIGNED8 const Texture generic_09009000_tlut[] = {
+#include "textures/generic/bob_textures.09000.rgba16.lossless_ci8.pal"
 };
 
 // 0x09009800
@@ -100,7 +140,11 @@ ALIGNED8 const Texture generic_09009800[] = {
 
 // 0x0900A000
 ALIGNED8 const Texture generic_0900A000[] = {
-#include "textures/generic/bob_textures.0A000.rgba16.inc.c"
+#include "textures/generic/bob_textures.0A000.rgba16.lossless_ci8.inc.c"
+};
+
+ALIGNED8 const Texture generic_0900A000_tlut[] = {
+#include "textures/generic/bob_textures.0A000.rgba16.lossless_ci8.pal"
 };
 
 // 0x0900A800

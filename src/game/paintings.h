@@ -18,19 +18,15 @@
 #define BOARD_BOWSERS_SUB (1 << 0)
 
 enum DDDPaintingFlags {
-    DDD_FLAGS_NONE              = (0 << 0), // 0x0
-    DDD_FLAG_BACK               = (1 << 0), // 0x1
+    DDD_FLAGS_NONE = (0 << 0),              // 0x0
+    DDD_FLAG_BACK = (1 << 0),               // 0x1
     DDD_FLAG_BOWSERS_SUB_BEATEN = (1 << 1), // 0x2
 };
 
-enum PaintingState {
-    PAINTING_IDLE,
-    PAINTING_RIPPLE,
-    PAINTING_ENTERED
-};
+enum PaintingState { PAINTING_IDLE, PAINTING_RIPPLE, PAINTING_ENTERED };
 
 enum RippleTriggers {
-    RIPPLE_TRIGGER_PROXIMITY  = 10,
+    RIPPLE_TRIGGER_PROXIMITY = 10,
     RIPPLE_TRIGGER_CONTINUOUS = 20,
 };
 
@@ -138,6 +134,9 @@ extern Vec3f *gPaintingTriNorms;
 extern struct Painting *gRipplingPainting;
 extern s8 gDddPaintingStatus;
 
+// Write the origin in world units; both pointers must be non-NULL. Return TRUE for the secret
+// room painting, FALSE otherwise; position is valid either way. The room origin comes from
+// its most recent render callback.
 s32 painting_get_world_position(struct Painting *painting, Vec3f position);
 
 Gfx *geo_castle_secret_painting_draw(s32 callContext, struct GraphNode *node, void *context);

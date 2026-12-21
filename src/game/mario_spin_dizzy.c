@@ -53,7 +53,7 @@ static s32 mario_spin_dizzy_can_track(struct MarioState *m) {
         default:
             return FALSE;
     }
-    return !(m->floor == NULL || m->heldObj != NULL || m->riddenObj != NULL || m->health < 0x300
+    return !(m->floor == NULL || m->heldObj != NULL || m->riddenObj != NULL || m->health < 3
              || m->hurtCounter != 0 || m->quicksandDepth > 0.0f
              || (m->floor->flags & SURFACE_FLAG_DYNAMIC) || SURFACE_IS_UNSAFE(m->floor->type)
              || mario_floor_is_slippery(m)

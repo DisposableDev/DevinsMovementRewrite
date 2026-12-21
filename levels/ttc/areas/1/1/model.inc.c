@@ -2483,13 +2483,23 @@ static const Vtx ttc_seg7_vertex_070088A8[] = {
 
 };
 
-// 0x070089A8 - 0x07008CD8
-static const Gfx ttc_seg7_dl_070089A8[] = {
-    gsDPSetTextureImage(G_IM_FMT_RGBA, G_IM_SIZ_16b, 1, ttc_seg7_texture_07000800),
-    gsDPLoadSync(),
-    gsDPLoadBlock(G_TX_LOADTILE, 0, 0, 16 * 64 - 1, CALC_DXT(16, G_IM_SIZ_16b_BYTES)),
-    gsSPLightColor(LIGHT_1, 0xffffffff),
-    gsSPLightColor(LIGHT_2, 0x3f3f3fff),
+// Each group starts with the eight corners of its local bounds. Only geometry
+// belongs inside the culled list. The caller owns all material changes, and the
+// next group reloads every vertex it uses. Recompute bounds when editing vertices.
+static const Vtx ttc_terrain_group_00_bounds[] = {
+    {{{ -640, 1105, 2061 }, 0, { 0, 0 }, { 0, 0, 0, 0 }}},
+    {{{ -640, 1105, 2081 }, 0, { 0, 0 }, { 0, 0, 0, 0 }}},
+    {{{ -640, 3318, 2061 }, 0, { 0, 0 }, { 0, 0, 0, 0 }}},
+    {{{ -640, 3318, 2081 }, 0, { 0, 0 }, { 0, 0, 0, 0 }}},
+    {{{ 641, 1105, 2061 }, 0, { 0, 0 }, { 0, 0, 0, 0 }}},
+    {{{ 641, 1105, 2081 }, 0, { 0, 0 }, { 0, 0, 0, 0 }}},
+    {{{ 641, 3318, 2061 }, 0, { 0, 0 }, { 0, 0, 0, 0 }}},
+    {{{ 641, 3318, 2081 }, 0, { 0, 0 }, { 0, 0, 0, 0 }}},
+};
+
+static const Gfx ttc_terrain_group_00[] = {
+    gsSPVertex(ttc_terrain_group_00_bounds, 8, 0),
+    gsSPCullDisplayList(0, 7),
     gsSPVertex(ttc_seg7_vertex_07001078, 15, 0),
     gsSP2Triangles( 0,  1,  2, 0x0,  3,  4,  5, 0x0),
     gsSP2Triangles( 3,  5,  6, 0x0,  7,  8,  9, 0x0),
@@ -2510,6 +2520,23 @@ static const Gfx ttc_seg7_dl_070089A8[] = {
     gsSP2Triangles( 6,  7,  8, 0x0,  6,  9,  7, 0x0),
     gsSP2Triangles(10, 11, 12, 0x0, 10, 12, 13, 0x0),
     gsSP1Triangle( 0, 14,  1, 0x0),
+    gsSPEndDisplayList(),
+};
+
+static const Vtx ttc_terrain_group_01_bounds[] = {
+    {{{ -1435, 1105, -1680 }, 0, { 0, 0 }, { 0, 0, 0, 0 }}},
+    {{{ -1435, 1105, 2081 }, 0, { 0, 0 }, { 0, 0, 0, 0 }}},
+    {{{ -1435, 2114, -1680 }, 0, { 0, 0 }, { 0, 0, 0, 0 }}},
+    {{{ -1435, 2114, 2081 }, 0, { 0, 0 }, { 0, 0, 0, 0 }}},
+    {{{ 296, 1105, -1680 }, 0, { 0, 0 }, { 0, 0, 0, 0 }}},
+    {{{ 296, 1105, 2081 }, 0, { 0, 0 }, { 0, 0, 0, 0 }}},
+    {{{ 296, 2114, -1680 }, 0, { 0, 0 }, { 0, 0, 0, 0 }}},
+    {{{ 296, 2114, 2081 }, 0, { 0, 0 }, { 0, 0, 0, 0 }}},
+};
+
+static const Gfx ttc_terrain_group_01[] = {
+    gsSPVertex(ttc_terrain_group_01_bounds, 8, 0),
+    gsSPCullDisplayList(0, 7),
     gsSPVertex(ttc_seg7_vertex_07001438, 15, 0),
     gsSP2Triangles( 0,  1,  2, 0x0,  3,  4,  5, 0x0),
     gsSP2Triangles( 3,  5,  6, 0x0,  7,  8,  9, 0x0),
@@ -2530,6 +2557,23 @@ static const Gfx ttc_seg7_dl_070089A8[] = {
     gsSP2Triangles( 6,  7,  8, 0x0,  6,  8,  9, 0x0),
     gsSP2Triangles(10, 11, 12, 0x0, 10, 12, 13, 0x0),
     gsSP1Triangle( 0, 14,  1, 0x0),
+    gsSPEndDisplayList(),
+};
+
+static const Vtx ttc_terrain_group_02_bounds[] = {
+    {{{ -1437, -2692, -2080 }, 0, { 0, 0 }, { 0, 0, 0, 0 }}},
+    {{{ -1437, -2692, 2081 }, 0, { 0, 0 }, { 0, 0, 0, 0 }}},
+    {{{ -1437, 1873, -2080 }, 0, { 0, 0 }, { 0, 0, 0, 0 }}},
+    {{{ -1437, 1873, 2081 }, 0, { 0, 0 }, { 0, 0, 0, 0 }}},
+    {{{ -52, -2692, -2080 }, 0, { 0, 0 }, { 0, 0, 0, 0 }}},
+    {{{ -52, -2692, 2081 }, 0, { 0, 0 }, { 0, 0, 0, 0 }}},
+    {{{ -52, 1873, -2080 }, 0, { 0, 0 }, { 0, 0, 0, 0 }}},
+    {{{ -52, 1873, 2081 }, 0, { 0, 0 }, { 0, 0, 0, 0 }}},
+};
+
+static const Gfx ttc_terrain_group_02[] = {
+    gsSPVertex(ttc_terrain_group_02_bounds, 8, 0),
+    gsSPCullDisplayList(0, 7),
     gsSPVertex(ttc_seg7_vertex_070017F8, 15, 0),
     gsSP2Triangles( 0,  1,  2, 0x0,  3,  4,  5, 0x0),
     gsSP2Triangles( 3,  6,  4, 0x0,  7,  8,  9, 0x0),
@@ -2553,11 +2597,20 @@ static const Gfx ttc_seg7_dl_070089A8[] = {
     gsSPEndDisplayList(),
 };
 
-// 0x07008CD8 - 0x07008DD0
-static const Gfx ttc_seg7_dl_07008CD8[] = {
-    gsDPSetTextureImage(G_IM_FMT_RGBA, G_IM_SIZ_16b, 1, machine_09007800),
-    gsDPLoadSync(),
-    gsDPLoadBlock(G_TX_LOADTILE, 0, 0, 16 * 64 - 1, CALC_DXT(16, G_IM_SIZ_16b_BYTES)),
+static const Vtx ttc_terrain_group_03_bounds[] = {
+    {{{ 1629, 5284, 1629 }, 0, { 0, 0 }, { 0, 0, 0, 0 }}},
+    {{{ 1629, 5284, 2208 }, 0, { 0, 0 }, { 0, 0, 0, 0 }}},
+    {{{ 1629, 6191, 1629 }, 0, { 0, 0 }, { 0, 0, 0, 0 }}},
+    {{{ 1629, 6191, 2208 }, 0, { 0, 0 }, { 0, 0, 0, 0 }}},
+    {{{ 2208, 5284, 1629 }, 0, { 0, 0 }, { 0, 0, 0, 0 }}},
+    {{{ 2208, 5284, 2208 }, 0, { 0, 0 }, { 0, 0, 0, 0 }}},
+    {{{ 2208, 6191, 1629 }, 0, { 0, 0 }, { 0, 0, 0, 0 }}},
+    {{{ 2208, 6191, 2208 }, 0, { 0, 0 }, { 0, 0, 0, 0 }}},
+};
+
+static const Gfx ttc_terrain_group_03[] = {
+    gsSPVertex(ttc_terrain_group_03_bounds, 8, 0),
+    gsSPCullDisplayList(0, 7),
     gsSPVertex(ttc_seg7_vertex_07001BB8, 16, 0),
     gsSP2Triangles( 0,  1,  2, 0x0,  0,  2,  3, 0x0),
     gsSP2Triangles( 4,  5,  6, 0x0,  4,  6,  7, 0x0),
@@ -2577,17 +2630,20 @@ static const Gfx ttc_seg7_dl_07008CD8[] = {
     gsSPEndDisplayList(),
 };
 
-// 0x07008DD0 - 0x07009278
-static const Gfx ttc_seg7_dl_07008DD0[] = {
-    gsDPSetTextureImage(G_IM_FMT_RGBA, G_IM_SIZ_16b, 1, machine_09007000),
-    gsDPLoadSync(),
-    gsDPLoadBlock(G_TX_LOADTILE, 0, 0, 32 * 32 - 1, CALC_DXT(32, G_IM_SIZ_16b_BYTES)),
-    gsSPLightColor(LIGHT_1, 0x666666ff),
-    gsSPLightColor(LIGHT_2, 0x191919ff),
-    gsSPVertex(ttc_seg7_vertex_07001E38, 4, 0),
-    gsSP2Triangles( 0,  1,  2, 0x0,  0,  2,  3, 0x0),
-    gsSPLightColor(LIGHT_1, 0xffffffff),
-    gsSPLightColor(LIGHT_2, 0x3f3f3fff),
+static const Vtx ttc_terrain_group_04_bounds[] = {
+    {{{ -2080, -224, -2080 }, 0, { 0, 0 }, { 0, 0, 0, 0 }}},
+    {{{ -2080, -224, 2081 }, 0, { 0, 0 }, { 0, 0, 0, 0 }}},
+    {{{ -2080, 2524, -2080 }, 0, { 0, 0 }, { 0, 0, 0, 0 }}},
+    {{{ -2080, 2524, 2081 }, 0, { 0, 0 }, { 0, 0, 0, 0 }}},
+    {{{ 2081, -224, -2080 }, 0, { 0, 0 }, { 0, 0, 0, 0 }}},
+    {{{ 2081, -224, 2081 }, 0, { 0, 0 }, { 0, 0, 0, 0 }}},
+    {{{ 2081, 2524, -2080 }, 0, { 0, 0 }, { 0, 0, 0, 0 }}},
+    {{{ 2081, 2524, 2081 }, 0, { 0, 0 }, { 0, 0, 0, 0 }}},
+};
+
+static const Gfx ttc_terrain_group_04[] = {
+    gsSPVertex(ttc_terrain_group_04_bounds, 8, 0),
+    gsSPCullDisplayList(0, 7),
     gsSPVertex(ttc_seg7_vertex_07001E78, 16, 0),
     gsSP2Triangles( 0,  1,  2, 0x0,  3,  4,  5, 0x0),
     gsSP2Triangles( 3,  5,  6, 0x0,  7,  8,  9, 0x0),
@@ -2611,6 +2667,23 @@ static const Gfx ttc_seg7_dl_07008DD0[] = {
     gsSP2Triangles( 4,  5,  6, 0x0,  4,  6,  7, 0x0),
     gsSP2Triangles( 8,  9, 10, 0x0,  8, 10, 11, 0x0),
     gsSP1Triangle(12, 13, 14, 0x0),
+    gsSPEndDisplayList(),
+};
+
+static const Vtx ttc_terrain_group_05_bounds[] = {
+    {{{ -1457, -3867, -2080 }, 0, { 0, 0 }, { 0, 0, 0, 0 }}},
+    {{{ -1457, -3867, -802 }, 0, { 0, 0 }, { 0, 0, 0, 0 }}},
+    {{{ -1457, 1054, -2080 }, 0, { 0, 0 }, { 0, 0, 0, 0 }}},
+    {{{ -1457, 1054, -802 }, 0, { 0, 0 }, { 0, 0, 0, 0 }}},
+    {{{ 1046, -3867, -2080 }, 0, { 0, 0 }, { 0, 0, 0, 0 }}},
+    {{{ 1046, -3867, -802 }, 0, { 0, 0 }, { 0, 0, 0, 0 }}},
+    {{{ 1046, 1054, -2080 }, 0, { 0, 0 }, { 0, 0, 0, 0 }}},
+    {{{ 1046, 1054, -802 }, 0, { 0, 0 }, { 0, 0, 0, 0 }}},
+};
+
+static const Gfx ttc_terrain_group_05[] = {
+    gsSPVertex(ttc_terrain_group_05_bounds, 8, 0),
+    gsSPCullDisplayList(0, 7),
     gsSPVertex(ttc_seg7_vertex_07002248, 16, 0),
     gsSP2Triangles( 0,  1,  2, 0x0,  3,  4,  5, 0x0),
     gsSP2Triangles( 3,  6,  4, 0x0,  7,  8,  9, 0x0),
@@ -2631,6 +2704,23 @@ static const Gfx ttc_seg7_dl_07008DD0[] = {
     gsSP2Triangles( 4,  5,  6, 0x0,  4,  6,  7, 0x0),
     gsSP2Triangles( 8,  9, 10, 0x0,  8, 10, 11, 0x0),
     gsSP2Triangles( 8, 12, 13, 0x0, 14, 15, 11, 0x0),
+    gsSPEndDisplayList(),
+};
+
+static const Vtx ttc_terrain_group_06_bounds[] = {
+    {{{ -1758, -4822, -2080 }, 0, { 0, 0 }, { 0, 0, 0, 0 }}},
+    {{{ -1758, -4822, 3301 }, 0, { 0, 0 }, { 0, 0, 0, 0 }}},
+    {{{ -1758, 8192, -2080 }, 0, { 0, 0 }, { 0, 0, 0, 0 }}},
+    {{{ -1758, 8192, 3301 }, 0, { 0, 0 }, { 0, 0, 0, 0 }}},
+    {{{ 3301, -4822, -2080 }, 0, { 0, 0 }, { 0, 0, 0, 0 }}},
+    {{{ 3301, -4822, 3301 }, 0, { 0, 0 }, { 0, 0, 0, 0 }}},
+    {{{ 3301, 8192, -2080 }, 0, { 0, 0 }, { 0, 0, 0, 0 }}},
+    {{{ 3301, 8192, 3301 }, 0, { 0, 0 }, { 0, 0, 0, 0 }}},
+};
+
+static const Gfx ttc_terrain_group_06[] = {
+    gsSPVertex(ttc_terrain_group_06_bounds, 8, 0),
+    gsSPCullDisplayList(0, 7),
     gsSPVertex(ttc_seg7_vertex_07002628, 16, 0),
     gsSP2Triangles( 0,  1,  2, 0x0,  0,  3,  1, 0x0),
     gsSP2Triangles( 4,  5,  6, 0x0,  4,  6,  7, 0x0),
@@ -2655,6 +2745,23 @@ static const Gfx ttc_seg7_dl_07008DD0[] = {
     gsSP2Triangles( 3,  5,  4, 0x0,  6,  7,  8, 0x0),
     gsSP2Triangles( 9, 10, 11, 0x0,  9, 12, 10, 0x0),
     gsSP1Triangle(13, 14, 15, 0x0),
+    gsSPEndDisplayList(),
+};
+
+static const Vtx ttc_terrain_group_07_bounds[] = {
+    {{{ -2080, -4822, -2080 }, 0, { 0, 0 }, { 0, 0, 0, 0 }}},
+    {{{ -2080, -4822, -539 }, 0, { 0, 0 }, { 0, 0, 0, 0 }}},
+    {{{ -2080, -1607, -2080 }, 0, { 0, 0 }, { 0, 0, 0, 0 }}},
+    {{{ -2080, -1607, -539 }, 0, { 0, 0 }, { 0, 0, 0, 0 }}},
+    {{{ -539, -4822, -2080 }, 0, { 0, 0 }, { 0, 0, 0, 0 }}},
+    {{{ -539, -4822, -539 }, 0, { 0, 0 }, { 0, 0, 0, 0 }}},
+    {{{ -539, -1607, -2080 }, 0, { 0, 0 }, { 0, 0, 0, 0 }}},
+    {{{ -539, -1607, -539 }, 0, { 0, 0 }, { 0, 0, 0, 0 }}},
+};
+
+static const Gfx ttc_terrain_group_07[] = {
+    gsSPVertex(ttc_terrain_group_07_bounds, 8, 0),
+    gsSPCullDisplayList(0, 7),
     gsSPVertex(ttc_seg7_vertex_07002A28, 16, 0),
     gsSP2Triangles( 0,  1,  2, 0x0,  3,  4,  5, 0x0),
     gsSP2Triangles( 3,  5,  6, 0x0,  7,  8,  9, 0x0),
@@ -2672,18 +2779,20 @@ static const Gfx ttc_seg7_dl_07008DD0[] = {
     gsSPEndDisplayList(),
 };
 
-// 0x07009278 - 0x07009480
-static const Gfx ttc_seg7_dl_07009278[] = {
-    gsDPSetTextureImage(G_IM_FMT_RGBA, G_IM_SIZ_16b, 1, machine_09008400),
-    gsDPLoadSync(),
-    gsDPLoadBlock(G_TX_LOADTILE, 0, 0, 32 * 32 - 1, CALC_DXT(32, G_IM_SIZ_16b_BYTES)),
-    gsSPLightColor(LIGHT_1, 0x999999ff),
-    gsSPLightColor(LIGHT_2, 0x262626ff),
-    gsSPVertex(ttc_seg7_vertex_07002D08, 8, 0),
-    gsSP2Triangles( 0,  1,  2, 0x0,  0,  2,  3, 0x0),
-    gsSP2Triangles( 4,  5,  6, 0x0,  4,  6,  7, 0x0),
-    gsSPLightColor(LIGHT_1, 0xffffffff),
-    gsSPLightColor(LIGHT_2, 0x3f3f3fff),
+static const Vtx ttc_terrain_group_08_bounds[] = {
+    {{{ -2080, -3491, -2080 }, 0, { 0, 0 }, { 0, 0, 0, 0 }}},
+    {{{ -2080, -3491, 2866 }, 0, { 0, 0 }, { 0, 0, 0, 0 }}},
+    {{{ -2080, 6191, -2080 }, 0, { 0, 0 }, { 0, 0, 0, 0 }}},
+    {{{ -2080, 6191, 2866 }, 0, { 0, 0 }, { 0, 0, 0, 0 }}},
+    {{{ 2866, -3491, -2080 }, 0, { 0, 0 }, { 0, 0, 0, 0 }}},
+    {{{ 2866, -3491, 2866 }, 0, { 0, 0 }, { 0, 0, 0, 0 }}},
+    {{{ 2866, 6191, -2080 }, 0, { 0, 0 }, { 0, 0, 0, 0 }}},
+    {{{ 2866, 6191, 2866 }, 0, { 0, 0 }, { 0, 0, 0, 0 }}},
+};
+
+static const Gfx ttc_terrain_group_08[] = {
+    gsSPVertex(ttc_terrain_group_08_bounds, 8, 0),
+    gsSPCullDisplayList(0, 7),
     gsSPVertex(ttc_seg7_vertex_07002D88, 16, 0),
     gsSP2Triangles( 0,  1,  2, 0x0,  3,  4,  5, 0x0),
     gsSP2Triangles( 3,  6,  4, 0x0,  7,  8,  9, 0x0),
@@ -2706,6 +2815,23 @@ static const Gfx ttc_seg7_dl_07009278[] = {
     gsSP2Triangles( 4,  5,  6, 0x0,  4,  7,  5, 0x0),
     gsSP2Triangles( 8,  9, 10, 0x0,  8, 10, 11, 0x0),
     gsSP1Triangle(12, 13, 14, 0x0),
+    gsSPEndDisplayList(),
+};
+
+static const Vtx ttc_terrain_group_09_bounds[] = {
+    {{{ -2080, -1453, -2080 }, 0, { 0, 0 }, { 0, 0, 0, 0 }}},
+    {{{ -2080, -1453, 2866 }, 0, { 0, 0 }, { 0, 0, 0, 0 }}},
+    {{{ -2080, 5284, -2080 }, 0, { 0, 0 }, { 0, 0, 0, 0 }}},
+    {{{ -2080, 5284, 2866 }, 0, { 0, 0 }, { 0, 0, 0, 0 }}},
+    {{{ 2866, -1453, -2080 }, 0, { 0, 0 }, { 0, 0, 0, 0 }}},
+    {{{ 2866, -1453, 2866 }, 0, { 0, 0 }, { 0, 0, 0, 0 }}},
+    {{{ 2866, 5284, -2080 }, 0, { 0, 0 }, { 0, 0, 0, 0 }}},
+    {{{ 2866, 5284, 2866 }, 0, { 0, 0 }, { 0, 0, 0, 0 }}},
+};
+
+static const Gfx ttc_terrain_group_09[] = {
+    gsSPVertex(ttc_terrain_group_09_bounds, 8, 0),
+    gsSPCullDisplayList(0, 7),
     gsSPVertex(ttc_seg7_vertex_07003158, 16, 0),
     gsSP2Triangles( 0,  1,  2, 0x0,  2,  1,  3, 0x0),
     gsSP2Triangles( 3,  1,  4, 0x0,  3,  4,  5, 0x0),
@@ -2718,11 +2844,20 @@ static const Gfx ttc_seg7_dl_07009278[] = {
     gsSPEndDisplayList(),
 };
 
-// 0x07009480 - 0x07009A88
-static const Gfx ttc_seg7_dl_07009480[] = {
-    gsDPSetTextureImage(G_IM_FMT_RGBA, G_IM_SIZ_16b, 1, machine_09003800),
-    gsDPLoadSync(),
-    gsDPLoadBlock(G_TX_LOADTILE, 0, 0, 32 * 32 - 1, CALC_DXT(32, G_IM_SIZ_16b_BYTES)),
+static const Vtx ttc_terrain_group_10_bounds[] = {
+    {{{ -1385, 3707, -1535 }, 0, { 0, 0 }, { 0, 0, 0, 0 }}},
+    {{{ -1385, 3707, 1536 }, 0, { 0, 0 }, { 0, 0, 0, 0 }}},
+    {{{ -1385, 6011, -1535 }, 0, { 0, 0 }, { 0, 0, 0, 0 }}},
+    {{{ -1385, 6011, 1536 }, 0, { 0, 0 }, { 0, 0, 0, 0 }}},
+    {{{ 1536, 3707, -1535 }, 0, { 0, 0 }, { 0, 0, 0, 0 }}},
+    {{{ 1536, 3707, 1536 }, 0, { 0, 0 }, { 0, 0, 0, 0 }}},
+    {{{ 1536, 6011, -1535 }, 0, { 0, 0 }, { 0, 0, 0, 0 }}},
+    {{{ 1536, 6011, 1536 }, 0, { 0, 0 }, { 0, 0, 0, 0 }}},
+};
+
+static const Gfx ttc_terrain_group_10[] = {
+    gsSPVertex(ttc_terrain_group_10_bounds, 8, 0),
+    gsSPCullDisplayList(0, 7),
     gsSPVertex(ttc_seg7_vertex_07003288, 15, 0),
     gsSP2Triangles( 0,  1,  2, 0x0,  3,  4,  5, 0x0),
     gsSP2Triangles( 3,  6,  4, 0x0,  7,  8,  9, 0x0),
@@ -2743,6 +2878,23 @@ static const Gfx ttc_seg7_dl_07009480[] = {
     gsSP2Triangles( 6,  7,  8, 0x0,  6,  9,  7, 0x0),
     gsSP2Triangles(10, 11, 12, 0x0, 10, 13, 11, 0x0),
     gsSP1Triangle( 0,  2, 14, 0x0),
+    gsSPEndDisplayList(),
+};
+
+static const Vtx ttc_terrain_group_11_bounds[] = {
+    {{{ -1385, 3707, -1535 }, 0, { 0, 0 }, { 0, 0, 0, 0 }}},
+    {{{ -1385, 3707, 1536 }, 0, { 0, 0 }, { 0, 0, 0, 0 }}},
+    {{{ -1385, 6011, -1535 }, 0, { 0, 0 }, { 0, 0, 0, 0 }}},
+    {{{ -1385, 6011, 1536 }, 0, { 0, 0 }, { 0, 0, 0, 0 }}},
+    {{{ 876, 3707, -1535 }, 0, { 0, 0 }, { 0, 0, 0, 0 }}},
+    {{{ 876, 3707, 1536 }, 0, { 0, 0 }, { 0, 0, 0, 0 }}},
+    {{{ 876, 6011, -1535 }, 0, { 0, 0 }, { 0, 0, 0, 0 }}},
+    {{{ 876, 6011, 1536 }, 0, { 0, 0 }, { 0, 0, 0, 0 }}},
+};
+
+static const Gfx ttc_terrain_group_11[] = {
+    gsSPVertex(ttc_terrain_group_11_bounds, 8, 0),
+    gsSPCullDisplayList(0, 7),
     gsSPVertex(ttc_seg7_vertex_07003648, 15, 0),
     gsSP2Triangles( 0,  1,  2, 0x0,  3,  4,  5, 0x0),
     gsSP2Triangles( 3,  6,  4, 0x0,  7,  8,  9, 0x0),
@@ -2762,6 +2914,23 @@ static const Gfx ttc_seg7_dl_07009480[] = {
     gsSP2Triangles( 0,  1,  2, 0x0,  3,  4,  5, 0x0),
     gsSP2Triangles( 3,  5,  6, 0x0,  7,  8,  9, 0x0),
     gsSP2Triangles( 7,  9, 10, 0x0, 11, 12, 13, 0x0),
+    gsSPEndDisplayList(),
+};
+
+static const Vtx ttc_terrain_group_12_bounds[] = {
+    {{{ -2080, -173, -1535 }, 0, { 0, 0 }, { 0, 0, 0, 0 }}},
+    {{{ -2080, -173, 1672 }, 0, { 0, 0 }, { 0, 0, 0, 0 }}},
+    {{{ -2080, 4168, -1535 }, 0, { 0, 0 }, { 0, 0, 0, 0 }}},
+    {{{ -2080, 4168, 1672 }, 0, { 0, 0 }, { 0, 0, 0, 0 }}},
+    {{{ 1536, -173, -1535 }, 0, { 0, 0 }, { 0, 0, 0, 0 }}},
+    {{{ 1536, -173, 1672 }, 0, { 0, 0 }, { 0, 0, 0, 0 }}},
+    {{{ 1536, 4168, -1535 }, 0, { 0, 0 }, { 0, 0, 0, 0 }}},
+    {{{ 1536, 4168, 1672 }, 0, { 0, 0 }, { 0, 0, 0, 0 }}},
+};
+
+static const Gfx ttc_terrain_group_12[] = {
+    gsSPVertex(ttc_terrain_group_12_bounds, 8, 0),
+    gsSPCullDisplayList(0, 7),
     gsSPVertex(ttc_seg7_vertex_07003A08, 15, 0),
     gsSP2Triangles( 0,  1,  2, 0x0,  3,  4,  5, 0x0),
     gsSP2Triangles( 3,  5,  6, 0x0,  7,  8,  9, 0x0),
@@ -2782,6 +2951,23 @@ static const Gfx ttc_seg7_dl_07009480[] = {
     gsSP2Triangles( 6,  7,  8, 0x0,  6,  8,  9, 0x0),
     gsSP2Triangles(10, 11, 12, 0x0, 10, 12, 13, 0x0),
     gsSP1Triangle( 0,  2, 14, 0x0),
+    gsSPEndDisplayList(),
+};
+
+static const Vtx ttc_terrain_group_13_bounds[] = {
+    {{{ -1484, -2242, -1935 }, 0, { 0, 0 }, { 0, 0, 0, 0 }}},
+    {{{ -1484, -2242, 1863 }, 0, { 0, 0 }, { 0, 0, 0, 0 }}},
+    {{{ -1484, -19, -1935 }, 0, { 0, 0 }, { 0, 0, 0, 0 }}},
+    {{{ -1484, -19, 1863 }, 0, { 0, 0 }, { 0, 0, 0, 0 }}},
+    {{{ 2081, -2242, -1935 }, 0, { 0, 0 }, { 0, 0, 0, 0 }}},
+    {{{ 2081, -2242, 1863 }, 0, { 0, 0 }, { 0, 0, 0, 0 }}},
+    {{{ 2081, -19, -1935 }, 0, { 0, 0 }, { 0, 0, 0, 0 }}},
+    {{{ 2081, -19, 1863 }, 0, { 0, 0 }, { 0, 0, 0, 0 }}},
+};
+
+static const Gfx ttc_terrain_group_13[] = {
+    gsSPVertex(ttc_terrain_group_13_bounds, 8, 0),
+    gsSPCullDisplayList(0, 7),
     gsSPVertex(ttc_seg7_vertex_07003DC8, 15, 0),
     gsSP2Triangles( 0,  1,  2, 0x0,  3,  4,  5, 0x0),
     gsSP2Triangles( 3,  5,  6, 0x0,  7,  8,  9, 0x0),
@@ -2802,6 +2988,23 @@ static const Gfx ttc_seg7_dl_07009480[] = {
     gsSP2Triangles( 6,  7,  8, 0x0,  6,  8,  9, 0x0),
     gsSP2Triangles(10, 11, 12, 0x0, 10, 13, 11, 0x0),
     gsSP1Triangle( 0, 14,  1, 0x0),
+    gsSPEndDisplayList(),
+};
+
+static const Vtx ttc_terrain_group_14_bounds[] = {
+    {{{ -2080, -4156, -1006 }, 0, { 0, 0 }, { 0, 0, 0, 0 }}},
+    {{{ -2080, -4156, 2081 }, 0, { 0, 0 }, { 0, 0, 0, 0 }}},
+    {{{ -2080, -839, -1006 }, 0, { 0, 0 }, { 0, 0, 0, 0 }}},
+    {{{ -2080, -839, 2081 }, 0, { 0, 0 }, { 0, 0, 0, 0 }}},
+    {{{ -162, -4156, -1006 }, 0, { 0, 0 }, { 0, 0, 0, 0 }}},
+    {{{ -162, -4156, 2081 }, 0, { 0, 0 }, { 0, 0, 0, 0 }}},
+    {{{ -162, -839, -1006 }, 0, { 0, 0 }, { 0, 0, 0, 0 }}},
+    {{{ -162, -839, 2081 }, 0, { 0, 0 }, { 0, 0, 0, 0 }}},
+};
+
+static const Gfx ttc_terrain_group_14[] = {
+    gsSPVertex(ttc_terrain_group_14_bounds, 8, 0),
+    gsSPCullDisplayList(0, 7),
     gsSPVertex(ttc_seg7_vertex_07004188, 15, 0),
     gsSP2Triangles( 0,  1,  2, 0x0,  3,  4,  5, 0x0),
     gsSP2Triangles( 3,  5,  6, 0x0,  7,  8,  9, 0x0),
@@ -2822,6 +3025,23 @@ static const Gfx ttc_seg7_dl_07009480[] = {
     gsSP2Triangles( 3,  6,  4, 0x0,  7,  8,  9, 0x0),
     gsSP2Triangles(10, 11, 12, 0x0,  8, 13,  9, 0x0),
     gsSP2Triangles( 7, 14,  8, 0x0, 14, 15,  8, 0x0),
+    gsSPEndDisplayList(),
+};
+
+static const Vtx ttc_terrain_group_15_bounds[] = {
+    {{{ -1876, -4156, -1634 }, 0, { 0, 0 }, { 0, 0, 0, 0 }}},
+    {{{ -1876, -4156, 2081 }, 0, { 0, 0 }, { 0, 0, 0, 0 }}},
+    {{{ -1876, 5919, -1634 }, 0, { 0, 0 }, { 0, 0, 0, 0 }}},
+    {{{ -1876, 5919, 2081 }, 0, { 0, 0 }, { 0, 0, 0, 0 }}},
+    {{{ 2081, -4156, -1634 }, 0, { 0, 0 }, { 0, 0, 0, 0 }}},
+    {{{ 2081, -4156, 2081 }, 0, { 0, 0 }, { 0, 0, 0, 0 }}},
+    {{{ 2081, 5919, -1634 }, 0, { 0, 0 }, { 0, 0, 0, 0 }}},
+    {{{ 2081, 5919, 2081 }, 0, { 0, 0 }, { 0, 0, 0, 0 }}},
+};
+
+static const Gfx ttc_terrain_group_15[] = {
+    gsSPVertex(ttc_terrain_group_15_bounds, 8, 0),
+    gsSPCullDisplayList(0, 7),
     gsSPVertex(ttc_seg7_vertex_07004578, 14, 0),
     gsSP2Triangles( 0,  1,  2, 0x0,  0,  3,  1, 0x0),
     gsSP2Triangles( 4,  5,  6, 0x0,  7,  8,  9, 0x0),
@@ -2840,11 +3060,20 @@ static const Gfx ttc_seg7_dl_07009480[] = {
     gsSPEndDisplayList(),
 };
 
-// 0x07009A88 - 0x07009BF0
-static const Gfx ttc_seg7_dl_07009A88[] = {
-    gsDPSetTextureImage(G_IM_FMT_RGBA, G_IM_SIZ_16b, 1, machine_09006800),
-    gsDPLoadSync(),
-    gsDPLoadBlock(G_TX_LOADTILE, 0, 0, 32 * 32 - 1, CALC_DXT(32, G_IM_SIZ_16b_BYTES)),
+static const Vtx ttc_terrain_group_16_bounds[] = {
+    {{{ -1105, -856, 1544 }, 0, { 0, 0 }, { 0, 0, 0, 0 }}},
+    {{{ -1105, -856, 1602 }, 0, { 0, 0 }, { 0, 0, 0, 0 }}},
+    {{{ -1105, 31, 1544 }, 0, { 0, 0 }, { 0, 0, 0, 0 }}},
+    {{{ -1105, 31, 1602 }, 0, { 0, 0 }, { 0, 0, 0, 0 }}},
+    {{{ -1055, -856, 1544 }, 0, { 0, 0 }, { 0, 0, 0, 0 }}},
+    {{{ -1055, -856, 1602 }, 0, { 0, 0 }, { 0, 0, 0, 0 }}},
+    {{{ -1055, 31, 1544 }, 0, { 0, 0 }, { 0, 0, 0, 0 }}},
+    {{{ -1055, 31, 1602 }, 0, { 0, 0 }, { 0, 0, 0, 0 }}},
+};
+
+static const Gfx ttc_terrain_group_16[] = {
+    gsSPVertex(ttc_terrain_group_16_bounds, 8, 0),
+    gsSPCullDisplayList(0, 7),
     gsSPVertex(ttc_seg7_vertex_07004838, 14, 0),
     gsSP2Triangles( 0,  1,  2, 0x0,  0,  3,  1, 0x0),
     gsSP2Triangles( 4,  5,  6, 0x0,  4,  7,  5, 0x0),
@@ -2866,18 +3095,23 @@ static const Gfx ttc_seg7_dl_07009A88[] = {
     gsSP2Triangles( 0,  4,  1, 0x0,  5,  6,  7, 0x0),
     gsSP2Triangles( 5,  7,  8, 0x0,  9, 10, 11, 0x0),
     gsSP2Triangles( 9, 12, 10, 0x0, 13, 14, 15, 0x0),
-    gsSPVertex(ttc_seg7_vertex_07004C08, 11, 0),
-    gsSP2Triangles( 0,  1,  2, 0x0,  3,  4,  5, 0x0),
-    gsSP2Triangles( 3,  6,  4, 0x0,  7,  8,  9, 0x0),
-    gsSP1Triangle( 7,  9, 10, 0x0),
     gsSPEndDisplayList(),
 };
 
-// 0x07009BF0 - 0x07009F00
-static const Gfx ttc_seg7_dl_07009BF0[] = {
-    gsDPSetTextureImage(G_IM_FMT_RGBA, G_IM_SIZ_16b, 1, machine_09002800),
-    gsDPLoadSync(),
-    gsDPLoadBlock(G_TX_LOADTILE, 0, 0, 32 * 32 - 1, CALC_DXT(32, G_IM_SIZ_16b_BYTES)),
+static const Vtx ttc_terrain_group_17_bounds[] = {
+    {{{ -2080, 1915, -2080 }, 0, { 0, 0 }, { 0, 0, 0, 0 }}},
+    {{{ -2080, 1915, 3301 }, 0, { 0, 0 }, { 0, 0, 0, 0 }}},
+    {{{ -2080, 7475, -2080 }, 0, { 0, 0 }, { 0, 0, 0, 0 }}},
+    {{{ -2080, 7475, 3301 }, 0, { 0, 0 }, { 0, 0, 0, 0 }}},
+    {{{ 3301, 1915, -2080 }, 0, { 0, 0 }, { 0, 0, 0, 0 }}},
+    {{{ 3301, 1915, 3301 }, 0, { 0, 0 }, { 0, 0, 0, 0 }}},
+    {{{ 3301, 7475, -2080 }, 0, { 0, 0 }, { 0, 0, 0, 0 }}},
+    {{{ 3301, 7475, 3301 }, 0, { 0, 0 }, { 0, 0, 0, 0 }}},
+};
+
+static const Gfx ttc_terrain_group_17[] = {
+    gsSPVertex(ttc_terrain_group_17_bounds, 8, 0),
+    gsSPCullDisplayList(0, 7),
     gsSPVertex(ttc_seg7_vertex_07004CB8, 15, 0),
     gsSP2Triangles( 0,  1,  2, 0x0,  3,  4,  5, 0x0),
     gsSP2Triangles( 3,  5,  6, 0x0,  7,  8,  9, 0x0),
@@ -2898,6 +3132,23 @@ static const Gfx ttc_seg7_dl_07009BF0[] = {
     gsSP2Triangles( 6,  7,  8, 0x0,  6,  8,  9, 0x0),
     gsSP2Triangles(10, 11, 12, 0x0, 10, 12, 13, 0x0),
     gsSP1Triangle( 0, 14,  1, 0x0),
+    gsSPEndDisplayList(),
+};
+
+static const Vtx ttc_terrain_group_18_bounds[] = {
+    {{{ -2080, -4822, -2080 }, 0, { 0, 0 }, { 0, 0, 0, 0 }}},
+    {{{ -2080, -4822, 2081 }, 0, { 0, 0 }, { 0, 0, 0, 0 }}},
+    {{{ -2080, 5284, -2080 }, 0, { 0, 0 }, { 0, 0, 0, 0 }}},
+    {{{ -2080, 5284, 2081 }, 0, { 0, 0 }, { 0, 0, 0, 0 }}},
+    {{{ 2081, -4822, -2080 }, 0, { 0, 0 }, { 0, 0, 0, 0 }}},
+    {{{ 2081, -4822, 2081 }, 0, { 0, 0 }, { 0, 0, 0, 0 }}},
+    {{{ 2081, 5284, -2080 }, 0, { 0, 0 }, { 0, 0, 0, 0 }}},
+    {{{ 2081, 5284, 2081 }, 0, { 0, 0 }, { 0, 0, 0, 0 }}},
+};
+
+static const Gfx ttc_terrain_group_18[] = {
+    gsSPVertex(ttc_terrain_group_18_bounds, 8, 0),
+    gsSPCullDisplayList(0, 7),
     gsSPVertex(ttc_seg7_vertex_07005078, 15, 0),
     gsSP2Triangles( 0,  1,  2, 0x0,  3,  4,  5, 0x0),
     gsSP2Triangles( 3,  5,  6, 0x0,  7,  8,  9, 0x0),
@@ -2918,6 +3169,23 @@ static const Gfx ttc_seg7_dl_07009BF0[] = {
     gsSP2Triangles( 6,  7,  8, 0x0,  6,  9,  7, 0x0),
     gsSP2Triangles(10, 11, 12, 0x0, 10, 13, 11, 0x0),
     gsSP1Triangle( 0,  2, 14, 0x0),
+    gsSPEndDisplayList(),
+};
+
+static const Vtx ttc_terrain_group_19_bounds[] = {
+    {{{ -2080, -8191, -2080 }, 0, { 0, 0 }, { 0, 0, 0, 0 }}},
+    {{{ -2080, -8191, 2081 }, 0, { 0, 0 }, { 0, 0, 0, 0 }}},
+    {{{ -2080, -1453, -2080 }, 0, { 0, 0 }, { 0, 0, 0, 0 }}},
+    {{{ -2080, -1453, 2081 }, 0, { 0, 0 }, { 0, 0, 0, 0 }}},
+    {{{ 2081, -8191, -2080 }, 0, { 0, 0 }, { 0, 0, 0, 0 }}},
+    {{{ 2081, -8191, 2081 }, 0, { 0, 0 }, { 0, 0, 0, 0 }}},
+    {{{ 2081, -1453, -2080 }, 0, { 0, 0 }, { 0, 0, 0, 0 }}},
+    {{{ 2081, -1453, 2081 }, 0, { 0, 0 }, { 0, 0, 0, 0 }}},
+};
+
+static const Gfx ttc_terrain_group_19[] = {
+    gsSPVertex(ttc_terrain_group_19_bounds, 8, 0),
+    gsSPCullDisplayList(0, 7),
     gsSPVertex(ttc_seg7_vertex_07005438, 15, 0),
     gsSP2Triangles( 0,  1,  2, 0x0,  3,  4,  5, 0x0),
     gsSP2Triangles( 3,  5,  6, 0x0,  7,  8,  9, 0x0),
@@ -2940,11 +3208,20 @@ static const Gfx ttc_seg7_dl_07009BF0[] = {
     gsSPEndDisplayList(),
 };
 
-// 0x07009F00 - 0x0700A2C8
-static const Gfx ttc_seg7_dl_07009F00[] = {
-    gsDPSetTextureImage(G_IM_FMT_RGBA, G_IM_SIZ_16b, 1, machine_09001000),
-    gsDPLoadSync(),
-    gsDPLoadBlock(G_TX_LOADTILE, 0, 0, 32 * 32 - 1, CALC_DXT(32, G_IM_SIZ_16b_BYTES)),
+static const Vtx ttc_terrain_group_20_bounds[] = {
+    {{{ -105, 5847, -122 }, 0, { 0, 0 }, { 0, 0, 0, 0 }}},
+    {{{ -105, 5847, 123 }, 0, { 0, 0 }, { 0, 0, 0, 0 }}},
+    {{{ -105, 6216, -122 }, 0, { 0, 0 }, { 0, 0, 0, 0 }}},
+    {{{ -105, 6216, 123 }, 0, { 0, 0 }, { 0, 0, 0, 0 }}},
+    {{{ 106, 5847, -122 }, 0, { 0, 0 }, { 0, 0, 0, 0 }}},
+    {{{ 106, 5847, 123 }, 0, { 0, 0 }, { 0, 0, 0, 0 }}},
+    {{{ 106, 6216, -122 }, 0, { 0, 0 }, { 0, 0, 0, 0 }}},
+    {{{ 106, 6216, 123 }, 0, { 0, 0 }, { 0, 0, 0, 0 }}},
+};
+
+static const Gfx ttc_terrain_group_20[] = {
+    gsSPVertex(ttc_terrain_group_20_bounds, 8, 0),
+    gsSPCullDisplayList(0, 7),
     gsSPVertex(ttc_seg7_vertex_070057B8, 16, 0),
     gsSP2Triangles( 0,  1,  2, 0x0,  0,  2,  3, 0x0),
     gsSP2Triangles( 4,  5,  6, 0x0,  7,  0,  3, 0x0),
@@ -2969,6 +3246,23 @@ static const Gfx ttc_seg7_dl_07009F00[] = {
     gsSP2Triangles( 5, 10,  9, 0x0, 11, 12, 13, 0x0),
     gsSP2Triangles( 9, 14, 15, 0x0,  9, 15,  8, 0x0),
     gsSP1Triangle(11, 15, 14, 0x0),
+    gsSPEndDisplayList(),
+};
+
+static const Vtx ttc_terrain_group_21_bounds[] = {
+    {{{ -105, -2528, -122 }, 0, { 0, 0 }, { 0, 0, 0, 0 }}},
+    {{{ -105, -2528, 123 }, 0, { 0, 0 }, { 0, 0, 0, 0 }}},
+    {{{ -105, 6011, -122 }, 0, { 0, 0 }, { 0, 0, 0, 0 }}},
+    {{{ -105, 6011, 123 }, 0, { 0, 0 }, { 0, 0, 0, 0 }}},
+    {{{ 106, -2528, -122 }, 0, { 0, 0 }, { 0, 0, 0, 0 }}},
+    {{{ 106, -2528, 123 }, 0, { 0, 0 }, { 0, 0, 0, 0 }}},
+    {{{ 106, 6011, -122 }, 0, { 0, 0 }, { 0, 0, 0, 0 }}},
+    {{{ 106, 6011, 123 }, 0, { 0, 0 }, { 0, 0, 0, 0 }}},
+};
+
+static const Gfx ttc_terrain_group_21[] = {
+    gsSPVertex(ttc_terrain_group_21_bounds, 8, 0),
+    gsSPCullDisplayList(0, 7),
     gsSPVertex(ttc_seg7_vertex_07005B88, 15, 0),
     gsSP2Triangles( 0,  1,  2, 0x0,  0,  3,  1, 0x0),
     gsSP2Triangles( 3,  4,  1, 0x0,  5,  6,  7, 0x0),
@@ -2989,6 +3283,23 @@ static const Gfx ttc_seg7_dl_07009F00[] = {
     gsSP2Triangles( 0,  1,  2, 0x0,  0,  3,  1, 0x0),
     gsSP2Triangles( 4,  5,  6, 0x0,  4,  7,  5, 0x0),
     gsSP2Triangles( 8,  9, 10, 0x0, 11, 12, 13, 0x0),
+    gsSPEndDisplayList(),
+};
+
+static const Vtx ttc_terrain_group_22_bounds[] = {
+    {{{ -2080, -2651, -2080 }, 0, { 0, 0 }, { 0, 0, 0, 0 }}},
+    {{{ -2080, -2651, 2081 }, 0, { 0, 0 }, { 0, 0, 0, 0 }}},
+    {{{ -2080, 8192, -2080 }, 0, { 0, 0 }, { 0, 0, 0, 0 }}},
+    {{{ -2080, 8192, 2081 }, 0, { 0, 0 }, { 0, 0, 0, 0 }}},
+    {{{ 2081, -2651, -2080 }, 0, { 0, 0 }, { 0, 0, 0, 0 }}},
+    {{{ 2081, -2651, 2081 }, 0, { 0, 0 }, { 0, 0, 0, 0 }}},
+    {{{ 2081, 8192, -2080 }, 0, { 0, 0 }, { 0, 0, 0, 0 }}},
+    {{{ 2081, 8192, 2081 }, 0, { 0, 0 }, { 0, 0, 0, 0 }}},
+};
+
+static const Gfx ttc_terrain_group_22[] = {
+    gsSPVertex(ttc_terrain_group_22_bounds, 8, 0),
+    gsSPCullDisplayList(0, 7),
     gsSPVertex(ttc_seg7_vertex_07005F28, 15, 0),
     gsSP2Triangles( 0,  1,  2, 0x0,  0,  3,  4, 0x0),
     gsSP2Triangles( 5,  6,  7, 0x0,  5,  8,  6, 0x0),
@@ -3010,17 +3321,23 @@ static const Gfx ttc_seg7_dl_07009F00[] = {
     gsSP2Triangles( 4,  5,  6, 0x0,  4,  6,  7, 0x0),
     gsSP2Triangles( 8,  9, 10, 0x0, 11, 12, 13, 0x0),
     gsSP1Triangle(11, 13, 14, 0x0),
-    gsSPVertex(ttc_seg7_vertex_070062F8, 8, 0),
-    gsSP2Triangles( 0,  1,  2, 0x0,  1,  3,  2, 0x0),
-    gsSP2Triangles( 4,  5,  6, 0x0,  4,  6,  7, 0x0),
     gsSPEndDisplayList(),
 };
 
-// 0x0700A2C8 - 0x0700A600
-static const Gfx ttc_seg7_dl_0700A2C8[] = {
-    gsDPSetTextureImage(G_IM_FMT_RGBA, G_IM_SIZ_16b, 1, machine_09003000),
-    gsDPLoadSync(),
-    gsDPLoadBlock(G_TX_LOADTILE, 0, 0, 32 * 32 - 1, CALC_DXT(32, G_IM_SIZ_16b_BYTES)),
+static const Vtx ttc_terrain_group_23_bounds[] = {
+    {{{ -2070, -224, -1935 }, 0, { 0, 0 }, { 0, 0, 0, 0 }}},
+    {{{ -2070, -224, 1569 }, 0, { 0, 0 }, { 0, 0, 0, 0 }}},
+    {{{ -2070, 2678, -1935 }, 0, { 0, 0 }, { 0, 0, 0, 0 }}},
+    {{{ -2070, 2678, 1569 }, 0, { 0, 0 }, { 0, 0, 0, 0 }}},
+    {{{ 1074, -224, -1935 }, 0, { 0, 0 }, { 0, 0, 0, 0 }}},
+    {{{ 1074, -224, 1569 }, 0, { 0, 0 }, { 0, 0, 0, 0 }}},
+    {{{ 1074, 2678, -1935 }, 0, { 0, 0 }, { 0, 0, 0, 0 }}},
+    {{{ 1074, 2678, 1569 }, 0, { 0, 0 }, { 0, 0, 0, 0 }}},
+};
+
+static const Gfx ttc_terrain_group_23[] = {
+    gsSPVertex(ttc_terrain_group_23_bounds, 8, 0),
+    gsSPCullDisplayList(0, 7),
     gsSPVertex(ttc_seg7_vertex_07006378, 15, 0),
     gsSP2Triangles( 0,  1,  2, 0x0,  3,  4,  5, 0x0),
     gsSP2Triangles( 3,  5,  6, 0x0,  7,  8,  9, 0x0),
@@ -3041,6 +3358,23 @@ static const Gfx ttc_seg7_dl_0700A2C8[] = {
     gsSP2Triangles( 6,  7,  8, 0x0,  6,  9,  7, 0x0),
     gsSP2Triangles(10, 11, 12, 0x0, 10, 13, 11, 0x0),
     gsSP1Triangle( 0,  2, 14, 0x0),
+    gsSPEndDisplayList(),
+};
+
+static const Vtx ttc_terrain_group_24_bounds[] = {
+    {{{ -2080, -2242, -1363 }, 0, { 0, 0 }, { 0, 0, 0, 0 }}},
+    {{{ -2080, -2242, 162 }, 0, { 0, 0 }, { 0, 0, 0, 0 }}},
+    {{{ -2080, 1567, -1363 }, 0, { 0, 0 }, { 0, 0, 0, 0 }}},
+    {{{ -2080, 1567, 162 }, 0, { 0, 0 }, { 0, 0, 0, 0 }}},
+    {{{ 2081, -2242, -1363 }, 0, { 0, 0 }, { 0, 0, 0, 0 }}},
+    {{{ 2081, -2242, 162 }, 0, { 0, 0 }, { 0, 0, 0, 0 }}},
+    {{{ 2081, 1567, -1363 }, 0, { 0, 0 }, { 0, 0, 0, 0 }}},
+    {{{ 2081, 1567, 162 }, 0, { 0, 0 }, { 0, 0, 0, 0 }}},
+};
+
+static const Gfx ttc_terrain_group_24[] = {
+    gsSPVertex(ttc_terrain_group_24_bounds, 8, 0),
+    gsSPCullDisplayList(0, 7),
     gsSPVertex(ttc_seg7_vertex_07006738, 16, 0),
     gsSP2Triangles( 0,  1,  2, 0x0,  3,  4,  5, 0x0),
     gsSP2Triangles( 3,  5,  6, 0x0,  7,  8,  9, 0x0),
@@ -3060,6 +3394,23 @@ static const Gfx ttc_seg7_dl_0700A2C8[] = {
     gsSP2Triangles( 6,  7,  8, 0x0,  6,  8,  9, 0x0),
     gsSP2Triangles(10, 11, 12, 0x0, 10, 12, 13, 0x0),
     gsSP1Triangle( 0, 14,  1, 0x0),
+    gsSPEndDisplayList(),
+};
+
+static const Vtx ttc_terrain_group_25_bounds[] = {
+    {{{ -1850, -3670, -2080 }, 0, { 0, 0 }, { 0, 0, 0, 0 }}},
+    {{{ -1850, -3670, 1682 }, 0, { 0, 0 }, { 0, 0, 0, 0 }}},
+    {{{ -1850, 1228, -2080 }, 0, { 0, 0 }, { 0, 0, 0, 0 }}},
+    {{{ -1850, 1228, 1682 }, 0, { 0, 0 }, { 0, 0, 0, 0 }}},
+    {{{ 1621, -3670, -2080 }, 0, { 0, 0 }, { 0, 0, 0, 0 }}},
+    {{{ 1621, -3670, 1682 }, 0, { 0, 0 }, { 0, 0, 0, 0 }}},
+    {{{ 1621, 1228, -2080 }, 0, { 0, 0 }, { 0, 0, 0, 0 }}},
+    {{{ 1621, 1228, 1682 }, 0, { 0, 0 }, { 0, 0, 0, 0 }}},
+};
+
+static const Gfx ttc_terrain_group_25[] = {
+    gsSPVertex(ttc_terrain_group_25_bounds, 8, 0),
+    gsSPCullDisplayList(0, 7),
     gsSPVertex(ttc_seg7_vertex_07006AF8, 15, 0),
     gsSP2Triangles( 0,  1,  2, 0x0,  3,  4,  5, 0x0),
     gsSP2Triangles( 3,  6,  4, 0x0,  7,  8,  9, 0x0),
@@ -3080,16 +3431,23 @@ static const Gfx ttc_seg7_dl_0700A2C8[] = {
     gsSP2Triangles( 6,  7,  8, 0x0,  6,  9,  7, 0x0),
     gsSP2Triangles(10, 11, 12, 0x0, 10, 13, 11, 0x0),
     gsSP1Triangle( 0, 14,  1, 0x0),
-    gsSPVertex(ttc_seg7_vertex_07006EB8, 4, 0),
-    gsSP2Triangles( 0,  1,  2, 0x0,  0,  2,  3, 0x0),
     gsSPEndDisplayList(),
 };
 
-// 0x0700A600 - 0x0700A700
-static const Gfx ttc_seg7_dl_0700A600[] = {
-    gsDPSetTextureImage(G_IM_FMT_RGBA, G_IM_SIZ_16b, 1, machine_09002000),
-    gsDPLoadSync(),
-    gsDPLoadBlock(G_TX_LOADTILE, 0, 0, 32 * 32 - 1, CALC_DXT(32, G_IM_SIZ_16b_BYTES)),
+static const Vtx ttc_terrain_group_26_bounds[] = {
+    {{{ -2080, -4822, -2080 }, 0, { 0, 0 }, { 0, 0, 0, 0 }}},
+    {{{ -2080, -4822, 3301 }, 0, { 0, 0 }, { 0, 0, 0, 0 }}},
+    {{{ -2080, 5919, -2080 }, 0, { 0, 0 }, { 0, 0, 0, 0 }}},
+    {{{ -2080, 5919, 3301 }, 0, { 0, 0 }, { 0, 0, 0, 0 }}},
+    {{{ 3301, -4822, -2080 }, 0, { 0, 0 }, { 0, 0, 0, 0 }}},
+    {{{ 3301, -4822, 3301 }, 0, { 0, 0 }, { 0, 0, 0, 0 }}},
+    {{{ 3301, 5919, -2080 }, 0, { 0, 0 }, { 0, 0, 0, 0 }}},
+    {{{ 3301, 5919, 3301 }, 0, { 0, 0 }, { 0, 0, 0, 0 }}},
+};
+
+static const Gfx ttc_terrain_group_26[] = {
+    gsSPVertex(ttc_terrain_group_26_bounds, 8, 0),
+    gsSPCullDisplayList(0, 7),
     gsSPVertex(ttc_seg7_vertex_07006EF8, 15, 0),
     gsSP2Triangles( 0,  1,  2, 0x0,  3,  4,  5, 0x0),
     gsSP2Triangles( 3,  6,  4, 0x0,  7,  8,  9, 0x0),
@@ -3110,11 +3468,20 @@ static const Gfx ttc_seg7_dl_0700A600[] = {
     gsSPEndDisplayList(),
 };
 
-// 0x0700A700 - 0x0700ACD8
-static const Gfx ttc_seg7_dl_0700A700[] = {
-    gsDPSetTextureImage(G_IM_FMT_RGBA, G_IM_SIZ_16b, 1, machine_09008000),
-    gsDPLoadSync(),
-    gsDPLoadBlock(G_TX_LOADTILE, 0, 0, 64 * 8 - 1, CALC_DXT(64, G_IM_SIZ_16b_BYTES)),
+static const Vtx ttc_terrain_group_27_bounds[] = {
+    {{{ -1535, 3860, -1535 }, 0, { 0, 0 }, { 0, 0, 0, 0 }}},
+    {{{ -1535, 3860, 1536 }, 0, { 0, 0 }, { 0, 0, 0, 0 }}},
+    {{{ -1535, 6011, -1535 }, 0, { 0, 0 }, { 0, 0, 0, 0 }}},
+    {{{ -1535, 6011, 1536 }, 0, { 0, 0 }, { 0, 0, 0, 0 }}},
+    {{{ 1536, 3860, -1535 }, 0, { 0, 0 }, { 0, 0, 0, 0 }}},
+    {{{ 1536, 3860, 1536 }, 0, { 0, 0 }, { 0, 0, 0, 0 }}},
+    {{{ 1536, 6011, -1535 }, 0, { 0, 0 }, { 0, 0, 0, 0 }}},
+    {{{ 1536, 6011, 1536 }, 0, { 0, 0 }, { 0, 0, 0, 0 }}},
+};
+
+static const Gfx ttc_terrain_group_27[] = {
+    gsSPVertex(ttc_terrain_group_27_bounds, 8, 0),
+    gsSPCullDisplayList(0, 7),
     gsSPVertex(ttc_seg7_vertex_07007218, 16, 0),
     gsSP2Triangles( 0,  1,  2, 0x0,  0,  3,  1, 0x0),
     gsSP2Triangles( 4,  5,  0, 0x0,  6,  7,  8, 0x0),
@@ -3134,6 +3501,23 @@ static const Gfx ttc_seg7_dl_0700A700[] = {
     gsSP2Triangles( 4,  5,  6, 0x0,  6,  7,  8, 0x0),
     gsSP2Triangles( 6,  8,  9, 0x0, 10, 11, 12, 0x0),
     gsSP1Triangle(13, 14, 15, 0x0),
+    gsSPEndDisplayList(),
+};
+
+static const Vtx ttc_terrain_group_28_bounds[] = {
+    {{{ -1535, 3707, -1535 }, 0, { 0, 0 }, { 0, 0, 0, 0 }}},
+    {{{ -1535, 3707, 1536 }, 0, { 0, 0 }, { 0, 0, 0, 0 }}},
+    {{{ -1535, 5857, -1535 }, 0, { 0, 0 }, { 0, 0, 0, 0 }}},
+    {{{ -1535, 5857, 1536 }, 0, { 0, 0 }, { 0, 0, 0, 0 }}},
+    {{{ 1536, 3707, -1535 }, 0, { 0, 0 }, { 0, 0, 0, 0 }}},
+    {{{ 1536, 3707, 1536 }, 0, { 0, 0 }, { 0, 0, 0, 0 }}},
+    {{{ 1536, 5857, -1535 }, 0, { 0, 0 }, { 0, 0, 0, 0 }}},
+    {{{ 1536, 5857, 1536 }, 0, { 0, 0 }, { 0, 0, 0, 0 }}},
+};
+
+static const Gfx ttc_terrain_group_28[] = {
+    gsSPVertex(ttc_terrain_group_28_bounds, 8, 0),
+    gsSPCullDisplayList(0, 7),
     gsSPVertex(ttc_seg7_vertex_070075E8, 14, 0),
     gsSP2Triangles( 0,  1,  2, 0x0,  3,  4,  0, 0x0),
     gsSP2Triangles( 5,  6,  7, 0x0,  5,  7,  8, 0x0),
@@ -3153,6 +3537,23 @@ static const Gfx ttc_seg7_dl_0700A700[] = {
     gsSP2Triangles( 6,  7,  8, 0x0,  6,  8,  9, 0x0),
     gsSP2Triangles(10, 11, 12, 0x0, 13, 14, 15, 0x0),
     gsSP1Triangle(13, 15, 10, 0x0),
+    gsSPEndDisplayList(),
+};
+
+static const Vtx ttc_terrain_group_29_bounds[] = {
+    {{{ -2080, -71, -1320 }, 0, { 0, 0 }, { 0, 0, 0, 0 }}},
+    {{{ -2080, -71, 2081 }, 0, { 0, 0 }, { 0, 0, 0, 0 }}},
+    {{{ -2080, 4014, -1320 }, 0, { 0, 0 }, { 0, 0, 0, 0 }}},
+    {{{ -2080, 4014, 2081 }, 0, { 0, 0 }, { 0, 0, 0, 0 }}},
+    {{{ 1536, -71, -1320 }, 0, { 0, 0 }, { 0, 0, 0, 0 }}},
+    {{{ 1536, -71, 2081 }, 0, { 0, 0 }, { 0, 0, 0, 0 }}},
+    {{{ 1536, 4014, -1320 }, 0, { 0, 0 }, { 0, 0, 0, 0 }}},
+    {{{ 1536, 4014, 2081 }, 0, { 0, 0 }, { 0, 0, 0, 0 }}},
+};
+
+static const Gfx ttc_terrain_group_29[] = {
+    gsSPVertex(ttc_terrain_group_29_bounds, 8, 0),
+    gsSPCullDisplayList(0, 7),
     gsSPVertex(ttc_seg7_vertex_070079C8, 16, 0),
     gsSP2Triangles( 0,  1,  2, 0x0,  3,  4,  5, 0x0),
     gsSP2Triangles( 6,  7,  8, 0x0,  6,  8,  9, 0x0),
@@ -3171,6 +3572,23 @@ static const Gfx ttc_seg7_dl_0700A700[] = {
     gsSP2Triangles( 4,  5,  6, 0x0,  7,  8,  9, 0x0),
     gsSP2Triangles(10, 11, 12, 0x0, 13, 10, 12, 0x0),
     gsSP1Triangle( 4, 14,  5, 0x0),
+    gsSPEndDisplayList(),
+};
+
+static const Vtx ttc_terrain_group_30_bounds[] = {
+    {{{ -2080, -4156, -2080 }, 0, { 0, 0 }, { 0, 0, 0, 0 }}},
+    {{{ -2080, -4156, 1349 }, 0, { 0, 0 }, { 0, 0, 0, 0 }}},
+    {{{ -2080, -19, -2080 }, 0, { 0, 0 }, { 0, 0, 0, 0 }}},
+    {{{ -2080, -19, 1349 }, 0, { 0, 0 }, { 0, 0, 0, 0 }}},
+    {{{ 850, -4156, -2080 }, 0, { 0, 0 }, { 0, 0, 0, 0 }}},
+    {{{ 850, -4156, 1349 }, 0, { 0, 0 }, { 0, 0, 0, 0 }}},
+    {{{ 850, -19, -2080 }, 0, { 0, 0 }, { 0, 0, 0, 0 }}},
+    {{{ 850, -19, 1349 }, 0, { 0, 0 }, { 0, 0, 0, 0 }}},
+};
+
+static const Gfx ttc_terrain_group_30[] = {
+    gsSPVertex(ttc_terrain_group_30_bounds, 8, 0),
+    gsSPCullDisplayList(0, 7),
     gsSPVertex(ttc_seg7_vertex_07007D78, 15, 0),
     gsSP2Triangles( 0,  1,  2, 0x0,  3,  4,  5, 0x0),
     gsSP2Triangles( 3,  6,  4, 0x0,  7,  8,  9, 0x0),
@@ -3189,6 +3607,23 @@ static const Gfx ttc_seg7_dl_0700A700[] = {
     gsSP2Triangles( 0,  1,  2, 0x0,  3,  2,  4, 0x0),
     gsSP2Triangles( 3,  5,  2, 0x0,  6,  7,  8, 0x0),
     gsSP2Triangles( 9, 10, 11, 0x0, 12, 13, 14, 0x0),
+    gsSPEndDisplayList(),
+};
+
+static const Vtx ttc_terrain_group_31_bounds[] = {
+    {{{ -2080, -4156, -1839 }, 0, { 0, 0 }, { 0, 0, 0, 0 }}},
+    {{{ -2080, -4156, 1062 }, 0, { 0, 0 }, { 0, 0, 0, 0 }}},
+    {{{ -2080, 1228, -1839 }, 0, { 0, 0 }, { 0, 0, 0, 0 }}},
+    {{{ -2080, 1228, 1062 }, 0, { 0, 0 }, { 0, 0, 0, 0 }}},
+    {{{ -898, -4156, -1839 }, 0, { 0, 0 }, { 0, 0, 0, 0 }}},
+    {{{ -898, -4156, 1062 }, 0, { 0, 0 }, { 0, 0, 0, 0 }}},
+    {{{ -898, 1228, -1839 }, 0, { 0, 0 }, { 0, 0, 0, 0 }}},
+    {{{ -898, 1228, 1062 }, 0, { 0, 0 }, { 0, 0, 0, 0 }}},
+};
+
+static const Gfx ttc_terrain_group_31[] = {
+    gsSPVertex(ttc_terrain_group_31_bounds, 8, 0),
+    gsSPCullDisplayList(0, 7),
     gsSPVertex(ttc_seg7_vertex_07008128, 14, 0),
     gsSP2Triangles( 0,  1,  2, 0x0,  3,  4,  5, 0x0),
     gsSP2Triangles( 4,  6,  5, 0x0,  7,  8,  9, 0x0),
@@ -3201,8 +3636,23 @@ static const Gfx ttc_seg7_dl_0700A700[] = {
     gsSPVertex(ttc_seg7_vertex_070082F8, 7, 0),
     gsSP2Triangles( 0,  1,  2, 0x0,  3,  4,  5, 0x0),
     gsSP1Triangle( 0,  2,  6, 0x0),
-    gsSPLightColor(LIGHT_1, 0xffffffff),
-    gsSPLightColor(LIGHT_2, 0x3f3f3fff),
+    gsSPEndDisplayList(),
+};
+
+static const Vtx ttc_terrain_group_32_bounds[] = {
+    {{{ -2080, -2846, -1006 }, 0, { 0, 0 }, { 0, 0, 0, 0 }}},
+    {{{ -2080, -2846, 2081 }, 0, { 0, 0 }, { 0, 0, 0, 0 }}},
+    {{{ -2080, -992, -1006 }, 0, { 0, 0 }, { 0, 0, 0, 0 }}},
+    {{{ -2080, -992, 2081 }, 0, { 0, 0 }, { 0, 0, 0, 0 }}},
+    {{{ 2081, -2846, -1006 }, 0, { 0, 0 }, { 0, 0, 0, 0 }}},
+    {{{ 2081, -2846, 2081 }, 0, { 0, 0 }, { 0, 0, 0, 0 }}},
+    {{{ 2081, -992, -1006 }, 0, { 0, 0 }, { 0, 0, 0, 0 }}},
+    {{{ 2081, -992, 2081 }, 0, { 0, 0 }, { 0, 0, 0, 0 }}},
+};
+
+static const Gfx ttc_terrain_group_32[] = {
+    gsSPVertex(ttc_terrain_group_32_bounds, 8, 0),
+    gsSPCullDisplayList(0, 7),
     gsSPVertex(ttc_seg7_vertex_07008368, 15, 0),
     gsSP2Triangles( 0,  1,  2, 0x0,  3,  4,  5, 0x0),
     gsSP2Triangles( 3,  5,  6, 0x0,  7,  8,  9, 0x0),
@@ -3221,6 +3671,23 @@ static const Gfx ttc_seg7_dl_0700A700[] = {
     gsSP2Triangles( 3,  5,  6, 0x0,  7,  8,  9, 0x0),
     gsSP2Triangles( 7, 10,  8, 0x0,  5,  4, 11, 0x0),
     gsSP1Triangle(12, 13, 14, 0x0),
+    gsSPEndDisplayList(),
+};
+
+static const Vtx ttc_terrain_group_33_bounds[] = {
+    {{{ -1850, -2846, -72 }, 0, { 0, 0 }, { 0, 0, 0, 0 }}},
+    {{{ -1850, -2846, 2081 }, 0, { 0, 0 }, { 0, 0, 0, 0 }}},
+    {{{ -1850, 1075, -72 }, 0, { 0, 0 }, { 0, 0, 0, 0 }}},
+    {{{ -1850, 1075, 2081 }, 0, { 0, 0 }, { 0, 0, 0, 0 }}},
+    {{{ -696, -2846, -72 }, 0, { 0, 0 }, { 0, 0, 0, 0 }}},
+    {{{ -696, -2846, 2081 }, 0, { 0, 0 }, { 0, 0, 0, 0 }}},
+    {{{ -696, 1075, -72 }, 0, { 0, 0 }, { 0, 0, 0, 0 }}},
+    {{{ -696, 1075, 2081 }, 0, { 0, 0 }, { 0, 0, 0, 0 }}},
+};
+
+static const Gfx ttc_terrain_group_33[] = {
+    gsSPVertex(ttc_terrain_group_33_bounds, 8, 0),
+    gsSPCullDisplayList(0, 7),
     gsSPVertex(ttc_seg7_vertex_07008748, 16, 0),
     gsSP2Triangles( 0,  1,  2, 0x0,  3,  4,  5, 0x0),
     gsSP2Triangles( 6,  7,  8, 0x0,  9, 10, 11, 0x0),
@@ -3230,15 +3697,181 @@ static const Gfx ttc_seg7_dl_0700A700[] = {
     gsSPEndDisplayList(),
 };
 
-// 0x0700ACD8 - 0x0700AD38
-static const Gfx ttc_seg7_dl_0700ACD8[] = {
-    gsSPLightColor(LIGHT_1, 0xff),
-    gsSPLightColor(LIGHT_2, 0xff),
+static const Vtx ttc_terrain_group_34_bounds[] = {
+    {{{ -1460, -3872, -1273 }, 0, { 0, 0 }, { 0, 0, 0, 0 }}},
+    {{{ -1460, -3872, -846 }, 0, { 0, 0 }, { 0, 0, 0, 0 }}},
+    {{{ -1460, 896, -1273 }, 0, { 0, 0 }, { 0, 0, 0, 0 }}},
+    {{{ -1460, 896, -846 }, 0, { 0, 0 }, { 0, 0, 0, 0 }}},
+    {{{ 1003, -3872, -1273 }, 0, { 0, 0 }, { 0, 0, 0, 0 }}},
+    {{{ 1003, -3872, -846 }, 0, { 0, 0 }, { 0, 0, 0, 0 }}},
+    {{{ 1003, 896, -1273 }, 0, { 0, 0 }, { 0, 0, 0, 0 }}},
+    {{{ 1003, 896, -846 }, 0, { 0, 0 }, { 0, 0, 0, 0 }}},
+};
+
+static const Gfx ttc_terrain_group_34[] = {
+    gsSPVertex(ttc_terrain_group_34_bounds, 8, 0),
+    gsSPCullDisplayList(0, 7),
     gsSPVertex(ttc_seg7_vertex_070088A8, 16, 0),
     gsSP2Triangles( 0,  1,  2, 0x0,  3,  4,  5, 0x0),
     gsSP2Triangles( 3,  6,  4, 0x0,  7,  8,  9, 0x0),
     gsSP2Triangles( 7, 10,  8, 0x0, 11, 12, 13, 0x0),
     gsSP2Triangles(11, 13, 14, 0x0,  0,  2, 15, 0x0),
+    gsSPEndDisplayList(),
+};
+
+// 0x070089A8 - 0x07008CD8
+static const Gfx ttc_seg7_dl_070089A8[] = {
+    gsDPSetTextureImage(G_IM_FMT_RGBA, G_IM_SIZ_16b, 1, ttc_seg7_texture_07000800),
+    gsDPLoadSync(),
+    gsDPLoadBlock(G_TX_LOADTILE, 0, 0, 16 * 64 - 1, CALC_DXT(16, G_IM_SIZ_16b_BYTES)),
+    gsSPLightColor(LIGHT_1, 0xffffffff),
+    gsSPLightColor(LIGHT_2, 0x3f3f3fff),
+    gsSPDisplayList(ttc_terrain_group_00),
+    gsSPDisplayList(ttc_terrain_group_01),
+    gsSPDisplayList(ttc_terrain_group_02),
+    gsSPEndDisplayList(),
+};
+
+// 0x07008CD8 - 0x07008DD0
+static const Gfx ttc_seg7_dl_07008CD8[] = {
+    gsDPSetTextureImage(G_IM_FMT_RGBA, G_IM_SIZ_16b, 1, machine_09007800),
+    gsDPLoadSync(),
+    gsDPLoadBlock(G_TX_LOADTILE, 0, 0, 16 * 64 - 1, CALC_DXT(16, G_IM_SIZ_16b_BYTES)),
+    gsSPDisplayList(ttc_terrain_group_03),
+    gsSPEndDisplayList(),
+};
+
+// 0x07008DD0 - 0x07009278
+static const Gfx ttc_seg7_dl_07008DD0[] = {
+    gsDPSetTextureImage(G_IM_FMT_RGBA, G_IM_SIZ_16b, 1, machine_09007000),
+    gsDPLoadSync(),
+    gsDPLoadBlock(G_TX_LOADTILE, 0, 0, 32 * 32 - 1, CALC_DXT(32, G_IM_SIZ_16b_BYTES)),
+    gsSPLightColor(LIGHT_1, 0x666666ff),
+    gsSPLightColor(LIGHT_2, 0x191919ff),
+    gsSPVertex(ttc_seg7_vertex_07001E38, 4, 0),
+    gsSP2Triangles( 0,  1,  2, 0x0,  0,  2,  3, 0x0),
+    gsSPLightColor(LIGHT_1, 0xffffffff),
+    gsSPLightColor(LIGHT_2, 0x3f3f3fff),
+    gsSPDisplayList(ttc_terrain_group_04),
+    gsSPDisplayList(ttc_terrain_group_05),
+    gsSPDisplayList(ttc_terrain_group_06),
+    gsSPDisplayList(ttc_terrain_group_07),
+    gsSPEndDisplayList(),
+};
+
+// 0x07009278 - 0x07009480
+static const Gfx ttc_seg7_dl_07009278[] = {
+    gsDPSetTextureImage(G_IM_FMT_RGBA, G_IM_SIZ_16b, 1, machine_09008400),
+    gsDPLoadSync(),
+    gsDPLoadBlock(G_TX_LOADTILE, 0, 0, 32 * 32 - 1, CALC_DXT(32, G_IM_SIZ_16b_BYTES)),
+    gsSPLightColor(LIGHT_1, 0x999999ff),
+    gsSPLightColor(LIGHT_2, 0x262626ff),
+    gsSPVertex(ttc_seg7_vertex_07002D08, 8, 0),
+    gsSP2Triangles( 0,  1,  2, 0x0,  0,  2,  3, 0x0),
+    gsSP2Triangles( 4,  5,  6, 0x0,  4,  6,  7, 0x0),
+    gsSPLightColor(LIGHT_1, 0xffffffff),
+    gsSPLightColor(LIGHT_2, 0x3f3f3fff),
+    gsSPDisplayList(ttc_terrain_group_08),
+    gsSPDisplayList(ttc_terrain_group_09),
+    gsSPEndDisplayList(),
+};
+
+// 0x07009480 - 0x07009A88
+static const Gfx ttc_seg7_dl_07009480[] = {
+    gsDPSetTextureImage(G_IM_FMT_RGBA, G_IM_SIZ_16b, 1, machine_09003800),
+    gsDPLoadSync(),
+    gsDPLoadBlock(G_TX_LOADTILE, 0, 0, 32 * 32 - 1, CALC_DXT(32, G_IM_SIZ_16b_BYTES)),
+    gsSPDisplayList(ttc_terrain_group_10),
+    gsSPDisplayList(ttc_terrain_group_11),
+    gsSPDisplayList(ttc_terrain_group_12),
+    gsSPDisplayList(ttc_terrain_group_13),
+    gsSPDisplayList(ttc_terrain_group_14),
+    gsSPDisplayList(ttc_terrain_group_15),
+    gsSPEndDisplayList(),
+};
+
+// 0x07009A88 - 0x07009BF0
+static const Gfx ttc_seg7_dl_07009A88[] = {
+    gsDPSetTextureImage(G_IM_FMT_RGBA, G_IM_SIZ_16b, 1, machine_09006800),
+    gsDPLoadSync(),
+    gsDPLoadBlock(G_TX_LOADTILE, 0, 0, 32 * 32 - 1, CALC_DXT(32, G_IM_SIZ_16b_BYTES)),
+    gsSPDisplayList(ttc_terrain_group_16),
+    gsSPVertex(ttc_seg7_vertex_07004C08, 11, 0),
+    gsSP2Triangles( 0,  1,  2, 0x0,  3,  4,  5, 0x0),
+    gsSP2Triangles( 3,  6,  4, 0x0,  7,  8,  9, 0x0),
+    gsSP1Triangle( 7,  9, 10, 0x0),
+    gsSPEndDisplayList(),
+};
+
+// 0x07009BF0 - 0x07009F00
+static const Gfx ttc_seg7_dl_07009BF0[] = {
+    gsDPSetTextureImage(G_IM_FMT_RGBA, G_IM_SIZ_16b, 1, machine_09002800),
+    gsDPLoadSync(),
+    gsDPLoadBlock(G_TX_LOADTILE, 0, 0, 32 * 32 - 1, CALC_DXT(32, G_IM_SIZ_16b_BYTES)),
+    gsSPDisplayList(ttc_terrain_group_17),
+    gsSPDisplayList(ttc_terrain_group_18),
+    gsSPDisplayList(ttc_terrain_group_19),
+    gsSPEndDisplayList(),
+};
+
+// 0x07009F00 - 0x0700A2C8
+static const Gfx ttc_seg7_dl_07009F00[] = {
+    gsDPSetTextureImage(G_IM_FMT_RGBA, G_IM_SIZ_16b, 1, machine_09001000),
+    gsDPLoadSync(),
+    gsDPLoadBlock(G_TX_LOADTILE, 0, 0, 32 * 32 - 1, CALC_DXT(32, G_IM_SIZ_16b_BYTES)),
+    gsSPDisplayList(ttc_terrain_group_20),
+    gsSPDisplayList(ttc_terrain_group_21),
+    gsSPDisplayList(ttc_terrain_group_22),
+    gsSPVertex(ttc_seg7_vertex_070062F8, 8, 0),
+    gsSP2Triangles( 0,  1,  2, 0x0,  1,  3,  2, 0x0),
+    gsSP2Triangles( 4,  5,  6, 0x0,  4,  6,  7, 0x0),
+    gsSPEndDisplayList(),
+};
+
+// 0x0700A2C8 - 0x0700A600
+static const Gfx ttc_seg7_dl_0700A2C8[] = {
+    gsDPSetTextureImage(G_IM_FMT_RGBA, G_IM_SIZ_16b, 1, machine_09003000),
+    gsDPLoadSync(),
+    gsDPLoadBlock(G_TX_LOADTILE, 0, 0, 32 * 32 - 1, CALC_DXT(32, G_IM_SIZ_16b_BYTES)),
+    gsSPDisplayList(ttc_terrain_group_23),
+    gsSPDisplayList(ttc_terrain_group_24),
+    gsSPDisplayList(ttc_terrain_group_25),
+    gsSPVertex(ttc_seg7_vertex_07006EB8, 4, 0),
+    gsSP2Triangles( 0,  1,  2, 0x0,  0,  2,  3, 0x0),
+    gsSPEndDisplayList(),
+};
+
+// 0x0700A600 - 0x0700A700
+static const Gfx ttc_seg7_dl_0700A600[] = {
+    gsDPSetTextureImage(G_IM_FMT_RGBA, G_IM_SIZ_16b, 1, machine_09002000),
+    gsDPLoadSync(),
+    gsDPLoadBlock(G_TX_LOADTILE, 0, 0, 32 * 32 - 1, CALC_DXT(32, G_IM_SIZ_16b_BYTES)),
+    gsSPDisplayList(ttc_terrain_group_26),
+    gsSPEndDisplayList(),
+};
+
+// 0x0700A700 - 0x0700ACD8
+static const Gfx ttc_seg7_dl_0700A700[] = {
+    gsDPSetTextureImage(G_IM_FMT_RGBA, G_IM_SIZ_16b, 1, machine_09008000),
+    gsDPLoadSync(),
+    gsDPLoadBlock(G_TX_LOADTILE, 0, 0, 64 * 8 - 1, CALC_DXT(64, G_IM_SIZ_16b_BYTES)),
+    gsSPDisplayList(ttc_terrain_group_27),
+    gsSPDisplayList(ttc_terrain_group_28),
+    gsSPDisplayList(ttc_terrain_group_29),
+    gsSPDisplayList(ttc_terrain_group_30),
+    gsSPDisplayList(ttc_terrain_group_31),
+    gsSPLightColor(LIGHT_1, 0xffffffff),
+    gsSPLightColor(LIGHT_2, 0x3f3f3fff),
+    gsSPDisplayList(ttc_terrain_group_32),
+    gsSPDisplayList(ttc_terrain_group_33),
+    gsSPEndDisplayList(),
+};
+
+// 0x0700ACD8 - 0x0700AD38
+static const Gfx ttc_seg7_dl_0700ACD8[] = {
+    gsSPLightColor(LIGHT_1, 0xff),
+    gsSPLightColor(LIGHT_2, 0xff),
+    gsSPDisplayList(ttc_terrain_group_34),
     gsSPEndDisplayList(),
 };
 

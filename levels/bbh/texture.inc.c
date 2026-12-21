@@ -10,7 +10,11 @@ ALIGNED8 static const Texture bbh_seg7_texture_07001000[] = {
 
 // 0x07001800 - 0x07002000
 ALIGNED8 static const Texture bbh_seg7_texture_07001800[] = {
-#include "levels/bbh/2.rgba16.inc.c"
+#include "levels/bbh/2.rgba16.lossless_ci8.inc.c"
+};
+
+ALIGNED8 static const Texture bbh_seg7_texture_07001800_tlut[] = {
+#include "levels/bbh/2.rgba16.lossless_ci8.pal"
 };
 
 // 0x07002000 - 0x07003000
@@ -25,7 +29,11 @@ ALIGNED8 static const Texture bbh_seg7_texture_07003000[] = {
 
 // 0x07003400 - 0x07004400
 ALIGNED8 static const Texture bbh_seg7_texture_07003400[] = {
-#include "levels/bbh/5.rgba16.inc.c"
+#include "levels/bbh/5.rgba16.lossless_ci8.inc.c"
+};
+
+ALIGNED8 static const Texture bbh_seg7_texture_07003400_tlut[] = {
+#include "levels/bbh/5.rgba16.lossless_ci8.pal"
 };
 
 // 0x07004400 - 0x07004800

@@ -1,23 +1,12 @@
-// Define lists for list of level for macros. Each of the following fields are described:
-// Argument 1: Readable name displayed by the debug level selectors.
-// Argument 2: Level enumerator for enum used to identify the level ID.
-// Argument 3: Course enumerator for enum used to identify the course ID.
-// Argument 4: Shorthand name of the level which should be the name of the levels/ folder of the level.
-// Argument 5: The shared texture bin used.
-// Argument 6: Acoustic reaches for each levels.
-// Argument 7, 8, 9: Echo levels for individual areas.
-// Clueless hackers should change these for their levels btw.
-//
-// Argument 10: Specify dynamic music tables for levels, if specified. _ for none.
-//
-// Argument 11: Specify level camera table, if specified. _ for none.
+// DEFINE_LEVEL takes the display name, level ID, course ID, directory under levels/,
+// shared texture bin, acoustic reach, echo for areas 1 through 3, dynamic music table,
+// and camera table. Use _ when either table is absent.
+// STUB_LEVEL omits the directory and texture bin while retaining the level ID slot.
+// Update sZoomOutAreaMasks in src/game/camera.c when adding or removing a level ID.
 
-// NOTE: Be sure to edit sZoomOutAreaMasks in camera.c, as there isnt a good way to macro those right now.
-// HACKERSM64_DO: Figure something out for sZoomOutAreaMasks?
-
-STUB_LEVEL(  "",               LEVEL_UNKNOWN_1,        COURSE_NONE,                                 20000, 0x00, 0x00, 0x00, _,         _)
-STUB_LEVEL(  "",               LEVEL_UNKNOWN_2,        COURSE_NONE,                                 20000, 0x00, 0x00, 0x00, _,         _)
-STUB_LEVEL(  "",               LEVEL_UNKNOWN_3,        COURSE_NONE,                                 20000, 0x00, 0x00, 0x00, _,         _)
+STUB_LEVEL("", LEVEL_UNKNOWN_1, COURSE_NONE, 20000, 0x00, 0x00, 0x00, _, _)
+STUB_LEVEL("", LEVEL_UNKNOWN_2, COURSE_NONE, 20000, 0x00, 0x00, 0x00, _, _)
+STUB_LEVEL("", LEVEL_UNKNOWN_3, COURSE_NONE, 20000, 0x00, 0x00, 0x00, _, _)
 DEFINE_LEVEL("Big Boo's Haunt", LEVEL_BBH, COURSE_BBH, bbh, spooky, 28000, 0x28, 0x28, 0x28, sDynBbh,
              sCamBBH)
 DEFINE_LEVEL("Cool Cool Mountain", LEVEL_CCM, COURSE_CCM, ccm, snow, 17000, 0x10, 0x38, 0x38, _,
@@ -68,7 +57,7 @@ DEFINE_LEVEL("Bowser Fight 2", LEVEL_BOWSER_2, COURSE_BITFS, bowser_2, fire, 600
              _)
 DEFINE_LEVEL("Bowser Fight 3", LEVEL_BOWSER_3, COURSE_BITS, bowser_3, generic, 60000, 0x40, 0x40, 0x40,
              _, _)
-STUB_LEVEL(  "",               LEVEL_UNKNOWN_35,       COURSE_NONE,                                 20000, 0x00, 0x00, 0x00, _,         _)
+STUB_LEVEL("", LEVEL_UNKNOWN_35, COURSE_NONE, 20000, 0x00, 0x00, 0x00, _, _)
 DEFINE_LEVEL("Tall Tall Mountain", LEVEL_TTM, COURSE_TTM, ttm, mountain, 15000, 0x08, 0x08, 0x08, _, _)
-STUB_LEVEL(  "",               LEVEL_UNKNOWN_37,       COURSE_NONE,                                 20000, 0x00, 0x00, 0x00, _,         _)
-STUB_LEVEL(  "",               LEVEL_UNKNOWN_38,       COURSE_NONE,                                 20000, 0x00, 0x00, 0x00, sDynUnk38, _)
+STUB_LEVEL("", LEVEL_UNKNOWN_37, COURSE_NONE, 20000, 0x00, 0x00, 0x00, _, _)
+STUB_LEVEL("", LEVEL_UNKNOWN_38, COURSE_NONE, 20000, 0x00, 0x00, 0x00, sDynUnk38, _)

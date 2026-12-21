@@ -7,7 +7,7 @@ The original MIDI came from [Animezen's Evangelion MIDI collection](https://anim
 listed as “Cruel Angel's Thesis (Good or don't be).” It was rearranged by
 **GPT-5.6 Sol** into the fuller/punchier version supplied by the project owner.
 
-Run `python3 sound/custom/good-or-dont-be/convert.py` from any directory to regenerate
+Run `python3 sound/custom/good-or-dont-be/convert.py` from the project root to regenerate
 the native assembly and conversion manifest. The converter preserves all note
 on/off pairs, including overlapping equal pitches, track separation, note
 velocities, pan, volume and expression controllers. MIDI timing is rounded to
@@ -33,3 +33,12 @@ The active sequence is `sound/sequences/24_custom_good_or_dont_be.s`; the
 conversion manifest records source identity, timing, instruments and note
 counts. Source/sequence validation and compilation do not establish audible
 mix quality or absence of runtime voice stealing.
+
+After building, use the matching sequence and object to check note counts,
+channel and layer starts, and the tick and target of every loop.
+
+```sh
+build=$(make -s print-build-paths | sed -n 's|^BUILD_ELF=\(.*\)/sm64.elf$|\1|p')
+sequence="$build/sound/sequences/24_custom_good_or_dont_be"
+python3 sound/custom/good-or-dont-be/verify_native.py "$sequence.m64" "$sequence.o"
+```

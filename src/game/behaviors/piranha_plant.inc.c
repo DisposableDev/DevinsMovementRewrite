@@ -40,6 +40,7 @@ s32 piranha_plant_check_interactions(void) {
     if (o->oInteractStatus & INT_STATUS_INTERACTED) {
         stop_secondary_music(50);
         if (o->oInteractStatus & INT_STATUS_WAS_ATTACKED) {
+            player_stats_enemy_damaged(o);
             cur_obj_play_sound_2(SOUND_OBJ2_PIRANHA_PLANT_DYING);
 
             // Spawn 20 intangible purple particles that quickly dissipate.
@@ -256,6 +257,7 @@ void piranha_plant_act_biting(void) {
     // Plant, the Piranha Plant will die.
     if ((o->oInteractStatus & INT_STATUS_INTERACTED) && (gMarioState->flags & MARIO_METAL_CAP)) {
         player_stats_attack(o, ATTACK_NONE);
+        player_stats_enemy_damaged(o);
         o->oAction = PIRANHA_PLANT_ACT_ATTACKED;
     }
 }

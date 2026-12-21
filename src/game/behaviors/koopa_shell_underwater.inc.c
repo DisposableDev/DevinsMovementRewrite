@@ -20,9 +20,9 @@ void bhv_koopa_shell_underwater_loop(void) {
     switch (o->oHeldState) {
         case HELD_FREE:
             if (o->oInteractStatus & INT_STATUS_INTERACTED) {
-                o->oAction = 1;
+                o->oAction = KOOPA_SHELL_UNDERWATER_ACT_MARIO_RIDING;
             }
-            if (o->oAction == 1) {
+            if (o->oAction == KOOPA_SHELL_UNDERWATER_ACT_MARIO_RIDING) {
                 obj_copy_pos(o, gMarioObject);
                 o->oFaceAngleYaw = gMarioObject->oMoveAngleYaw;
                 cur_obj_become_intangible();
@@ -34,7 +34,7 @@ void bhv_koopa_shell_underwater_loop(void) {
             // Held rendering supplies the hand transform, but distance and shadow
             // queries still use the object's world position.
             obj_copy_pos(o, gMarioObject);
-            o->oAction = 0;
+            o->oAction = KOOPA_SHELL_UNDERWATER_ACT_DEFAULT;
             cur_obj_unrender_set_action_and_anim(-1, 0);
             break;
         case HELD_THROWN:

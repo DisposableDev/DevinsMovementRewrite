@@ -108,9 +108,9 @@ extern const Collision bbh_seg7_collision_coffin[];
 extern const struct MovtexQuadCollection bbh_movtex_merry_go_round_water_entrance[];
 extern const struct MovtexQuadCollection bbh_movtex_merry_go_round_water_side[];
 
+extern const Gfx bbh_carousel_exterior[];
+
 // script
 extern const LevelScript level_bbh_entry[];
 
 #endif
-
-extern const Gfx bbh_carousel_exterior[];

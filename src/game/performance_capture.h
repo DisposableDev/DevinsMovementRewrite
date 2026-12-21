@@ -35,9 +35,11 @@ struct PerformanceCaptureSample {
     u32 calls[PERFORMANCE_CAPTURE_CALLS];
     u32 collisionValid;
     u32 collision[PERFORMANCE_CAPTURE_COLLISION_METRICS];
+    u32 lateFrameCounts;
 };
 
 #if PERFORMANCE_CAPTURE
+// start is the hardware Count timestamp from before assembling this sample.
 void performance_capture_frame(const struct PerformanceCaptureSample *sample, u32 start);
 #endif
 

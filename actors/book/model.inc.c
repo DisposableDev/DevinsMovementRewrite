@@ -1,13 +1,13 @@
 // Book (Pushable Book)
 
-// This actor file requires including actor bookend because of bookend_seg5_texture_05000C60
+// The moving book shares the cover and pages from bookend/model.inc.c.
+
+#include "texture_storage_alias.h"
 
 // 0x05002558
 
 // 0x05002570
-ALIGNED8 static const Texture book_seg5_texture_05002570[] = {
-#include "actors/book/book_cover.rgba16.inc.c"
-};
+TEXTURE_STORAGE_ALIAS(book_seg5_texture_05002570, bookend_seg5_texture_05001060);
 
 // 0x05002D70
 static const Vtx book_seg5_vertex_05002D70[] = {

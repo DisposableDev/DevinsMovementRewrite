@@ -19,6 +19,8 @@
 #include "print.h"
 #include "player_stats_menu.h"
 #include "game_options_menu.h"
+#include "game_options.h"
+#include "game_timing_runtime.h"
 #include "input_display.h"
 #include "save_file.h"
 #include "segment2.h"
@@ -53,19 +55,18 @@ u8 textPressL[] = { TEXT_HUD_PRESS_L };
 #if MULTILANG
 #define seg2_course_name_table course_name_table_eu_en
 #define seg2_act_name_table act_name_table_eu_en
-#define seg2_dialog_table dialog_table_eu_en
 #endif
 
 s16 gInGameLanguage = LANGUAGE_ENGLISH;
 s16 gLoadedLanguage = LANGUAGE_ENGLISH;
 s16 gMenuMode = MENU_MODE_NONE;
 
-void *languageTable[][3] = {
-    {&seg2_dialog_table, &seg2_course_name_table, &seg2_act_name_table}, // In EU, this is just mirroring English.
+void *languageTable[][2] = {
+    { &seg2_course_name_table, &seg2_act_name_table },
 #if MULTILANG
-    {&dialog_table_eu_en, &course_name_table_eu_en, &act_name_table_eu_en},
-    {&dialog_table_eu_fr, &course_name_table_eu_fr, &act_name_table_eu_fr},
-    {&dialog_table_eu_de, &course_name_table_eu_de, &act_name_table_eu_de},
+    { &course_name_table_eu_en, &act_name_table_eu_en },
+    { &course_name_table_eu_fr, &act_name_table_eu_fr },
+    { &course_name_table_eu_de, &act_name_table_eu_de },
 #endif
 };
 
@@ -90,11 +91,7 @@ enum DialogBoxState {
     DIALOG_STATE_CLOSING
 };
 
-enum DialogBoxPageState {
-    DIALOG_PAGE_STATE_NONE,
-    DIALOG_PAGE_STATE_SCROLL,
-    DIALOG_PAGE_STATE_END
-};
+enum DialogBoxPageState { DIALOG_PAGE_STATE_NONE, DIALOG_PAGE_STATE_SCROLL, DIALOG_PAGE_STATE_END };
 
 enum DialogBoxType {
     DIALOG_TYPE_ROTATE, // used in NPCs and level messages
@@ -152,6 +149,7 @@ static enum MarioTextStyle sDialogTextStyle = MARIO_TEXT_STANDARD;
 s16 gLastDialogPageStrPos = 0;
 s16 gDialogTextPos = 0;
 static u8 sDialogScrollingBack = FALSE;
+static s8 sDialogScrollLines;
 s8 gDialogLineNum = 1;
 s8 gLastDialogResponse = 0;
 u8 gMenuHoldKeyIndex = 0;
@@ -167,16 +165,30 @@ void create_dl_identity_matrix(void) {
     }
 
 #ifndef GBI_FLOATS
-    matrix->m[0][0] = 0x00010000;    matrix->m[1][0] = 0x00000000;    matrix->m[2][0] = 0x00000000;    matrix->m[3][0] = 0x00000000;
-    matrix->m[0][1] = 0x00000000;    matrix->m[1][1] = 0x00010000;    matrix->m[2][1] = 0x00000000;    matrix->m[3][1] = 0x00000000;
-    matrix->m[0][2] = 0x00000001;    matrix->m[1][2] = 0x00000000;    matrix->m[2][2] = 0x00000000;    matrix->m[3][2] = 0x00000000;
-    matrix->m[0][3] = 0x00000000;    matrix->m[1][3] = 0x00000001;    matrix->m[2][3] = 0x00000000;    matrix->m[3][3] = 0x00000000;
+    matrix->m[0][0] = 0x00010000;
+    matrix->m[1][0] = 0x00000000;
+    matrix->m[2][0] = 0x00000000;
+    matrix->m[3][0] = 0x00000000;
+    matrix->m[0][1] = 0x00000000;
+    matrix->m[1][1] = 0x00010000;
+    matrix->m[2][1] = 0x00000000;
+    matrix->m[3][1] = 0x00000000;
+    matrix->m[0][2] = 0x00000001;
+    matrix->m[1][2] = 0x00000000;
+    matrix->m[2][2] = 0x00000000;
+    matrix->m[3][2] = 0x00000000;
+    matrix->m[0][3] = 0x00000000;
+    matrix->m[1][3] = 0x00000001;
+    matrix->m[2][3] = 0x00000000;
+    matrix->m[3][3] = 0x00000000;
 #else
     guMtxIdent(matrix);
 #endif
 
-    gSPMatrix(gDisplayListHead++, VIRTUAL_TO_PHYSICAL(matrix), G_MTX_MODELVIEW | G_MTX_LOAD | G_MTX_NOPUSH);
-    gSPMatrix(gDisplayListHead++, VIRTUAL_TO_PHYSICAL(matrix), G_MTX_PROJECTION | G_MTX_LOAD | G_MTX_NOPUSH);
+    gSPMatrix(gDisplayListHead++, VIRTUAL_TO_PHYSICAL(matrix),
+              G_MTX_MODELVIEW | G_MTX_LOAD | G_MTX_NOPUSH);
+    gSPMatrix(gDisplayListHead++, VIRTUAL_TO_PHYSICAL(matrix),
+              G_MTX_PROJECTION | G_MTX_LOAD | G_MTX_NOPUSH);
 }
 
 void create_dl_translation_matrix(s8 pushOp, f32 x, f32 y, f32 z) {
@@ -189,11 +201,13 @@ void create_dl_translation_matrix(s8 pushOp, f32 x, f32 y, f32 z) {
     guTranslate(matrix, x, y, z);
 
     if (pushOp == MENU_MTX_PUSH) {
-        gSPMatrix(gDisplayListHead++, VIRTUAL_TO_PHYSICAL(matrix), G_MTX_MODELVIEW | G_MTX_MUL | G_MTX_PUSH);
+        gSPMatrix(gDisplayListHead++, VIRTUAL_TO_PHYSICAL(matrix),
+                  G_MTX_MODELVIEW | G_MTX_MUL | G_MTX_PUSH);
     }
 
     if (pushOp == MENU_MTX_NOPUSH) {
-        gSPMatrix(gDisplayListHead++, VIRTUAL_TO_PHYSICAL(matrix), G_MTX_MODELVIEW | G_MTX_MUL | G_MTX_NOPUSH);
+        gSPMatrix(gDisplayListHead++, VIRTUAL_TO_PHYSICAL(matrix),
+                  G_MTX_MODELVIEW | G_MTX_MUL | G_MTX_NOPUSH);
     }
 }
 
@@ -207,11 +221,13 @@ void create_dl_rotation_matrix(s8 pushOp, f32 a, f32 x, f32 y, f32 z) {
     guRotate(matrix, a, x, y, z);
 
     if (pushOp == MENU_MTX_PUSH) {
-        gSPMatrix(gDisplayListHead++, VIRTUAL_TO_PHYSICAL(matrix), G_MTX_MODELVIEW | G_MTX_MUL | G_MTX_PUSH);
+        gSPMatrix(gDisplayListHead++, VIRTUAL_TO_PHYSICAL(matrix),
+                  G_MTX_MODELVIEW | G_MTX_MUL | G_MTX_PUSH);
     }
 
     if (pushOp == MENU_MTX_NOPUSH) {
-        gSPMatrix(gDisplayListHead++, VIRTUAL_TO_PHYSICAL(matrix), G_MTX_MODELVIEW | G_MTX_MUL | G_MTX_NOPUSH);
+        gSPMatrix(gDisplayListHead++, VIRTUAL_TO_PHYSICAL(matrix),
+                  G_MTX_MODELVIEW | G_MTX_MUL | G_MTX_NOPUSH);
     }
 }
 
@@ -225,11 +241,13 @@ void create_dl_scale_matrix(s8 pushOp, f32 x, f32 y, f32 z) {
     guScale(matrix, x, y, z);
 
     if (pushOp == MENU_MTX_PUSH) {
-        gSPMatrix(gDisplayListHead++, VIRTUAL_TO_PHYSICAL(matrix), G_MTX_MODELVIEW | G_MTX_MUL | G_MTX_PUSH);
+        gSPMatrix(gDisplayListHead++, VIRTUAL_TO_PHYSICAL(matrix),
+                  G_MTX_MODELVIEW | G_MTX_MUL | G_MTX_PUSH);
     }
 
     if (pushOp == MENU_MTX_NOPUSH) {
-        gSPMatrix(gDisplayListHead++, VIRTUAL_TO_PHYSICAL(matrix), G_MTX_MODELVIEW | G_MTX_MUL | G_MTX_NOPUSH);
+        gSPMatrix(gDisplayListHead++, VIRTUAL_TO_PHYSICAL(matrix),
+                  G_MTX_MODELVIEW | G_MTX_MUL | G_MTX_NOPUSH);
     }
 }
 
@@ -247,7 +265,8 @@ void create_dl_ortho_matrix(void) {
     // Should produce G_RDPHALF_1 in Fast3D
     gSPPerspNormalize(gDisplayListHead++, 0xFFFF);
 
-    gSPMatrix(gDisplayListHead++, VIRTUAL_TO_PHYSICAL(matrix), G_MTX_PROJECTION | G_MTX_MUL | G_MTX_NOPUSH);
+    gSPMatrix(gDisplayListHead++, VIRTUAL_TO_PHYSICAL(matrix),
+              G_MTX_PROJECTION | G_MTX_MUL | G_MTX_NOPUSH);
 }
 
 // Unused
@@ -293,14 +312,17 @@ void render_generic_char(u8 c) {
     gDPPipeSync(gDisplayListHead++);
 #endif
 #if defined(VERSION_JP) || defined(VERSION_SH)
-    gDPSetTextureImage(gDisplayListHead++, G_IM_FMT_IA, G_IM_SIZ_8b, 1, VIRTUAL_TO_PHYSICAL(unpackedTexture));
+    gDPSetTextureImage(gDisplayListHead++, G_IM_FMT_IA, G_IM_SIZ_8b, 1,
+                       VIRTUAL_TO_PHYSICAL(unpackedTexture));
 #else
-    gDPSetTextureImage(gDisplayListHead++, G_IM_FMT_IA, G_IM_SIZ_16b, 1, VIRTUAL_TO_PHYSICAL(packedTexture));
+    gDPSetTextureImage(gDisplayListHead++, G_IM_FMT_IA, G_IM_SIZ_16b, 1,
+                       VIRTUAL_TO_PHYSICAL(packedTexture));
 #endif
     gSPDisplayList(gDisplayListHead++, dl_ia_text_tex_settings);
 #ifdef VERSION_EU
     gSPTextureRectangleFlip(gDisplayListHead++, gDialogX << 2, (gDialogY - 16) << 2,
-                            (gDialogX + 8) << 2, gDialogY << 2, G_TX_RENDERTILE, 8 << 6, 4 << 6, 1 << 10, 1 << 10);
+                            (gDialogX + 8) << 2, gDialogY << 2, G_TX_RENDERTILE, 8 << 6, 4 << 6,
+                            1 << 10, 1 << 10);
 #endif
 }
 #endif
@@ -329,7 +351,7 @@ Texture32 *alloc_ia4_tex_from_i1(Texture *in, s16 width, s16 height) {
         }
     }
 
-    return (Texture32 *)out;
+    return (Texture32 *) out;
 }
 
 void render_generic_char(u8 c) {
@@ -339,15 +361,16 @@ void render_generic_char(u8 c) {
     void *unpackedTexture = alloc_ia4_tex_from_i1(packedTexture, 8, 8);
 
     gDPPipeSync(gDisplayListHead++);
-    gDPSetTextureImage(gDisplayListHead++, G_IM_FMT_IA, G_IM_SIZ_16b, 1, VIRTUAL_TO_PHYSICAL(unpackedTexture));
+    gDPSetTextureImage(gDisplayListHead++, G_IM_FMT_IA, G_IM_SIZ_16b, 1,
+                       VIRTUAL_TO_PHYSICAL(unpackedTexture));
 #else
     gDPPipeSync(gDisplayListHead++);
-    gDPSetTextureImage(gDisplayListHead++, G_IM_FMT_IA, G_IM_SIZ_16b, 1, VIRTUAL_TO_PHYSICAL(packedTexture));
+    gDPSetTextureImage(gDisplayListHead++, G_IM_FMT_IA, G_IM_SIZ_16b, 1,
+                       VIRTUAL_TO_PHYSICAL(packedTexture));
 #endif
 
     gSPDisplayList(gDisplayListHead++, dl_ia_text_tex_settings);
 }
-
 
 struct MultiTextEntry {
     u8 length;
@@ -358,6 +381,25 @@ struct MultiTextEntry {
 #define TEXT_YOU_RAW ASCII_TO_DIALOG('y'), ASCII_TO_DIALOG('o'), ASCII_TO_DIALOG('u'), 0x00
 
 enum MultiStringIDs { STRING_THE, STRING_YOU };
+
+// Glyphs share integer advances. Allocating a matrix for every letter can
+// exhaust the frame's graphics pool before the records footer is drawn.
+static void advance_menu_text(u8 width) {
+    static Mtx advances[11];
+    static s32 initialized;
+    if (width >= ARRAY_COUNT(advances)) {
+        create_dl_translation_matrix(MENU_MTX_NOPUSH, width, 0.0f, 0.0f);
+        return;
+    }
+    if (!initialized) {
+        for (u32 i = 0; i < ARRAY_COUNT(advances); i++) {
+            guTranslate(&advances[i], i, 0.0f, 0.0f);
+        }
+        initialized = TRUE;
+    }
+    gSPMatrix(gDisplayListHead++, VIRTUAL_TO_PHYSICAL(&advances[width]),
+              G_MTX_MODELVIEW | G_MTX_MUL | G_MTX_NOPUSH);
+}
 
 /*
  * Place the multi-text string according to the ID passed. (US, EU)
@@ -373,12 +415,11 @@ void render_multi_text_string(s8 multiTextID) {
 
     for (i = 0; i < textLengths[multiTextID].length; i++) {
         render_generic_char(textLengths[multiTextID].str[i]);
-        create_dl_translation_matrix(MENU_MTX_NOPUSH, (f32)(gDialogCharWidths[textLengths[multiTextID].str[i]]), 0.0f, 0.0f);
+        advance_menu_text(gDialogCharWidths[textLengths[multiTextID].str[i]]);
     }
 }
 
 #define MAX_STRING_WIDTH 16
-#define CHAR_WIDTH_SPACE (f32)(gDialogCharWidths[DIALOG_CHAR_SPACE])
 
 /**
  * Prints a generic white string.
@@ -396,7 +437,7 @@ static void print_generic_string_styled(s16 x, s16 y, const u8 *str, enum MarioT
     s16 colorLoop;
     ColorRGBA rgbaColors = { 0x00, 0x00, 0x00, 0x00 };
     u8 customColor = 0;
-    u8 diffTmp     = 0;
+    u8 diffTmp = 0;
 
     create_dl_translation_matrix(MENU_MTX_PUSH, x, y, 0.0f);
 
@@ -409,8 +450,7 @@ static void print_generic_string_styled(s16 x, s16 y, const u8 *str, enum MarioT
                 strPos++;
                 for (colorLoop = (strPos + 8); strPos < colorLoop; ++strPos) {
                     diffTmp = 0;
-                    if ((str[strPos] >= 0x24)
-                     && (str[strPos] <= 0x29)) {
+                    if ((str[strPos] >= 0x24) && (str[strPos] <= 0x29)) {
                         diffTmp = 0x1A;
                     } else if (str[strPos] >= 0x10) {
                         customColor = 2;
@@ -426,20 +466,20 @@ static void print_generic_string_styled(s16 x, s16 y, const u8 *str, enum MarioT
                         break;
                     }
                     if (((8 - (colorLoop - strPos)) % 2) == 0) {
-                        rgbaColors[(8 - (colorLoop - strPos)) / 2] = (((str[strPos] - diffTmp) & 0x0F) << 4);
+                        rgbaColors[(8 - (colorLoop - strPos)) / 2] =
+                            (((str[strPos] - diffTmp) & 0x0F) << 4);
                     } else {
                         rgbaColors[(8 - (colorLoop - strPos)) / 2] += ((str[strPos] - diffTmp) & 0x0F);
                     }
                 }
                 strPos--;
                 if (customColor == 1) {
-                    gDPSetEnvColor(gDisplayListHead++, rgbaColors[0],
-                                                    rgbaColors[1],
-                                                    rgbaColors[2],
-                                                    rgbaColors[3]);
+                    gDPSetEnvColor(gDisplayListHead++, rgbaColors[0], rgbaColors[1], rgbaColors[2],
+                                   rgbaColors[3]);
                 } else if (customColor == 2) {
-                    gDPSetEnvColor(gDisplayListHead++, 255, 255, 255, 255); // HACKERSM64_DO: Is it possible to retrieve the original color that was set before print_generic_string was called?
-                    customColor = 0;
+                    gDPSetEnvColor(gDisplayListHead++, 255, 255, 255,
+                                   255); // HACKERSM64_DO: Is it possible to retrieve the original color
+                                         // that was set before print_generic_string was called?
                 }
                 break;
             case DIALOG_CHAR_DAKUTEN:
@@ -459,7 +499,8 @@ static void print_generic_string_styled(s16 x, s16 y, const u8 *str, enum MarioT
                 gSPPopMatrix(gDisplayListHead++, G_MTX_MODELVIEW);
                 break;
             case DIALOG_CHAR_SLASH:
-                create_dl_translation_matrix(MENU_MTX_NOPUSH, (f32)(gDialogCharWidths[DIALOG_CHAR_SPACE] * 2), 0.0f, 0.0f);
+                create_dl_translation_matrix(
+                    MENU_MTX_NOPUSH, (f32) (gDialogCharWidths[DIALOG_CHAR_SPACE] * 2), 0.0f, 0.0f);
                 break;
             case DIALOG_CHAR_MULTI_THE:
                 render_multi_text_string(STRING_THE);
@@ -468,8 +509,7 @@ static void print_generic_string_styled(s16 x, s16 y, const u8 *str, enum MarioT
                 render_multi_text_string(STRING_YOU);
                 break;
             case DIALOG_CHAR_SPACE:
-                // create_dl_translation_matrix(MENU_MTX_NOPUSH, (f32)(gDialogCharWidths[DIALOG_CHAR_SPACE]), 0.0f, 0.0f);
-                create_dl_translation_matrix(MENU_MTX_NOPUSH, CHAR_WIDTH_SPACE, 0.0f, 0.0f);
+                advance_menu_text(gDialogCharWidths[DIALOG_CHAR_SPACE]);
                 break;
             default:
                 if (glyph == MARIO_TEXT_SKIP) {
@@ -483,8 +523,7 @@ static void print_generic_string_styled(s16 x, s16 y, const u8 *str, enum MarioT
                     mark = DIALOG_MARK_NONE;
                 }
 
-                create_dl_translation_matrix(MENU_MTX_NOPUSH, (f32) gDialogCharWidths[glyph], 0.0f,
-                                             0.0f);
+                advance_menu_text(gDialogCharWidths[glyph]);
                 break;
         }
 
@@ -496,6 +535,29 @@ static void print_generic_string_styled(s16 x, s16 y, const u8 *str, enum MarioT
 
 void print_generic_string(s16 x, s16 y, const u8 *str) {
     print_generic_string_styled(x, y, str, mario_character_text_style());
+}
+
+// Timer rows use only fixed English labels and numeric glyphs. Cache widths
+// during the shadow pass so the foreground pass can skip dialogue processing.
+void print_generic_timer_string(s16 x, s16 y, const u8 *str, u8 *widths, u8 buildWidths) {
+    // New Brother rewrites the "se" in both Course and Session.
+    enum MarioTextStyle style = mario_character_text_style();
+    if (style != MARIO_TEXT_STANDARD) {
+        print_generic_string_styled(x, y, str, style);
+        return;
+    }
+    create_dl_translation_matrix(MENU_MTX_PUSH, x, y, 0.0f);
+    for (s32 i = 0; str[i] != DIALOG_CHAR_TERMINATOR; i++) {
+        u8 glyph = str[i];
+        if (buildWidths) {
+            widths[i] = gDialogCharWidths[glyph];
+        }
+        if (glyph != DIALOG_CHAR_SPACE) {
+            render_generic_char(glyph);
+        }
+        advance_menu_text(widths[i]);
+    }
+    gSPPopMatrix(gDisplayListHead++, G_MTX_MODELVIEW);
 }
 
 /**
@@ -519,7 +581,7 @@ void print_hud_lut_string(s8 hudLUT, s16 x, s16 y, const u8 *str) {
 
     if (hudLUT == HUD_LUT_JPMENU) {
         xStride = 16;
-    } else { // HUD_LUT_GLOBAL
+    } else {          // HUD_LUT_GLOBAL
         xStride = 12; //? Shindou uses this.
     }
 
@@ -557,7 +619,6 @@ void print_hud_lut_string(s8 hudLUT, s16 x, s16 y, const u8 *str) {
     }
 }
 
-
 void print_menu_generic_string(s16 x, s16 y, const u8 *str) {
     u8 previous = 0;
     u8 glyph;
@@ -589,16 +650,20 @@ void print_menu_generic_string(s16 x, s16 y, const u8 *str) {
                 }
                 gDPSetTextureImage(gDisplayListHead++, G_IM_FMT_IA, G_IM_SIZ_8b, 1, fontLUT[glyph]);
                 gDPLoadSync(gDisplayListHead++);
-                gDPLoadBlock(gDisplayListHead++, G_TX_LOADTILE, 0, 0, 8 * 8 - 1, CALC_DXT(8, G_IM_SIZ_8b_BYTES));
+                gDPLoadBlock(gDisplayListHead++, G_TX_LOADTILE, 0, 0, 8 * 8 - 1,
+                             CALC_DXT(8, G_IM_SIZ_8b_BYTES));
                 gSPTextureRectangle(gDisplayListHead++, curX << 2, curY << 2, (curX + 8) << 2,
                                     (curY + 8) << 2, G_TX_RENDERTILE, 0, 0, 1 << 10, 1 << 10);
 
                 if (mark != DIALOG_MARK_NONE) {
-                    gDPSetTextureImage(gDisplayListHead++, G_IM_FMT_IA, G_IM_SIZ_8b, 1, fontLUT[DIALOG_CHAR_MARK_START + mark]);
+                    gDPSetTextureImage(gDisplayListHead++, G_IM_FMT_IA, G_IM_SIZ_8b, 1,
+                                       fontLUT[DIALOG_CHAR_MARK_START + mark]);
                     gDPLoadSync(gDisplayListHead++);
-                    gDPLoadBlock(gDisplayListHead++, G_TX_LOADTILE, 0, 0, 8 * 8 - 1, CALC_DXT(8, G_IM_SIZ_8b_BYTES));
+                    gDPLoadBlock(gDisplayListHead++, G_TX_LOADTILE, 0, 0, 8 * 8 - 1,
+                                 CALC_DXT(8, G_IM_SIZ_8b_BYTES));
                     gSPTextureRectangle(gDisplayListHead++, (curX + 6) << 2, (curY - 7) << 2,
-                                        (curX + 6 + 8) << 2, (curY - 7 + 8) << 2, G_TX_RENDERTILE, 0, 0, 1 << 10, 1 << 10);
+                                        (curX + 6 + 8) << 2, (curY - 7 + 8) << 2, G_TX_RENDERTILE, 0, 0,
+                                        1 << 10, 1 << 10);
 
                     mark = DIALOG_MARK_NONE;
                 }
@@ -620,11 +685,13 @@ void print_credits_string(s16 x, s16 y, const u8 *str) {
     u32 curY = y;
 
     gDPSetTile(gDisplayListHead++, G_IM_FMT_RGBA, G_IM_SIZ_16b, 0, 0, G_TX_LOADTILE, 0,
-                G_TX_WRAP | G_TX_NOMIRROR, G_TX_NOMASK, G_TX_NOLOD, G_TX_WRAP | G_TX_NOMIRROR, G_TX_NOMASK, G_TX_NOLOD);
+               G_TX_WRAP | G_TX_NOMIRROR, G_TX_NOMASK, G_TX_NOLOD, G_TX_WRAP | G_TX_NOMIRROR,
+               G_TX_NOMASK, G_TX_NOLOD);
     gDPTileSync(gDisplayListHead++);
-    gDPSetTile(gDisplayListHead++, G_IM_FMT_RGBA, G_IM_SIZ_16b, 2, 0, G_TX_RENDERTILE, 0,
-                G_TX_CLAMP, 3, G_TX_NOLOD, G_TX_CLAMP, 3, G_TX_NOLOD);
-    gDPSetTileSize(gDisplayListHead++, G_TX_RENDERTILE, 0, 0, (8 - 1) << G_TEXTURE_IMAGE_FRAC, (8 - 1) << G_TEXTURE_IMAGE_FRAC);
+    gDPSetTile(gDisplayListHead++, G_IM_FMT_RGBA, G_IM_SIZ_16b, 2, 0, G_TX_RENDERTILE, 0, G_TX_CLAMP, 3,
+               G_TX_NOLOD, G_TX_CLAMP, 3, G_TX_NOLOD);
+    gDPSetTileSize(gDisplayListHead++, G_TX_RENDERTILE, 0, 0, (8 - 1) << G_TEXTURE_IMAGE_FRAC,
+                   (8 - 1) << G_TEXTURE_IMAGE_FRAC);
 
     while (str[strPos] != GLOBAR_CHAR_TERMINATOR) {
         glyph =
@@ -640,7 +707,8 @@ void print_credits_string(s16 x, s16 y, const u8 *str) {
                 gDPPipeSync(gDisplayListHead++);
                 gDPSetTextureImage(gDisplayListHead++, G_IM_FMT_RGBA, G_IM_SIZ_16b, 1, fontLUT[glyph]);
                 gDPLoadSync(gDisplayListHead++);
-                gDPLoadBlock(gDisplayListHead++, G_TX_LOADTILE, 0, 0, 8 * 8 - 1, CALC_DXT(8, G_IM_SIZ_16b_BYTES));
+                gDPLoadBlock(gDisplayListHead++, G_TX_LOADTILE, 0, 0, 8 * 8 - 1,
+                             CALC_DXT(8, G_IM_SIZ_16b_BYTES));
                 gSPTextureRectangle(gDisplayListHead++, curX << 2, curY << 2, (curX + 8) << 2,
                                     (curY + 8) << 2, G_TX_RENDERTILE, 0, 0, 1 << 10, 1 << 10);
                 curX += 7;
@@ -671,15 +739,15 @@ u8 menu_scrolling_input(u8 index, u8 *heldIndex, u8 *timer) {
 
 void handle_menu_scrolling(s8 scrollDirection, s8 *currentIndex, s8 minIndex, s8 maxIndex) {
     u8 index = 0;
-    u16 dpad = game_options_menu_dpad(gPlayer1Controller->buttonDown);
+    u16 dpad = game_options_menu_dpad(gPlayer1Controller->buttonDown, GO_INGAME_MENU_NAVIGATION);
     u8 stick =
         (gPlayer1Controller->rawStickY > 60 ? 1 : 0) | (gPlayer1Controller->rawStickY < -60 ? 2 : 0)
         | (gPlayer1Controller->rawStickX < -60 ? 4 : 0) | (gPlayer1Controller->rawStickX > 60 ? 8 : 0);
     u8 allowed = game_options_menu_direction(
-        (game_options_get(GO_MENU_NAVIGATION) == 1 ? 0 : stick) | ((dpad & U_JPAD) ? 1 : 0)
+        (game_options_get(GO_INGAME_MENU_NAVIGATION) == 1 ? 0 : stick) | ((dpad & U_JPAD) ? 1 : 0)
             | ((dpad & D_JPAD) ? 2 : 0) | ((dpad & L_JPAD) ? 4 : 0) | ((dpad & R_JPAD) ? 8 : 0),
         &sMenuNavigationDirection);
-    stick = game_options_menu_stick(stick, &sMenuNavigationStick) & allowed;
+    stick = game_options_menu_stick(stick, &sMenuNavigationStick, GO_INGAME_MENU_NAVIGATION) & allowed;
     if (!allowed) {
         dpad = 0;
     }
@@ -744,7 +812,7 @@ s32 get_str_x_pos_from_center(s16 centerPos, u8 *str, UNUSED f32 scale) {
     }
     // return the x position of where the string starts as half the string's
     // length from the position of the provided center.
-    return (s16)(centerPos - (s16)(spacesWidth / 2.0f));
+    return (s16) (centerPos - (s16) (spacesWidth / 2.0f));
 }
 
 s32 get_string_width(u8 *str) {
@@ -785,13 +853,13 @@ void print_hud_my_score_coins(s32 useCourseCoinScore, s8 fileIndex, s8 courseInd
     s16 numCoins;
 
     if (!useCourseCoinScore) {
-        numCoins = (u16)(save_file_get_max_coin_score(courseIndex) & 0xFFFF);
+        numCoins = (u16) (save_file_get_max_coin_score(courseIndex) & 0xFFFF);
     } else {
         numCoins = save_file_get_course_coin_score(fileIndex, courseIndex);
     }
 
     if (numCoins != 0) {
-        print_hud_lut_string(HUD_LUT_GLOBAL, x +  0, y, gHudSymCoin);
+        print_hud_lut_string(HUD_LUT_GLOBAL, x + 0, y, gHudSymCoin);
         print_hud_lut_string(HUD_LUT_GLOBAL, x + 16, y, gHudSymX);
         int_to_str(numCoins, strNumCoins);
         print_hud_lut_string(HUD_LUT_GLOBAL, x + 32, y, strNumCoins);
@@ -806,7 +874,7 @@ void print_hud_my_score_stars(s8 fileIndex, s8 courseIndex, s16 x, s16 y) {
     s16 starCount = save_file_get_course_star_count(fileIndex, courseIndex);
 
     if (starCount != 0) {
-        print_hud_lut_string(HUD_LUT_GLOBAL, x +  0, y, textSymStar);
+        print_hud_lut_string(HUD_LUT_GLOBAL, x + 0, y, textSymStar);
         print_hud_lut_string(HUD_LUT_GLOBAL, x + 16, y, textSymX);
         int_to_str(starCount, strStarCount);
         print_hud_lut_string(HUD_LUT_GLOBAL, x + 32, y, strStarCount);
@@ -832,8 +900,7 @@ void int_to_str(s32 num, u8 *dst) {
         dst[pos++] = digit[0];
     }
 
-    if ((digit[1] != 0)
-     || (digit[0] != 0)) {
+    if ((digit[1] != 0) || (digit[0] != 0)) {
         dst[pos++] = digit[1];
     }
 
@@ -894,12 +961,15 @@ void reset_dialog_render_state(void) {
     reset_menu_navigation();
     level_set_transition(0, NULL);
 
-    gDialogBoxScale = 19.0f;
-    gDialogBoxOpenTimer = 90.0f;
+    gDialogBoxScale = DEFAULT_DIALOG_BOX_SCALE;
+    gDialogBoxOpenTimer = DEFAULT_DIALOG_BOX_ANGLE;
     gDialogBoxState = DIALOG_STATE_OPENING;
     gDialogID = DIALOG_NONE;
     sDialogTextStyle = MARIO_TEXT_STANDARD;
     gDialogTextPos = 0;
+    gDialogScrollOffsetY = 0;
+    sDialogScrollingBack = FALSE;
+    sDialogScrollLines = 0;
     gLastDialogResponse = 0;
     gLastDialogPageStrPos = 0;
     gDialogResponse = DIALOG_RESPONSE_NONE;
@@ -986,7 +1056,8 @@ void change_and_flash_dialog_text_color_lines(s8 colorMode, s8 lineNum, u8 *cust
 #define X_VAL3 0.0f
 #define Y_VAL3 16
 
-void handle_dialog_scroll_page_state(s8 lineNum, s8 totalLines, s8 *pageState, s8 *xMatrix, s16 *linePos) {
+void handle_dialog_scroll_page_state(s8 lineNum, s8 totalLines, s8 *pageState, s8 *xMatrix,
+                                     s16 *linePos) {
     gSPPopMatrix(gDisplayListHead++, G_MTX_MODELVIEW);
 
     if (lineNum == totalLines) {
@@ -1005,7 +1076,8 @@ void render_star_count_dialog_text(s8 *xMatrix, s16 *linePos) {
 
     if (tensDigit != 0) {
         if (*xMatrix != 1) {
-            create_dl_translation_matrix(MENU_MTX_NOPUSH, (f32)(gDialogCharWidths[DIALOG_CHAR_SPACE] * *xMatrix), 0, 0);
+            create_dl_translation_matrix(MENU_MTX_NOPUSH,
+                                         (f32) (gDialogCharWidths[DIALOG_CHAR_SPACE] * *xMatrix), 0, 0);
         }
 
         render_generic_char(tensDigit);
@@ -1015,7 +1087,8 @@ void render_star_count_dialog_text(s8 *xMatrix, s16 *linePos) {
     }
 
     if (*xMatrix != 1) {
-        create_dl_translation_matrix(MENU_MTX_NOPUSH, (f32)(gDialogCharWidths[DIALOG_CHAR_SPACE] * (*xMatrix - 1)), 0, 0);
+        create_dl_translation_matrix(
+            MENU_MTX_NOPUSH, (f32) (gDialogCharWidths[DIALOG_CHAR_SPACE] * (*xMatrix - 1)), 0, 0);
     }
 
     render_generic_char(onesDigit);
@@ -1024,7 +1097,8 @@ void render_star_count_dialog_text(s8 *xMatrix, s16 *linePos) {
     *xMatrix = 1;
 }
 
-void render_multi_text_string_lines(s8 multiTextId, s8 lineNum, s16 *linePos, s8 linesPerBox, s8 xMatrix, s8 lowerBound) {
+static void render_multi_text_string_lines(s8 multiTextId, s8 lineNum, s16 linePos, s8 linesPerBox,
+                                           s8 xMatrix, s8 lowerBound) {
     s8 i;
     struct MultiTextEntry textLengths[2] = {
         { 3, { TEXT_THE_RAW } },
@@ -1032,21 +1106,23 @@ void render_multi_text_string_lines(s8 multiTextId, s8 lineNum, s16 *linePos, s8
     };
 
     if (lineNum >= lowerBound && lineNum <= (lowerBound + linesPerBox)) {
-        if (*linePos != 0 || xMatrix != 1) {
-            create_dl_translation_matrix(MENU_MTX_NOPUSH, (gDialogCharWidths[DIALOG_CHAR_SPACE] * (xMatrix - 1)), 0, 0);
+        if (linePos != 0 || xMatrix != 1) {
+            create_dl_translation_matrix(MENU_MTX_NOPUSH,
+                                         (gDialogCharWidths[DIALOG_CHAR_SPACE] * (xMatrix - 1)), 0, 0);
         }
         for (i = 0; i < textLengths[multiTextId].length; i++) {
             render_generic_char(textLengths[multiTextId].str[i]);
-            create_dl_translation_matrix(MENU_MTX_NOPUSH, (gDialogCharWidths[textLengths[multiTextId].str[i]]), 0, 0);
+            create_dl_translation_matrix(MENU_MTX_NOPUSH,
+                                         (gDialogCharWidths[textLengths[multiTextId].str[i]]), 0, 0);
         }
     }
-    linePos += textLengths[multiTextId].length;
 }
 
 u32 ensure_nonnegative(s16 value) {
     return ((value < 0) ? 0 : value);
 }
 
+// Dialog text is already virtual, as prepared by render_dialog_entries.
 void handle_dialog_text_and_pages(s8 colorMode, struct DialogEntry *dialog, s8 lowerBound,
                                   enum MarioTextStyle style) {
     u8 previous = 0;
@@ -1056,9 +1132,9 @@ void handle_dialog_text_and_pages(s8 colorMode, struct DialogEntry *dialog, s8 l
     ColorRGBA rgbaColors = { 0x00, 0x00, 0x00, 0x00 };
     u8 customColor = 0;
     u8 diffTmp = 0;
-    u8 *str = segmented_to_virtual(dialog->str);
+    const u8 *str = dialog->str;
     u8 namedText[mario_character_text_name_size(style, MARIO_TEXT_DIALOG, str)];
-    str = (u8 *) mario_character_text_replace_name(style, MARIO_TEXT_DIALOG, str, namedText);
+    str = mario_character_text_replace_name(style, MARIO_TEXT_DIALOG, str, namedText);
     s8 lineNum = 1;
     s8 totalLines;
     s8 pageState = DIALOG_PAGE_STATE_NONE;
@@ -1087,7 +1163,8 @@ void handle_dialog_text_and_pages(s8 colorMode, struct DialogEntry *dialog, s8 l
 
     while (pageState == DIALOG_PAGE_STATE_NONE) {
         if (customColor == 1) {
-            gDPSetEnvColor(gDisplayListHead++, rgbaColors[0], rgbaColors[1], rgbaColors[2], rgbaColors[3]);
+            gDPSetEnvColor(gDisplayListHead++, rgbaColors[0], rgbaColors[1], rgbaColors[2],
+                           rgbaColors[3]);
         } else {
             change_and_flash_dialog_text_color_lines(colorMode, lineNum, &customColor);
         }
@@ -1121,7 +1198,8 @@ void handle_dialog_text_and_pages(s8 colorMode, struct DialogEntry *dialog, s8 l
                         break;
                     }
                     if (((8 - (colorLoop - strIdx)) % 2) == 0) {
-                        rgbaColors[(8 - (colorLoop - strIdx)) / 2] = (((str[strIdx] - diffTmp) & 0x0F) << 4);
+                        rgbaColors[(8 - (colorLoop - strIdx)) / 2] =
+                            (((str[strIdx] - diffTmp) & 0x0F) << 4);
                     } else {
                         rgbaColors[(8 - (colorLoop - strIdx)) / 2] += ((str[strIdx] - diffTmp) & 0x0F);
                     }
@@ -1147,11 +1225,13 @@ void handle_dialog_text_and_pages(s8 colorMode, struct DialogEntry *dialog, s8 l
                 linePos += 2;
                 break;
             case DIALOG_CHAR_MULTI_THE:
-                render_multi_text_string_lines(STRING_THE, lineNum, &linePos, linesPerBox, xMatrix, lowerBound);
+                render_multi_text_string_lines(STRING_THE, lineNum, linePos, linesPerBox, xMatrix,
+                                               lowerBound);
                 xMatrix = 1;
                 break;
             case DIALOG_CHAR_MULTI_YOU:
-                render_multi_text_string_lines(STRING_YOU, lineNum, &linePos, linesPerBox, xMatrix, lowerBound);
+                render_multi_text_string_lines(STRING_YOU, lineNum, linePos, linesPerBox, xMatrix,
+                                               lowerBound);
                 xMatrix = 1;
                 break;
             case DIALOG_CHAR_STAR_COUNT:
@@ -1164,7 +1244,8 @@ void handle_dialog_text_and_pages(s8 colorMode, struct DialogEntry *dialog, s8 l
                 if ((lineNum >= lowerBound) && (lineNum <= (lowerBound + linesPerBox))) {
                     if (linePos || xMatrix != 1) {
                         create_dl_translation_matrix(
-                            MENU_MTX_NOPUSH, (f32)(gDialogCharWidths[DIALOG_CHAR_SPACE] * (xMatrix - 1)), 0, 0);
+                            MENU_MTX_NOPUSH,
+                            (f32) (gDialogCharWidths[DIALOG_CHAR_SPACE] * (xMatrix - 1)), 0, 0);
                     }
 
                     render_generic_char(glyph);
@@ -1174,7 +1255,6 @@ void handle_dialog_text_and_pages(s8 colorMode, struct DialogEntry *dialog, s8 l
                     linePos++;
                 }
         }
-
 
         strIdx++;
     }
@@ -1194,7 +1274,7 @@ void handle_dialog_text_and_pages(s8 colorMode, struct DialogEntry *dialog, s8 l
 
 #define X_VAL4_1 56
 #define X_VAL4_2 47
-#define Y_VAL4_1  2
+#define Y_VAL4_1 2
 #define Y_VAL4_2 16
 
 void render_dialog_triangle_choice(void) {
@@ -1202,7 +1282,8 @@ void render_dialog_triangle_choice(void) {
         handle_menu_scrolling(MENU_SCROLL_HORIZONTAL, &gDialogLineNum, 1, 2);
     }
 
-    create_dl_translation_matrix(MENU_MTX_NOPUSH, (gDialogLineNum * X_VAL4_1) - X_VAL4_2, Y_VAL4_1 - (gLastDialogLineNum * Y_VAL4_2), 0);
+    create_dl_translation_matrix(MENU_MTX_NOPUSH, (gDialogLineNum * X_VAL4_1) - X_VAL4_2,
+                                 Y_VAL4_1 - (gLastDialogLineNum * Y_VAL4_2), 0);
 
     if (gDialogBoxType == DIALOG_TYPE_ROTATE) {
         gDPSetEnvColor(gDisplayListHead++, 255, 255, 255, 255);
@@ -1240,14 +1321,21 @@ void render_dialog_triangle_next(s8 linesPerBox) {
 }
 
 void handle_special_dialog_text(s16 dialogID) { // dialog ID tables, in order
-    // King Bob-omb (Start), Whomp (Start), King Bob-omb (throw him out), Eyerock (Start), Wiggler (Start)
+    if (dialogID == DIALOG_038 && (gPlayer1Controller->buttonDown & A_BUTTON)
+        && gMarioState->action == ACT_READING_AUTOMATIC_DIALOG
+        && gMarioState->prevAction == ACT_UNLOCKING_STAR_DOOR) {
+        save_file_do_save(gCurrSaveFileNum - 1);
+    }
+    // King Bob-omb (Start), Whomp (Start), King Bob-omb (throw him out), Eyerock (Start), Wiggler
+    // (Start)
     s16 dialogBossStart[] = { DIALOG_017, DIALOG_114, DIALOG_128, DIALOG_117, DIALOG_150 };
     // Koopa the Quick (BoB), Koopa the Quick (THI), Penguin Race, Fat Penguin Race (120 stars)
-    s16 dialogRaceSound[] = { DIALOG_005, DIALOG_009, DIALOG_055, DIALOG_164             };
+    s16 dialogRaceSound[] = { DIALOG_005, DIALOG_009, DIALOG_055, DIALOG_164 };
     // Red Switch, Green Switch, Blue Switch, 100 coins star, Bowser Red Coin Star
     s16 dialogStarSound[] = { DIALOG_010, DIALOG_011, DIALOG_012, DIALOG_013, DIALOG_014 };
-    // King Bob-omb (Start), Whomp (Defeated), King Bob-omb (Defeated, missing in JP), Eyerock (Defeated), Wiggler (Defeated)
-    s16 dialogBossStop[]  = { DIALOG_017, DIALOG_115, DIALOG_116, DIALOG_118, DIALOG_152 };
+    // King Bob-omb (Start), Whomp (Defeated), King Bob-omb (Defeated, missing in JP), Eyerock
+    // (Defeated), Wiggler (Defeated)
+    s16 dialogBossStop[] = { DIALOG_017, DIALOG_115, DIALOG_116, DIALOG_118, DIALOG_152 };
     s16 i;
 
     for (i = 0; i < (s16) ARRAY_COUNT(dialogBossStart); i++) {
@@ -1291,26 +1379,18 @@ u8 gEndCutsceneStrEn7[] = { TEXT_FOR_MARIO };
 u8 gEndCutsceneStrEn8[] = { TEXT_FILE_MARIO_QUESTION };
 
 u8 *gEndCutsceneStringsEn[] = {
-    gEndCutsceneStrEn0,
-    gEndCutsceneStrEn1,
-    gEndCutsceneStrEn2,
-    gEndCutsceneStrEn3,
-    gEndCutsceneStrEn4,
-    gEndCutsceneStrEn5,
-    gEndCutsceneStrEn6,
-    gEndCutsceneStrEn7,
+    gEndCutsceneStrEn0, gEndCutsceneStrEn1, gEndCutsceneStrEn2, gEndCutsceneStrEn3, gEndCutsceneStrEn4,
+    gEndCutsceneStrEn5, gEndCutsceneStrEn6, gEndCutsceneStrEn7,
     // This [8] string is actually unused. In the cutscene handler, the developers do not
     // set the 8th one, but use the first string again at the very end, so Peach ends up
     // saying "Mario!" twice. It is likely that she was originally meant to say "Mario?" at
     // the end but the developers changed their mind, possibly because the line recorded
     // sounded more like an exclamation than a question.
-    gEndCutsceneStrEn8,
-    NULL
+    gEndCutsceneStrEn8, NULL
 };
 
-
-u16 gCutsceneMsgFade        =  0;
-s16 gCutsceneMsgIndex       = -1;
+u16 gCutsceneMsgFade = 0;
+s16 gCutsceneMsgIndex = -1;
 s16 gCutsceneMsgDuration = -1;
 s16 gCutsceneMsgTimer = 0;
 s8 gDialogCameraAngleIndex = CAM_SELECTION_MARIO;
@@ -1392,7 +1472,7 @@ static s16 get_named_dialog_width(const u8 *source, const u8 *text, enum MarioTe
 
 // Page boundaries are separated by linesPerBox newline characters.
 static s16 get_previous_dialog_page(struct DialogEntry *dialog) {
-    const u8 *str = segmented_to_virtual(dialog->str);
+    const u8 *str = dialog->str;
     s16 pos = gDialogTextPos - 2; // Skip the newline immediately before this page.
     s32 lines = 0;
 
@@ -1406,7 +1486,7 @@ static s16 get_previous_dialog_page(struct DialogEntry *dialog) {
 
 // Keep the authored page boundaries, but omit unused lines from the background.
 static s8 get_dialog_page_line_count(struct DialogEntry *dialog, s16 textPos, s16 *nextPagePos) {
-    const u8 *str = segmented_to_virtual(dialog->str);
+    const u8 *str = dialog->str;
     s8 line = 1;
     s8 lastTextLine = 1;
     *nextPagePos = -1;
@@ -1432,12 +1512,12 @@ static s8 get_dialog_page_line_count(struct DialogEntry *dialog, s16 textPos, s1
     return lastTextLine;
 }
 
-static s8 get_dialog_box_line_count(struct DialogEntry *dialog) {
-    s16 nextPagePos;
-    s8 lines = get_dialog_page_line_count(dialog, gDialogTextPos, &nextPagePos);
-    if (gDialogBoxState == DIALOG_STATE_HORIZONTAL && nextPagePos != -1) {
+static s8 get_dialog_box_line_count(struct DialogEntry *dialog, s16 *nextPagePos) {
+    s8 lines = get_dialog_page_line_count(dialog, gDialogTextPos, nextPagePos);
+    if (gDialogBoxState == DIALOG_STATE_HORIZONTAL && *nextPagePos != -1) {
         // Forward and backward scrolling both draw this page and its successor.
-        s8 nextLines = get_dialog_page_line_count(dialog, nextPagePos, &nextPagePos);
+        s16 afterNext;
+        s8 nextLines = get_dialog_page_line_count(dialog, *nextPagePos, &afterNext);
         lines = MAX(lines, nextLines);
     }
     return lines;
@@ -1446,22 +1526,20 @@ static s8 get_dialog_box_line_count(struct DialogEntry *dialog) {
 void render_dialog_entries(void) {
     enum MarioTextStyle style = sDialogTextStyle;
     s8 lowerBound = 0;
-    void **dialogTable = segmented_to_virtual(languageTable[gInGameLanguage][0]);
-    struct DialogEntry *dialog = segmented_to_virtual(dialogTable[gDialogID]);
-
-    // if the dialog entry is invalid, set the ID to DIALOG_NONE.
-    if (segmented_to_virtual(NULL) == dialog) {
+    const struct DialogEntry *entry = get_rom_dialog(gDialogID);
+    if (entry == NULL) {
         gDialogID = DIALOG_NONE;
         sDialogTextStyle = MARIO_TEXT_STANDARD;
         return;
     }
 
-    u8 *sourceText = segmented_to_virtual(dialog->str);
+    const u8 *sourceText = entry->str;
     u8 namedText[mario_character_text_name_size(style, MARIO_TEXT_DIALOG, sourceText)];
-    struct DialogEntry namedDialog = *dialog;
+    // Downstream readers use virtual text, including this stack-backed replacement.
+    struct DialogEntry namedDialog = *entry;
     namedDialog.str =
         (u8 *) mario_character_text_replace_name(style, MARIO_TEXT_DIALOG, sourceText, namedText);
-    dialog = &namedDialog;
+    struct DialogEntry *dialog = &namedDialog;
 
     switch (gDialogBoxState) {
         case DIALOG_STATE_OPENING:
@@ -1502,16 +1580,15 @@ void render_dialog_entries(void) {
                        || (!jrb_simpleflips_room_active()
                            && (gPlayer1Controller->buttonDown & A_BUTTON))) {
                 if (gLastDialogPageStrPos == -1) {
-                    s32 holdToSaveCapSwitch =
-                        gLastDialogResponse && gDialogID >= DIALOG_010 && gDialogID <= DIALOG_012
-                        && (gPlayer1Controller->buttonDown & A_BUTTON)
-                        && !(gPlayer1Controller->buttonPressed & (A_BUTTON | B_BUTTON));
-                    // A continued hold saves at cap switches; fresh presses
+                    s32 holdToSave = gLastDialogResponse && gDialogID >= DIALOG_010
+                                     && gDialogID <= DIALOG_014
+                                     && (gPlayer1Controller->buttonDown & A_BUTTON)
+                                     && !(gPlayer1Controller->buttonPressed & (A_BUTTON | B_BUTTON));
+                    // A continued hold saves at cap switches and star rewards; fresh presses
                     // still confirm the selected response, including No.
-                    if (!gLastDialogResponse || gDialogID == DIALOG_013 || gDialogID == DIALOG_014
-                        || holdToSaveCapSwitch
+                    if (!gLastDialogResponse || holdToSave
                         || (gPlayer1Controller->buttonPressed & (A_BUTTON | B_BUTTON))) {
-                        if (holdToSaveCapSwitch) {
+                        if (holdToSave) {
                             gDialogLineNum = DIALOG_RESPONSE_YES;
                         }
                         handle_special_dialog_text(gDialogID);
@@ -1569,7 +1646,26 @@ void render_dialog_entries(void) {
             break;
     }
 
-    s8 boxLines = get_dialog_box_line_count(dialog);
+    s8 boxLines;
+    s16 nextPagePos;
+    boxLines = get_dialog_box_line_count(dialog, &nextPagePos);
+    // A held scroll spends one update on each intermediate page. Keep the
+    // tallest box until the reader stops, including across consecutive short pages.
+    s32 scrolling = gDialogBoxState == DIALOG_STATE_HORIZONTAL;
+    if (gDialogBoxState == DIALOG_STATE_VERTICAL) {
+        if (gPlayer1Controller->buttonDown & Z_TRIG) {
+            scrolling = gDialogTextPos > 0;
+        } else {
+            scrolling = nextPagePos != -1 && (gPlayer1Controller->buttonDown & A_BUTTON)
+                        && !jrb_simpleflips_room_active();
+        }
+    }
+    if (scrolling) {
+        boxLines = MAX(boxLines, sDialogScrollLines);
+        sDialogScrollLines = boxLines;
+    } else {
+        sDialogScrollLines = 0;
+    }
     s16 boxWidth = get_named_dialog_width(sourceText, dialog->str, style);
 #ifdef INPUT_DISPLAY
     dialog->leftOffset = input_display_enabled() ? INPUT_DISPLAY_CONTENT_LEFT
@@ -1605,8 +1701,9 @@ void render_dialog_entries(void) {
         gLastDialogLineNum = boxLines;
         render_dialog_triangle_choice();
     }
-    gDPSetScissor(gDisplayListHead++, G_SC_NON_INTERLACE, 2, 2, SCREEN_WIDTH - gBorderHeight / 2, SCREEN_HEIGHT - gBorderHeight / 2);
-    if (gLastDialogPageStrPos != -1 && gDialogBoxState == DIALOG_STATE_VERTICAL) {
+    gDPSetScissor(gDisplayListHead++, G_SC_NON_INTERLACE, 2, 2, SCREEN_WIDTH - gBorderHeight / 2,
+                  SCREEN_HEIGHT - gBorderHeight / 2);
+    if (gLastDialogPageStrPos != -1 && gDialogBoxState == DIALOG_STATE_VERTICAL && !scrolling) {
         render_dialog_triangle_next(boxLines);
     }
 }
@@ -1645,13 +1742,27 @@ void dl_rgba16_stop_cutscene_msg_fade(void) {
 }
 
 u32 ascii_to_credits_char(u8 c) {
-    if (c >= 'A' && c <= 'Z') return (c - ('A' - 0xA));
-    if (c >= 'a' && c <= 'z') return (c - ('a' - 0xA)); // remap lower to upper case
-    if (c == ' ') return GLOBAL_CHAR_SPACE;
-    if (c == '.') return 0x24;
-    if (c == '3') return ASCII_TO_DIALOG('3');
-    if (c == '4') return ASCII_TO_DIALOG('4');
-    if (c == '6') return ASCII_TO_DIALOG('6');
+    if (c >= 'A' && c <= 'Z') {
+        return (c - ('A' - 0xA));
+    }
+    if (c >= 'a' && c <= 'z') {
+        return (c - ('a' - 0xA)); // remap lower to upper case
+    }
+    if (c == ' ') {
+        return GLOBAL_CHAR_SPACE;
+    }
+    if (c == '.') {
+        return 0x24;
+    }
+    if (c == '3') {
+        return ASCII_TO_DIALOG('3');
+    }
+    if (c == '4') {
+        return ASCII_TO_DIALOG('4');
+    }
+    if (c == '6') {
+        return ASCII_TO_DIALOG('6');
+    }
 
     return GLOBAL_CHAR_SPACE;
 }
@@ -1695,7 +1806,8 @@ void do_cutscene_handler(void) {
     gDPSetEnvColor(gDisplayListHead++, 255, 255, 255, gCutsceneMsgFade);
 
     // get the x coordinate of where the cutscene string starts.
-    s16 x = get_str_x_pos_from_center(gCutsceneMsgXOffset, gEndCutsceneStringsEn[gCutsceneMsgIndex], 10.0f);
+    s16 x =
+        get_str_x_pos_from_center(gCutsceneMsgXOffset, gEndCutsceneStringsEn[gCutsceneMsgIndex], 10.0f);
     print_generic_string(x, 240 - gCutsceneMsgYOffset, gEndCutsceneStringsEn[gCutsceneMsgIndex]);
 
     gSPDisplayList(gDisplayListHead++, dl_ia_text_end);
@@ -1730,25 +1842,20 @@ void do_cutscene_handler(void) {
 
 #define PEACH_MESSAGE_TIMER 250
 
-#define STR_X  38
+#define STR_X 38
 #define STR_Y 142
 
 // "Dear Mario" message handler
 void print_peach_letter_message(void) {
-#ifdef VERSION_EU
-    void **dialogTable;
-    gInGameLanguage = eu_get_language();
-    switch (gInGameLanguage) {
-        default:
-        case LANGUAGE_ENGLISH: dialogTable = segmented_to_virtual(dialog_table_eu_en); break;
-        case LANGUAGE_FRENCH:  dialogTable = segmented_to_virtual(dialog_table_eu_fr); break;
-        case LANGUAGE_GERMAN:  dialogTable = segmented_to_virtual(dialog_table_eu_de); break;
+    const struct DialogEntry *dialog = get_rom_dialog(gDialogID);
+    if (dialog == NULL) {
+        gCutsceneMsgIndex = -1;
+        gCutsceneMsgFade = 0;
+        gCutsceneMsgTimer = 0;
+        gDialogID = DIALOG_NONE;
+        sDialogTextStyle = MARIO_TEXT_STANDARD;
+        return;
     }
-#else
-    void **dialogTable = segmented_to_virtual(seg2_dialog_table);
-#endif
-    struct DialogEntry *dialog = segmented_to_virtual(dialogTable[gDialogID]);
-    u8 *str = segmented_to_virtual(dialog->str);
 
     create_dl_translation_matrix(MENU_MTX_PUSH, 97.0f, 118.0f, 0);
 
@@ -1758,7 +1865,7 @@ void print_peach_letter_message(void) {
     gSPDisplayList(gDisplayListHead++, dl_ia_text_begin);
     gDPSetEnvColor(gDisplayListHead++, 20, 20, 20, gCutsceneMsgFade);
 
-    print_generic_string_styled(STR_X, STR_Y, str, MARIO_TEXT_STANDARD);
+    print_generic_string_styled(STR_X, STR_Y, dialog->str, MARIO_TEXT_STANDARD);
 #ifdef VERSION_JP
     gSPDisplayList(gDisplayListHead++, dl_ia_text_end);
     gDPSetEnvColor(gDisplayListHead++, 255, 255, 255, 255);
@@ -1833,6 +1940,12 @@ void reset_red_coins_collected(void) {
     gRedCoinStarSpawned = FALSE;
 }
 
+#if defined(REONUCAM) || defined(WIDE)
+static void print_pause_footer_line(s16 centerX, s16 y, u8 *text) {
+    print_generic_string(centerX - get_string_width(text) / 2, y, text);
+}
+#endif
+
 #ifdef REONUCAM
 void render_reonucam_speed_setting(s32 allowInput) {
     u8 speed = game_options_get(GO_CAMERA_SPEED);
@@ -1852,17 +1965,21 @@ void render_reonucam_speed_setting(s32 allowInput) {
     gSPDisplayList(gDisplayListHead++, dl_ia_text_begin);
     gDPSetEnvColor(gDisplayListHead++, 255, 255, 255, gDialogTextAlpha);
 #ifdef INPUT_DISPLAY
-    s16 footerX = input_display_enabled() ? 220 : 164;
+    const s32 overlay = input_display_enabled();
 #else
-    s16 footerX = 164;
+    const s32 overlay = FALSE;
 #endif
+    const s16 centerX = overlay ? SCREEN_WIDTH - 64 : SCREEN_WIDTH / 2 + 64;
     if (speed < REONUCAM_SPEED_COUNT) {
-        print_generic_string(footerX, 22, sReonucamSpeedLabels[speed]);
+        print_pause_footer_line(centerX, 25, sReonucamSpeedLabels[speed]);
+    } else if (overlay) {
+        // Fit the custom label in the 96 pixels left before the right margin.
+        player_stats_menu_text(centerX - 48, 25, "Custom camera speed");
     } else {
-        player_stats_menu_text(footerX, 22, "Custom camera speed");
+        player_stats_menu_text_centered(centerX, 25, "Custom camera speed");
     }
     u8 textCamSpeedControls[] = { TEXT_CAM_SPEED_CONTROLS };
-    print_generic_string(footerX, 8, textCamSpeedControls);
+    print_pause_footer_line(centerX, 11, textCamSpeedControls);
     gSPDisplayList(gDisplayListHead++, dl_ia_text_end);
 }
 
@@ -1881,7 +1998,8 @@ void shade_screen(void) {
 
     gSPDisplayList(dlHead++, dl_shade_screen_begin);
     gDPFillRectangle(dlHead++, GFX_DIMENSIONS_RECT_FROM_LEFT_EDGE(0), gBorderHeight,
-        (GFX_DIMENSIONS_RECT_FROM_RIGHT_EDGE(0) - 1), ((SCREEN_HEIGHT - gBorderHeight) - 1));
+                     (GFX_DIMENSIONS_RECT_FROM_RIGHT_EDGE(0) - 1),
+                     ((SCREEN_HEIGHT - gBorderHeight) - 1));
     gSPDisplayList(dlHead++, dl_shade_screen_end);
 
     gDisplayListHead = dlHead;
@@ -1969,20 +2087,17 @@ void render_pause_red_coins(void) {
 
 #ifdef WIDE
 void render_widescreen_setting(s32 allowInput) {
+    gConfig.widescreen = game_options_get(GO_ASPECT_RATIO);
+    s16 centerX = SCREEN_WIDTH / 2 - 64;
 #ifdef INPUT_DISPLAY
-    const s16 footerX = input_display_enabled() ? INPUT_DISPLAY_CONTENT_LEFT : 24;
-#else
-    const s16 footerX = 24;
+    if (input_display_enabled()) {
+        centerX = INPUT_DISPLAY_FOOTER_LEFT + get_string_width(textPressL) / 2;
+    }
 #endif
     gSPDisplayList(gDisplayListHead++, dl_ia_text_begin);
     gDPSetEnvColor(gDisplayListHead++, 255, 255, 255, gDialogTextAlpha);
-    gConfig.widescreen = game_options_get(GO_ASPECT_RATIO);
-    if (!gConfig.widescreen) {
-        print_generic_string(footerX, 22, textCurrRatio43);
-    } else {
-        print_generic_string(footerX, 22, textCurrRatio169);
-    }
-    print_generic_string(footerX, 8, textPressL);
+    print_pause_footer_line(centerX, 25, gConfig.widescreen ? textCurrRatio169 : textCurrRatio43);
+    print_pause_footer_line(centerX, 11, textPressL);
     gSPDisplayList(gDisplayListHead++, dl_ia_text_end);
     if (allowInput && (gPlayer1Controller->buttonDown & Z_TRIG)
         && (gPlayer1Controller->buttonPressed & L_TRIG)) {
@@ -1994,28 +2109,52 @@ void render_widescreen_setting(s32 allowInput) {
 #endif
 
 #if defined(VERSION_JP) || defined(VERSION_SH)
-    #define CRS_NUM_X1 93
+#define CRS_NUM_X1 93
 #elif defined(VERSION_US)
-    #define CRS_NUM_X1 100
+#define CRS_NUM_X1 100
 #elif defined(VERSION_EU)
-    #define CRS_NUM_X1 get_string_width(LANGUAGE_ARRAY(textCourse)) + 51
+#define CRS_NUM_X1 get_string_width(LANGUAGE_ARRAY(textCourse)) + 51
 #endif
 
 #ifdef VERSION_EU
-    #define TXT_COURSE_X      48
-    #define TXT_STAR_X        89
-    #define ACT_NAME_X        107
-    #define LVL_NAME_X        108
-    #define SECRET_LVL_NAME_X get_str_x_pos_from_center(159, &courseName[3], 10.0f)
-    #define MYSCORE_X         48
+#define TXT_COURSE_X 48
+#define TXT_STAR_X 89
+#define ACT_NAME_X 107
+#define LVL_NAME_X 108
+#define SECRET_LVL_NAME_X get_str_x_pos_from_center(159, &courseName[3], 10.0f)
+#define MYSCORE_X 48
 #else
-    #define TXT_COURSE_X      63
-    #define TXT_STAR_X        98
-    #define ACT_NAME_X        116
-    #define LVL_NAME_X        117
-    #define SECRET_LVL_NAME_X 94
-    #define MYSCORE_X         62
+#define TXT_COURSE_X 63
+#define TXT_STAR_X 98
+#define ACT_NAME_X 116
+#define LVL_NAME_X 117
+#define SECRET_LVL_NAME_X 94
+#define MYSCORE_X 62
 #endif
+
+static void render_pause_mission_title(const u8 *star, u8 *name, s16 offsetX) {
+    s16 starX = TXT_STAR_X + offsetX;
+    const s16 gap = ACT_NAME_X - TXT_STAR_X;
+#ifdef INPUT_DISPLAY
+    if (offsetX != 0) {
+        // Move the pair left before compressing unusually long mission names.
+        const s16 right = SCREEN_WIDTH - 16;
+        s32 width = get_string_width(name) + 4;
+        starX = MAX(INPUT_DISPLAY_CONTENT_LEFT, MIN(starX, right - gap - width));
+        s16 available = right - starX - gap;
+        if (width > available) {
+            print_generic_string(starX, 140, star);
+            create_dl_translation_matrix(MENU_MTX_PUSH, starX + gap, 140, 0);
+            create_dl_scale_matrix(MENU_MTX_NOPUSH, (f32) available / width, 1.0f, 1.0f);
+            print_generic_string(0, 0, name);
+            gSPPopMatrix(gDisplayListHead++, G_MTX_MODELVIEW);
+            return;
+        }
+    }
+#endif
+    print_generic_string(starX, 140, star);
+    print_generic_string(starX + gap, 140, name);
+}
 
 void render_pause_my_score_coins(void) {
 #ifdef INPUT_DISPLAY
@@ -2030,8 +2169,8 @@ void render_pause_my_score_coins(void) {
 
     u8 strCourseNum[4];
 
-    void **courseNameTbl = segmented_to_virtual(languageTable[gInGameLanguage][1]);
-    void    **actNameTbl = segmented_to_virtual(languageTable[gInGameLanguage][2]);
+    void **courseNameTbl = segmented_to_virtual(languageTable[gInGameLanguage][0]);
+    void **actNameTbl = segmented_to_virtual(languageTable[gInGameLanguage][1]);
 
     u8 courseIndex = COURSE_NUM_TO_INDEX(gCurrCourseNum);
     u8 starFlags = courseIndex <= COURSE_NUM_TO_INDEX(COURSE_STAGES_MAX)
@@ -2063,15 +2202,11 @@ void render_pause_my_score_coins(void) {
         int_to_str(gCurrCourseNum, strCourseNum);
         print_generic_string(CRS_NUM_X1 + offsetX, 157, strCourseNum);
 
-        u8 *actName = segmented_to_virtual(actNameTbl[COURSE_NUM_TO_INDEX(gCurrCourseNum) * 6 + gDialogCourseActNum - 1]);
+        u8 *actName = segmented_to_virtual(
+            actNameTbl[COURSE_NUM_TO_INDEX(gCurrCourseNum) * 6 + gDialogCourseActNum - 1]);
 
-        if (starFlags & (1 << (gDialogCourseActNum - 1))) {
-            print_generic_string(TXT_STAR_X + offsetX, 140, textStar);
-        } else {
-            print_generic_string(TXT_STAR_X + offsetX, 140, textUnfilledStar);
-        }
-
-        print_generic_string(ACT_NAME_X + offsetX, 140, actName);
+        u8 *star = (starFlags & (1 << (gDialogCourseActNum - 1))) ? textStar : textUnfilledStar;
+        render_pause_mission_title(star, actName, offsetX);
         print_generic_string(LVL_NAME_X + offsetX, 157, &courseName[3]);
     } else {
         print_generic_string(SECRET_LVL_NAME_X + offsetX, 157, &courseName[3]);
@@ -2095,9 +2230,9 @@ void render_pause_camera_options(s16 x, s16 y, s8 *index, s16 xIndex) {
     gSPDisplayList(gDisplayListHead++, dl_ia_text_begin);
     gDPSetEnvColor(gDisplayListHead++, 255, 255, 255, gDialogTextAlpha);
 
-    print_generic_string(x +     14, y +  2, textLakituMario);
+    print_generic_string(x + 14, y + 2, textLakituMario);
     print_generic_string(x + TXT1_X, y - 13, LANGUAGE_ARRAY(textNormalUpClose));
-    print_generic_string(x +    124, y +  2, textLakituStop);
+    print_generic_string(x + 124, y + 2, textLakituStop);
     print_generic_string(x + TXT2_X, y - 13, LANGUAGE_ARRAY(textNormalFixed));
 
     gSPDisplayList(gDisplayListHead++, dl_ia_text_end);
@@ -2275,7 +2410,7 @@ void render_pause_castle_course_stars(s16 x, s16 y, s16 fileIndex, s16 courseInd
 }
 
 void render_pause_castle_main_strings(s16 x, s16 y) {
-    void **courseNameTbl = segmented_to_virtual(languageTable[gInGameLanguage][1]);
+    void **courseNameTbl = segmented_to_virtual(languageTable[gInGameLanguage][0]);
 
     u8 textCoin[] = { TEXT_COIN_X };
 
@@ -2304,7 +2439,7 @@ void render_pause_castle_main_strings(s16 x, s16 y) {
             }
 
             if (gDialogLineNum == COURSE_NUM_TO_INDEX(COURSE_STAGES_MAX) + 1
-             || gDialogLineNum == COURSE_NUM_TO_INDEX(COURSE_MIN) - 1) {
+                || gDialogLineNum == COURSE_NUM_TO_INDEX(COURSE_MIN) - 1) {
                 gDialogLineNum = COURSE_NUM_TO_INDEX(COURSE_BONUS_STAGES);
                 break;
             }
@@ -2327,7 +2462,7 @@ void render_pause_castle_main_strings(s16 x, s16 y) {
         int_to_str(save_file_get_total_star_count(gCurrSaveFileNum - 1,
                                                   COURSE_NUM_TO_INDEX(COURSE_BONUS_STAGES),
                                                   COURSE_NUM_TO_INDEX(COURSE_MAX)),
-                                                  strVal);
+                   strVal);
         print_generic_string(x + 60, y + 13, strVal);
     }
 
@@ -2351,11 +2486,14 @@ static s32 sPauseStatisticsOpen;
 static s8 sPauseCastleSelection;
 static u8 sPauseCastleOptionsHeld;
 static u8 sPauseCastleOptionsStick;
+// The course viewer samples the same full direction mask independently each frame.
+static u8 sPauseCastleOptionsDirection;
 static u32 sPauseCastleOptionsFrame;
 
 static void reset_pause_menu_navigation(void) {
     reset_menu_navigation();
     sPauseCastleOptionsHeld = 0;
+    sPauseCastleOptionsDirection = 0;
     u8 openingStick = gPlayer1Controller->rawStickX < -60 || gPlayer1Controller->rawStickX > 60
                               || gPlayer1Controller->rawStickY < -60
                               || gPlayer1Controller->rawStickY > 60
@@ -2364,6 +2502,11 @@ static void reset_pause_menu_navigation(void) {
     sPauseCastleOptionsStick = openingStick;
     sMenuNavigationStick = openingStick;
     sPauseCastleOptionsFrame = gGlobalTimer;
+}
+
+s32 pause_statistics_is_open(void) {
+    return gMenuMode == MENU_MODE_RENDER_PAUSE_SCREEN && sPauseStatisticsOpen
+           && gDialogBoxState != DIALOG_STATE_OPENING;
 }
 
 s32 pause_camera_controls_allowed(void) {
@@ -2391,14 +2534,16 @@ static void render_pause_castle_options(void) {
                    | (gPlayer1Controller->rawStickX < -60 ? 4 : 0)
                    | (gPlayer1Controller->rawStickX > 60 ? 8 : 0);
         u8 rawStick = stick;
-        stick = game_options_menu_stick(stick, &sPauseCastleOptionsStick);
+        stick = game_options_menu_stick(stick, &sPauseCastleOptionsStick, GO_INGAME_MENU_NAVIGATION);
         // Camera-speed chords keep their normal ownership on the main pause page.
         if (!(gPlayer1Controller->buttonDown & Z_TRIG)) {
-            u16 dpad = game_options_menu_dpad(gPlayer1Controller->buttonDown);
+            u16 dpad =
+                game_options_menu_dpad(gPlayer1Controller->buttonDown, GO_INGAME_MENU_NAVIGATION);
             u8 allowed = game_options_menu_direction(
-                (game_options_get(GO_MENU_NAVIGATION) == 1 ? 0 : rawStick) | ((dpad & U_JPAD) ? 1 : 0)
-                    | ((dpad & D_JPAD) ? 2 : 0) | ((dpad & L_JPAD) ? 4 : 0) | ((dpad & R_JPAD) ? 8 : 0),
-                &sMenuNavigationDirection);
+                (game_options_get(GO_INGAME_MENU_NAVIGATION) == 1 ? 0 : rawStick)
+                    | ((dpad & U_JPAD) ? 1 : 0) | ((dpad & D_JPAD) ? 2 : 0) | ((dpad & L_JPAD) ? 4 : 0)
+                    | ((dpad & R_JPAD) ? 8 : 0),
+                &sPauseCastleOptionsDirection);
             direction = ((stick & 3) | ((dpad & U_JPAD) ? 1 : 0) | ((dpad & D_JPAD) ? 2 : 0)) & allowed;
         }
         pressed = (direction ^ sPauseCastleOptionsHeld) & direction;
@@ -2437,219 +2582,223 @@ s32 render_pause_courses_and_castle(void) {
     s32 statisticsThisFrame = sPauseStatisticsOpen && !justOpened;
     s32 optionsThisFrame = gOptionsMenu.open && !justOpened;
 
-        if (justOpened) {
-            if (gOptionsMenu.open) {
-                game_options_menu_close();
-            }
-            sPauseMenuOpenedFrame = gGlobalTimer;
-            sPauseMenuStartRepressed = FALSE;
-            sPauseMenuARepressed = FALSE;
-            sPauseStatisticsOpen = FALSE;
-            sPauseCastleSelection = MENU_OPT_DEFAULT;
-            reset_pause_menu_navigation();
-            gDialogLineNum = MENU_OPT_DEFAULT;
-            level_set_transition(-1, NULL);
-            play_sound(SOUND_MENU_PAUSE_OPEN, gGlobalSoundSource);
-
-            if ((gCurrCourseNum >= COURSE_MIN && gCurrCourseNum < COURSE_CAKE_END)
-                || gCurrLevelNum == LEVEL_PHYSICS_LAB || ending) {
-                if (!ending) {
-                    change_dialog_camera_angle();
-                }
-                gDialogBoxState = DIALOG_STATE_VERTICAL;
-            } else {
-                highlight_last_course_complete_stars();
-                gDialogBoxState = DIALOG_STATE_HORIZONTAL;
-            }
+    if (justOpened) {
+        if (gOptionsMenu.open) {
+            game_options_menu_close();
         }
+        sPauseMenuOpenedFrame = gGlobalTimer;
+        sPauseMenuStartRepressed = FALSE;
+        sPauseMenuARepressed = FALSE;
+        sPauseStatisticsOpen = FALSE;
+        sPauseCastleSelection = MENU_OPT_DEFAULT;
+        reset_pause_menu_navigation();
+        gDialogLineNum = MENU_OPT_DEFAULT;
+        level_set_transition(-1, NULL);
+        play_sound(SOUND_MENU_PAUSE_OPEN, gGlobalSoundSource);
 
-        // Only presses after opening can arm a hold; gameplay and opening inputs cannot.
-        if (!(gPlayer1Controller->buttonDown & START_BUTTON)) {
-            sPauseMenuStartRepressed = FALSE;
-        }
-        if (!(gPlayer1Controller->buttonDown & A_BUTTON)) {
-            sPauseMenuARepressed = FALSE;
-        }
-        if (!justOpened && gGlobalTimer != sPauseMenuOpenedFrame) {
-            if (gPlayer1Controller->buttonPressed & START_BUTTON) {
-                sPauseMenuStartRepressed = TRUE;
+        if ((gCurrCourseNum >= COURSE_MIN && gCurrCourseNum < COURSE_CAKE_END)
+            || gCurrLevelNum == LEVEL_PHYSICS_LAB || ending) {
+            if (!ending) {
+                change_dialog_camera_angle();
             }
-            if (gPlayer1Controller->buttonPressed & A_BUTTON) {
-                sPauseMenuARepressed = TRUE;
-            }
-        }
-        startResume = sPauseMenuStartRepressed && (gPlayer1Controller->buttonDown & START_BUTTON);
-
-        if (!justOpened && !statisticsThisFrame && !optionsThisFrame && !startResume
-            && (u32) (gGlobalTimer - sPauseMenuOpenedFrame) >= PAUSE_MENU_UNPAUSE_DELAY_FRAMES
-            && (gPlayer1Controller->buttonPressed & B_BUTTON)) {
-            game_options_menu_open();
-            optionsThisFrame = TRUE;
-            sPauseMenuARepressed = FALSE;
-            play_sound(SOUND_MENU_PAUSE_CHANGE_SELECT, gGlobalSoundSource);
-        }
-
-        // Extra render passes cannot advance the unpause delay.
-        closeRequested =
-            !justOpened
-            && (u32) (gGlobalTimer - sPauseMenuOpenedFrame) >= PAUSE_MENU_UNPAUSE_DELAY_FRAMES
-            && (startResume
-                || (!statisticsThisFrame && !optionsThisFrame
-                    && ((gPlayer1Controller->buttonPressed & A_BUTTON)
-                        || (sPauseMenuARepressed && (gPlayer1Controller->buttonDown & A_BUTTON)))));
-        gDialogTextAlpha = 250;
-
-        if (optionsThisFrame) {
-            shade_screen();
-            if (!closeRequested && game_options_menu_update_controller()) {
-                sPauseMenuARepressed = FALSE;
-                reset_pause_menu_navigation();
-            }
-            game_options_menu_render();
-            if (closeRequested) {
-                game_options_menu_close();
-                level_set_transition(0, NULL);
-                play_sound(SOUND_MENU_PAUSE_CLOSE, gGlobalSoundSource);
-                gDialogBoxState = DIALOG_STATE_OPENING;
-                gMenuMode = MENU_MODE_NONE;
-                index = MENU_OPT_DEFAULT;
-            }
-        } else if (statisticsThisFrame) {
-            shade_screen();
-            if (!closeRequested && player_stats_menu_update()) {
-                sPauseStatisticsOpen = FALSE;
-                sPauseMenuARepressed = FALSE;
-                reset_pause_menu_navigation();
-            }
-            player_stats_menu_render();
-            if (closeRequested) {
-                level_set_transition(0, NULL);
-                play_sound(SOUND_MENU_PAUSE_CLOSE, gGlobalSoundSource);
-                sPauseStatisticsOpen = FALSE;
-                gDialogBoxState = DIALOG_STATE_OPENING;
-                gMenuMode = MENU_MODE_NONE;
-                index = MENU_OPT_DEFAULT;
-            }
+            gDialogBoxState = DIALOG_STATE_VERTICAL;
         } else {
-            switch (gDialogBoxState) {
-                case DIALOG_STATE_VERTICAL:
-                    shade_screen();
-                    if (gCurrLevelNum == LEVEL_PHYSICS_LAB || ending) {
-                        // The playground has no course/save entry to index for scores.
-                        print_hud_pause_colorful_str();
-                    } else {
-                        render_pause_my_score_coins();
-                        render_pause_red_coins();
-                    }
-                    render_pause_course_options(pause_menu_center_x(), 93, &gDialogLineNum, 15);
-
-                    if (closeRequested && !startResume && gDialogLineNum == MENU_OPT_OPTIONS) {
-                        game_options_menu_open();
-                        optionsThisFrame = TRUE;
-                        sPauseMenuARepressed = FALSE;
-                        play_sound(SOUND_MENU_PAUSE_CHANGE_SELECT, gGlobalSoundSource);
-                        break;
-                    }
-                    if (closeRequested && !startResume && gDialogLineNum == MENU_OPT_STATISTICS) {
-                        player_stats_menu_open();
-                        sPauseStatisticsOpen = TRUE;
-                        sPauseMenuARepressed = FALSE;
-                        play_sound(SOUND_MENU_PAUSE_CHANGE_SELECT, gGlobalSoundSource);
-                        break;
-                    }
-                    if (closeRequested) {
-                        level_set_transition(0, NULL);
-                        play_sound(SOUND_MENU_PAUSE_CLOSE, gGlobalSoundSource);
-                        gDialogBoxState = DIALOG_STATE_OPENING;
-                        gMenuMode = MENU_MODE_NONE;
-
-                        if (!startResume && gDialogLineNum == MENU_OPT_EXIT_COURSE) {
-                            index = gDialogLineNum;
-                        } else { // Start always resumes, including from Exit Course.
-                            index = MENU_OPT_DEFAULT;
-                        }
-
-                        break;
-                    }
-                    break;
-
-                case DIALOG_STATE_HORIZONTAL:
-                    shade_screen();
-                    print_hud_pause_colorful_str();
-#ifdef INPUT_DISPLAY
-                    render_pause_castle_menu_box(input_display_enabled() ? 216 : 160, 143);
-                    render_pause_castle_main_strings(input_display_enabled() ? 160 : 104, 60);
-#else
-                    render_pause_castle_menu_box(160, 143);
-                    render_pause_castle_main_strings(104, 60);
-#endif
-                    render_pause_castle_options();
-
-                    if (closeRequested && !startResume && sPauseCastleSelection == MENU_OPT_OPTIONS) {
-                        game_options_menu_open();
-                        optionsThisFrame = TRUE;
-                        sPauseMenuARepressed = FALSE;
-                        play_sound(SOUND_MENU_PAUSE_CHANGE_SELECT, gGlobalSoundSource);
-                        break;
-                    }
-                    if (closeRequested && !startResume
-                        && sPauseCastleSelection == MENU_OPT_STATISTICS) {
-                        player_stats_menu_open();
-                        sPauseStatisticsOpen = TRUE;
-                        sPauseMenuARepressed = FALSE;
-                        play_sound(SOUND_MENU_PAUSE_CHANGE_SELECT, gGlobalSoundSource);
-                        break;
-                    }
-                    if (closeRequested) {
-                        level_set_transition(0, NULL);
-                        play_sound(SOUND_MENU_PAUSE_CLOSE, gGlobalSoundSource);
-                        gMenuMode = MENU_MODE_NONE;
-                        gDialogBoxState = DIALOG_STATE_OPENING;
-
-                        index = MENU_OPT_DEFAULT;
-                        break;
-                    }
-                    break;
-            }
+            highlight_last_course_complete_stars();
+            gDialogBoxState = DIALOG_STATE_HORIZONTAL;
         }
-        // Keep the closing statistics image intact; its L/R controls own this subpage.
-        if (!statisticsThisFrame && !optionsThisFrame) {
+    }
+
+    // Only presses after opening can arm a hold; gameplay and opening inputs cannot.
+    if (!(gPlayer1Controller->buttonDown & START_BUTTON)) {
+        sPauseMenuStartRepressed = FALSE;
+    }
+    if (!(gPlayer1Controller->buttonDown & A_BUTTON)) {
+        sPauseMenuARepressed = FALSE;
+    }
+    if (!justOpened && gGlobalTimer != sPauseMenuOpenedFrame) {
+        if (gPlayer1Controller->buttonPressed & START_BUTTON) {
+            sPauseMenuStartRepressed = TRUE;
+        }
+        if (gPlayer1Controller->buttonPressed & A_BUTTON) {
+            sPauseMenuARepressed = TRUE;
+        }
+    }
+    startResume = sPauseMenuStartRepressed && (gPlayer1Controller->buttonDown & START_BUTTON);
+
+    if (!justOpened && !statisticsThisFrame && !optionsThisFrame && !startResume
+        && (u32) (gGlobalTimer - sPauseMenuOpenedFrame) >= PAUSE_MENU_UNPAUSE_DELAY_FRAMES
+        && (gPlayer1Controller->buttonPressed & B_BUTTON)) {
+        game_options_menu_open();
+        optionsThisFrame = TRUE;
+        sPauseMenuARepressed = FALSE;
+        play_sound(SOUND_MENU_PAUSE_CHANGE_SELECT, gGlobalSoundSource);
+    }
+
+    // Extra render passes cannot advance the unpause delay.
+    closeRequested =
+        !justOpened && (u32) (gGlobalTimer - sPauseMenuOpenedFrame) >= PAUSE_MENU_UNPAUSE_DELAY_FRAMES
+        && (startResume
+            || (!statisticsThisFrame && !optionsThisFrame
+                && ((gPlayer1Controller->buttonPressed & A_BUTTON)
+                    || (sPauseMenuARepressed && (gPlayer1Controller->buttonDown & A_BUTTON)))));
+    gDialogTextAlpha = 250;
+
+    if (optionsThisFrame) {
+        shade_screen();
+        if (!closeRequested && game_options_menu_update_controller()) {
+            sPauseMenuARepressed = FALSE;
+            reset_pause_menu_navigation();
+        }
+        game_options_menu_render();
+        if (closeRequested) {
+            game_options_menu_close();
+            level_set_transition(0, NULL);
+            play_sound(SOUND_MENU_PAUSE_CLOSE, gGlobalSoundSource);
+            gDialogBoxState = DIALOG_STATE_OPENING;
+            gMenuMode = MENU_MODE_NONE;
+            index = MENU_OPT_DEFAULT;
+        }
+    } else if (statisticsThisFrame) {
+        shade_screen();
+        if (!closeRequested && player_stats_menu_update()) {
+            sPauseStatisticsOpen = FALSE;
+            sPauseMenuARepressed = FALSE;
+            reset_pause_menu_navigation();
+        }
+        player_stats_menu_render();
+        if (closeRequested) {
+            level_set_transition(0, NULL);
+            play_sound(SOUND_MENU_PAUSE_CLOSE, gGlobalSoundSource);
+            sPauseStatisticsOpen = FALSE;
+            gDialogBoxState = DIALOG_STATE_OPENING;
+            gMenuMode = MENU_MODE_NONE;
+            index = MENU_OPT_DEFAULT;
+        }
+    } else {
+        switch (gDialogBoxState) {
+            case DIALOG_STATE_VERTICAL:
+                shade_screen();
+                if (gCurrLevelNum == LEVEL_PHYSICS_LAB || ending) {
+                    // The playground has no course/save entry to index for scores.
+                    print_hud_pause_colorful_str();
+                } else {
+                    render_pause_my_score_coins();
+                    render_pause_red_coins();
+                }
+                render_pause_course_options(pause_menu_center_x(), 93, &gDialogLineNum, 15);
+
+                if (closeRequested && !startResume && gDialogLineNum == MENU_OPT_OPTIONS) {
+                    game_options_menu_open();
+                    optionsThisFrame = TRUE;
+                    sPauseMenuARepressed = FALSE;
+                    play_sound(SOUND_MENU_PAUSE_CHANGE_SELECT, gGlobalSoundSource);
+                    break;
+                }
+                if (closeRequested && !startResume && gDialogLineNum == MENU_OPT_STATISTICS) {
+                    player_stats_menu_open();
+                    sPauseStatisticsOpen = TRUE;
+                    sPauseMenuARepressed = FALSE;
+                    play_sound(SOUND_MENU_PAUSE_CHANGE_SELECT, gGlobalSoundSource);
+                    break;
+                }
+                if (closeRequested) {
+                    level_set_transition(0, NULL);
+                    play_sound(SOUND_MENU_PAUSE_CLOSE, gGlobalSoundSource);
+                    gDialogBoxState = DIALOG_STATE_OPENING;
+                    gMenuMode = MENU_MODE_NONE;
+
+                    if (!startResume && gDialogLineNum == MENU_OPT_EXIT_COURSE) {
+                        index = gDialogLineNum;
+                    } else { // Start always resumes, including from Exit Course.
+                        index = MENU_OPT_DEFAULT;
+                    }
+
+                    break;
+                }
+                break;
+
+            case DIALOG_STATE_HORIZONTAL:
+                shade_screen();
+                print_hud_pause_colorful_str();
 #ifdef INPUT_DISPLAY
-            s16 hintX = input_display_enabled() ? INPUT_DISPLAY_CONTENT_LEFT : 24;
+                render_pause_castle_menu_box(input_display_enabled() ? 216 : 160, 143);
+                render_pause_castle_main_strings(input_display_enabled() ? 160 : 104, 60);
 #else
-            s16 hintX = 24;
+                render_pause_castle_menu_box(160, 143);
+                render_pause_castle_main_strings(104, 60);
 #endif
-            const char *hint = NULL;
-            if (gOptionsMenu.saveFailed) {
-                hint = "Settings not saved - B: Retry";
-            }
-            if (hint != NULL) {
-                // One row below the HUD and above the course heading; bottom rows
-                // already belong to aspect/camera settings and their shortcuts.
-                gSPDisplayList(gDisplayListHead++, dl_ia_text_begin);
-                gDPSetEnvColor(gDisplayListHead++, 255, 255, 255, gDialogTextAlpha);
-                player_stats_menu_text(hintX, 184, hint);
-                gSPDisplayList(gDisplayListHead++, dl_ia_text_end);
-            }
+                render_pause_castle_options();
+
+                if (closeRequested && !startResume && sPauseCastleSelection == MENU_OPT_OPTIONS) {
+                    game_options_menu_open();
+                    optionsThisFrame = TRUE;
+                    sPauseMenuARepressed = FALSE;
+                    play_sound(SOUND_MENU_PAUSE_CHANGE_SELECT, gGlobalSoundSource);
+                    break;
+                }
+                if (closeRequested && !startResume && sPauseCastleSelection == MENU_OPT_STATISTICS) {
+                    player_stats_menu_open();
+                    sPauseStatisticsOpen = TRUE;
+                    sPauseMenuARepressed = FALSE;
+                    play_sound(SOUND_MENU_PAUSE_CHANGE_SELECT, gGlobalSoundSource);
+                    break;
+                }
+                if (closeRequested) {
+                    level_set_transition(0, NULL);
+                    play_sound(SOUND_MENU_PAUSE_CLOSE, gGlobalSoundSource);
+                    gMenuMode = MENU_MODE_NONE;
+                    gDialogBoxState = DIALOG_STATE_OPENING;
+
+                    index = MENU_OPT_DEFAULT;
+                    break;
+                }
+                break;
+        }
+    }
+    // Keep the closing statistics image intact; its L/R controls own this subpage.
+    if (!statisticsThisFrame && !optionsThisFrame) {
+#ifdef INPUT_DISPLAY
+        s16 hintX = input_display_enabled() ? INPUT_DISPLAY_CONTENT_LEFT : 24;
+#else
+        s16 hintX = 24;
+#endif
+        const char *hint = NULL;
+        if (gOptionsMenu.saveFailed) {
+            hint = "Settings not saved - B: Retry";
+        }
+        if (hint != NULL) {
+            // One row below the HUD and above the course heading; bottom rows
+            // already belong to aspect/camera settings and their shortcuts.
+            gSPDisplayList(gDisplayListHead++, dl_ia_text_begin);
+            gDPSetEnvColor(gDisplayListHead++, 255, 255, 255, gDialogTextAlpha);
+            player_stats_menu_text(hintX, 184, hint);
+            gSPDisplayList(gDisplayListHead++, dl_ia_text_end);
+        }
 #ifdef WIDE
-            render_widescreen_setting(!closeRequested);
+        render_widescreen_setting(!closeRequested);
 #endif
 #ifdef REONUCAM
-            render_reonucam_speed_setting(!closeRequested);
+        render_reonucam_speed_setting(!closeRequested);
 #endif
-        }
+    }
     return index;
 }
 
-#define TXT_HISCORE_X 109
-#define TXT_HISCORE_Y  36
-#define TXT_CONGRATS_X 70
+static s32 course_complete_inset(void) {
+#ifdef INPUT_DISPLAY
+    return input_display_enabled();
+#else
+    return FALSE;
+#endif
+}
+
+#define TXT_HISCORE_X (course_complete_inset() ? 132 : 109)
+#define TXT_HISCORE_Y 36
+// Fifteen glyphs at 12-pixel spacing end at x=304 with history visible.
+#define TXT_CONGRATS_X (course_complete_inset() ? 120 : 70)
 #define TXT_CONGRATS_Y 67
 
-enum HUDCourseCompleteStringIDs {
-    HUD_PRINT_HISCORE,
-    HUD_PRINT_CONGRATULATIONS
-};
+enum HUDCourseCompleteStringIDs { HUD_PRINT_HISCORE, HUD_PRINT_CONGRATULATIONS };
 
 void print_hud_course_complete_string(s8 str) {
     u8 textHiScore[] = { TEXT_HUD_HI_SCORE };
@@ -2661,9 +2810,10 @@ void print_hud_course_complete_string(s8 str) {
     gDPSetEnvColor(gDisplayListHead++, colorFade, colorFade, colorFade, 255);
 
     if (str == HUD_PRINT_HISCORE) {
-        print_hud_lut_string(HUD_LUT_GLOBAL, TXT_HISCORE_X,  TXT_HISCORE_Y,  LANGUAGE_ARRAY(textHiScore));
+        print_hud_lut_string(HUD_LUT_GLOBAL, TXT_HISCORE_X, TXT_HISCORE_Y, LANGUAGE_ARRAY(textHiScore));
     } else { // HUD_PRINT_CONGRATULATIONS
-        print_hud_lut_string(HUD_LUT_GLOBAL, TXT_CONGRATS_X, TXT_CONGRATS_Y, LANGUAGE_ARRAY(textCongratulations));
+        print_hud_lut_string(HUD_LUT_GLOBAL, TXT_CONGRATS_X, TXT_CONGRATS_Y,
+                             LANGUAGE_ARRAY(textCongratulations));
     }
 
     gSPDisplayList(gDisplayListHead++, dl_rgba16_text_end);
@@ -2677,13 +2827,22 @@ void print_hud_course_complete_coins(s16 x, s16 y) {
     gSPDisplayList(gDisplayListHead++, dl_rgba16_text_begin);
     gDPSetEnvColor(gDisplayListHead++, 255, 255, 255, 255);
 
-    print_hud_lut_string(HUD_LUT_GLOBAL, x +  0, y, hudTextSymCoin);
+    print_hud_lut_string(HUD_LUT_GLOBAL, x + 0, y, hudTextSymCoin);
     print_hud_lut_string(HUD_LUT_GLOBAL, x + 16, y, hudTextSymX);
 
     int_to_str(gCourseCompleteCoins, courseCompleteCoinsStr);
     print_hud_lut_string(HUD_LUT_GLOBAL, x + 32, y, courseCompleteCoinsStr);
 
     gSPDisplayList(gDisplayListHead++, dl_rgba16_text_end);
+
+    u8 badges = game_timing_runtime_completed_badges();
+    if (badges) {
+        s16 digits = 0;
+        while (courseCompleteCoinsStr[digits] != DIALOG_CHAR_TERMINATOR) {
+            digits++;
+        }
+        player_stats_menu_draw_badges(badges, x + 40 + digits * 12, y - 1, 255, 2);
+    }
 
     if (gCourseCompleteCoins >= gHudDisplay.coins) {
         gCourseCompleteCoinsEqual = TRUE;
@@ -2712,62 +2871,90 @@ void print_hud_course_complete_coins(s16 x, s16 y) {
 }
 
 void play_star_fanfare_and_flash_hud(s32 arg, u8 starNum) {
-    if (gHudDisplay.coins == gCourseCompleteCoins && (gCurrCourseStarFlags & starNum) == 0 && gHudFlash == HUD_FLASH_NONE) {
+    if (gHudDisplay.coins == gCourseCompleteCoins && (gCurrCourseStarFlags & starNum) == 0
+        && gHudFlash == HUD_FLASH_NONE) {
         play_star_fanfare();
         gHudFlash = arg;
     }
 }
 
-#define TXT_NAME_X1 71
-#define TXT_NAME_X2 TXT_NAME_X1 - 2
 #define CRS_NUM_X2 104
 #define CRS_NUM_X3 CRS_NUM_X2 - 2
-#define TXT_CLEAR_X1 get_string_width(name) + 81
-#define TXT_CLEAR_X2 TXT_CLEAR_X1 - 2
+
+static void print_course_complete_name(u8 *name, s16 x, s16 y, f32 scale) {
+    if (scale == 1.0f) {
+        print_generic_string(x, y, name);
+        return;
+    }
+    create_dl_translation_matrix(MENU_MTX_PUSH, x, y, 0);
+    create_dl_scale_matrix(MENU_MTX_NOPUSH, scale, 1.0f, 1.0f);
+    print_generic_string(0, 0, name);
+    gSPPopMatrix(gDisplayListHead++, G_MTX_MODELVIEW);
+}
+
+// Leave space for the shadow and glyph overhang at the CRT safe edge.
+static f32 course_complete_name_scale(s16 x, s32 width) {
+    return MIN(1.0f, (f32) (SCREEN_WIDTH - 16 - x - 4) / (width + 2));
+}
+
+static void print_bowser_key_title(u8 *name, s32 inset) {
+    u8 textClear[] = { TEXT_CLEAR };
+    const s16 x = inset ? 120 : 69;
+    const s16 clearOffset = get_string_width(name) + 10;
+    f32 scale = 1.0f;
+    if (inset) {
+        scale = course_complete_name_scale(x, clearOffset + get_string_width(textClear));
+    }
+    const s16 clearX = x + (s16) (clearOffset * scale);
+
+    gSPDisplayList(gDisplayListHead++, dl_ia_text_begin);
+    gDPSetEnvColor(gDisplayListHead++, 0, 0, 0, gDialogTextAlpha);
+    print_course_complete_name(name, x + 2, 130, scale);
+    print_course_complete_name(textClear, clearX + 2, 130, scale);
+    gDPSetEnvColor(gDisplayListHead++, 255, 255, 255, gDialogTextAlpha);
+    print_course_complete_name(name, x, 132, scale);
+    print_course_complete_name(textClear, clearX, 132, scale);
+    gSPDisplayList(gDisplayListHead++, dl_ia_text_end);
+}
 
 void render_course_complete_lvl_info_and_hud_str(void) {
+    const s32 inset = course_complete_inset();
+    const s16 courseOffset = inset ? 115 : 0;
+    const s16 nameX = inset ? 142 : 74;
+    const s16 nameY = inset ? 137 : 147;
+    const s16 coinsY = inset ? 109 : 103;
     u8 textCourse[] = { TEXT_COURSE };
-    u8 textClear[] = { TEXT_CLEAR };
     u8 textSymStar[] = { GLYPH_STAR, GLYPH_SPACE };
 
     u8 *name;
 
     u8 strCourseNum[4];
 
-    void **actNameTbl    = segmented_to_virtual(languageTable[gInGameLanguage][2]);
-    void **courseNameTbl = segmented_to_virtual(languageTable[gInGameLanguage][1]);
+    void **actNameTbl = segmented_to_virtual(languageTable[gInGameLanguage][1]);
+    void **courseNameTbl = segmented_to_virtual(languageTable[gInGameLanguage][0]);
 
     if (gLastCompletedCourseNum == COURSE_NONE || gLastCompletedStarNum == 0) {
         // Debug arrivals can enter a star-exit warp without having collected a star.
         static u8 textBrokenRules[] = { TEXT_YOU_BROKE_THE_RULES };
         name = textBrokenRules;
-        print_hud_course_complete_coins(118, 103);
+        print_hud_course_complete_coins(inset ? nameX : 118, coinsY);
     } else if (gStarModelLastCollected == MODEL_BOWSER_KEY) { // Bowser courses
         name = segmented_to_virtual(courseNameTbl[COURSE_NUM_TO_INDEX(gLastCompletedCourseNum)]);
 
-        // Print course name and clear text
-        gSPDisplayList(gDisplayListHead++, dl_ia_text_begin);
-
-        gDPSetEnvColor(gDisplayListHead++, 0, 0, 0, gDialogTextAlpha);
-        print_generic_string(TXT_NAME_X1, 130, name);
-        print_generic_string(TXT_CLEAR_X1, 130, textClear);
-        gDPSetEnvColor(gDisplayListHead++, 255, 255, 255, gDialogTextAlpha);
-        print_generic_string(TXT_NAME_X2, 132, name);
-        print_generic_string(TXT_CLEAR_X2, 132, textClear);
-        gSPDisplayList(gDisplayListHead++, dl_ia_text_end);
-
+        print_bowser_key_title(name, inset);
         print_hud_course_complete_string(HUD_PRINT_CONGRATULATIONS);
-        print_hud_course_complete_coins(118, 111);
+        print_hud_course_complete_coins(inset ? nameX : 118, 111);
         play_star_fanfare_and_flash_hud(HUD_FLASH_KEYS, 0);
         return;
     } else if (gLastCompletedCourseNum <= COURSE_STAGES_MAX) { // Main courses
-        print_hud_course_complete_coins(118, 103);
+        print_hud_course_complete_coins(inset ? nameX : 118, coinsY);
         play_star_fanfare_and_flash_hud(HUD_FLASH_STARS, (1 << (gLastCompletedStarNum - 1)));
 
         if (gLastCompletedStarNum == 7) {
             name = segmented_to_virtual(actNameTbl[COURSE_STAGES_MAX * 6 + 1]);
         } else {
-            name = segmented_to_virtual(actNameTbl[COURSE_NUM_TO_INDEX(gLastCompletedCourseNum) * 6 + gLastCompletedStarNum - 1]);
+            name = segmented_to_virtual(actNameTbl[COURSE_NUM_TO_INDEX(gLastCompletedCourseNum) * 6
+                                                   + gLastCompletedStarNum - 1]);
         }
 
         // Print course number
@@ -2776,18 +2963,18 @@ void render_course_complete_lvl_info_and_hud_str(void) {
         int_to_str(gLastCompletedCourseNum, strCourseNum);
 
         gDPSetEnvColor(gDisplayListHead++, 0, 0, 0, gDialogTextAlpha);
-        print_generic_string(65, 165, LANGUAGE_ARRAY(textCourse));
-        print_generic_string(CRS_NUM_X2, 165, strCourseNum);
+        print_generic_string(65 + courseOffset, 165, LANGUAGE_ARRAY(textCourse));
+        print_generic_string(CRS_NUM_X2 + courseOffset, 165, strCourseNum);
 
         gDPSetEnvColor(gDisplayListHead++, 255, 255, 255, gDialogTextAlpha);
-        print_generic_string(63, 167, LANGUAGE_ARRAY(textCourse));
-        print_generic_string(CRS_NUM_X3, 167, strCourseNum);
+        print_generic_string(63 + courseOffset, 167, LANGUAGE_ARRAY(textCourse));
+        print_generic_string(CRS_NUM_X3 + courseOffset, 167, strCourseNum);
 
         gSPDisplayList(gDisplayListHead++, dl_ia_text_end);
     } else { // Castle secret stars
         name = segmented_to_virtual(actNameTbl[COURSE_STAGES_MAX * 6]);
 
-        print_hud_course_complete_coins(118, 103);
+        print_hud_course_complete_coins(inset ? nameX : 118, coinsY);
         play_star_fanfare_and_flash_hud(HUD_FLASH_STARS, 1 << (gLastCompletedStarNum - 1));
     }
 
@@ -2795,7 +2982,7 @@ void render_course_complete_lvl_info_and_hud_str(void) {
     gSPDisplayList(gDisplayListHead++, dl_rgba16_text_begin);
 
     gDPSetEnvColor(gDisplayListHead++, 255, 255, 255, gDialogTextAlpha);
-    print_hud_lut_string(HUD_LUT_GLOBAL, 55, 77, textSymStar);
+    print_hud_lut_string(HUD_LUT_GLOBAL, nameX - 19, SCREEN_HEIGHT - nameY - 16, textSymStar);
 
     gSPDisplayList(gDisplayListHead++, dl_rgba16_text_end);
 
@@ -2803,10 +2990,11 @@ void render_course_complete_lvl_info_and_hud_str(void) {
     gSPDisplayList(gDisplayListHead++, dl_ia_text_begin);
 
     gDPSetEnvColor(gDisplayListHead++, 0, 0, 0, gDialogTextAlpha);
-    print_generic_string(76, 145, name);
+    f32 scale = inset ? course_complete_name_scale(nameX, get_string_width(name)) : 1.0f;
+    print_course_complete_name(name, nameX + 2, nameY - 2, scale);
 
     gDPSetEnvColor(gDisplayListHead++, 255, 255, 255, gDialogTextAlpha);
-    print_generic_string(74, 147, name);
+    print_course_complete_name(name, nameX, nameY, scale);
 
     gSPDisplayList(gDisplayListHead++, dl_ia_text_end);
 }
@@ -2829,7 +3017,8 @@ void render_save_confirmation(s16 x, s16 y, s8 *index, s16 yPos) {
 
     print_generic_string(TXT_SAVEOPTIONS_X, y + TXT_SAVECONT_Y, LANGUAGE_ARRAY(textSaveAndContinue));
     print_generic_string(TXT_SAVEOPTIONS_X, y - TXT_SAVEQUIT_Y, LANGUAGE_ARRAY(textSaveAndQuit));
-    print_generic_string(TXT_SAVEOPTIONS_X, y - TXT_CONTNOSAVE_Y, LANGUAGE_ARRAY(textContinueWithoutSave));
+    print_generic_string(TXT_SAVEOPTIONS_X, y - TXT_CONTNOSAVE_Y,
+                         LANGUAGE_ARRAY(textContinueWithoutSave));
 
     gSPDisplayList(gDisplayListHead++, dl_ia_text_end);
 
@@ -2856,7 +3045,7 @@ s32 render_course_complete_screen(void) {
         case DIALOG_STATE_VERTICAL:
             shade_screen();
             render_course_complete_lvl_info_and_hud_str();
-            render_save_confirmation(100, 86, &gDialogLineNum, 20);
+            render_save_confirmation(course_complete_inset() ? 130 : 100, 86, &gDialogLineNum, 20);
 
             if (gCourseDoneMenuTimer > 110
                 && ((gDialogLineNum == MENU_OPT_DEFAULT && (gPlayer1Controller->buttonDown & A_BUTTON))

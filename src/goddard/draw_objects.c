@@ -35,16 +35,6 @@ enum SceneType {
     FIND_PICKS = 27    ///< only check position of primitives relative to cursor click
 };
 
-/**
- * A possible remnant of an early `ObjVertex` structure that contained
- * texture S,T coordinates.
- */
-struct BetaVtx {
-    /* 0x00 */ u8 filler[68];
-    /* 0x44 */ f32 s;
-    /* 0x48 */ f32 t;
-};
-
 // data
 static struct GdColour sClrWhite = { 1.0, 1.0, 1.0 };            // @ 801A8070
 static struct GdColour sClrRed = { 1.0, 0.0, 0.0 };              // @ 801A807C
@@ -85,7 +75,11 @@ struct ObjGroup *gGdLightGroup; // @ 801B9BB8; is this the main light group? onl
 UNUSED static u8 sUnref_801B9BBC[0x40];
 static enum SceneType sSceneProcessType; // @ 801B9C00
 static s32 sUseSelectedColor;            // @ 801B9C04
-static s16 sPickBuffer[100];             ///< buffer of objects near click
+static struct {
+    u16 type;
+    s16 index;
+} sPickCandidates[33];
+static s32 sPickCandidateCount;
 static s32 sPickDataTemp;                ///< now, only data is the object number of a selected joint
 static f32 sPickObjDistance;             ///< distance between object position and cursor click location
 static struct GdObj *sPickedObject;      ///< object selected with cursor
@@ -133,7 +127,7 @@ void Unknown801781DC(struct ObjZone *zone) {
     f32 sp2C;
     struct ObjLight *light;
     register struct ListNode *link = zone->unk30->firstMember; // s0 (24)
-    struct GdObj *obj;                                 // 20
+    struct GdObj *obj;                                         // 20
 
     while (link != NULL) {
         obj = link->obj;
@@ -313,7 +307,7 @@ void draw_material(struct ObjMaterial *mtl) {
         if (sPhongLight != NULL && sPhongLight->unk30 > 0.0f) {
             if (gViewUpdateCamera != NULL) {
                 gd_dl_hilite(mtl->gddlNumber, gViewUpdateCamera, &sPhongLight->position,
-                              &sLightPositionOffset, &sPhongLightPosition, &sPhongLight->colour);
+                             &sLightPositionOffset, &sPhongLightPosition, &sPhongLight->colour);
             } else {
                 fatal_printf("draw_material() no active camera for phong");
             }
@@ -338,155 +332,68 @@ void create_mtl_gddl_if_empty(struct ObjMaterial *mtl) {
     }
 }
 
-/**
- * A function for checking if an `ObjFace` has bad vertices. These could be either
- * unconverted vertex data, or old vertex structures (like `BetaVtx`)
- * @note Not called
- */
-void check_face_bad_vtx(struct ObjFace *face) {
-    s32 i;
-    struct ObjVertex *vtx;
-
-    for (i = 0; i < face->vtxCount; i++) {
-        vtx = face->vertices[i];
-        // These seem to be checks against bad conversions, or an outdated vertex structure..?
-        if ((uintptr_t) vtx == 39) {
-            gd_printf("bad1\n");
-            return;
-        }
-        if ((uintptr_t) vtx->gbiVerts == 0x3F800000) {
-            fatal_printf("bad2 %x,%d,%d,%d\n", (u32) (uintptr_t) vtx, vtx->scaleFactor, vtx->id, vtx->header.type);
-        }
-    }
-}
-
-/**
- * @brief Convert a numeric index into pointer to a struct GdColour
- *
- * A simple switch case to convert from index @p idx to a pointer to the
- * three f32 GdColour structure. Goddard stored the index in a structure,
- * and uses this function to get the colour RGB values if needed.
- * -1 uses the environment colour.
- * A possible enhancement for this is to ennumerate all colours, and then
- * use those enumerations and/or enum type where ever a colour is requested
- *
- * @param idx Index of colour
- * @return Pointer to a GdColour struct
- */
+// Index -1 selects the environment colour.
 struct GdColour *gd_get_colour(s32 idx) {
     switch (idx) {
         case COLOUR_BLACK:
             return &sClrBlack;
-            break;
         case COLOUR_WHITE:
             return &sClrWhite;
-            break;
         case COLOUR_RED:
             return &sClrRed;
-            break;
         case COLOUR_GREEN:
             return &sClrGreen;
-            break;
         case COLOUR_BLUE:
             return &sClrBlue;
-            break;
         case COLOUR_GRAY:
             return &sClrGrey;
-            break;
         case COLOUR_DARK_GRAY:
             return &sClrDarkGrey;
-            break;
         case COLOUR_DARK_BLUE:
             return &sClrErrDarkBlue;
-            break;
         case COLOUR_BLACK2:
             return &sClrBlack;
-            break;
         case COLOUR_YELLOW:
             return &sClrYellow;
-            break;
         case COLOUR_PINK:
             return &sClrPink;
-            break;
         case -1:
             return &sLightColours[0];
-            break;
         default:
             return NULL;
     }
 }
 
-/**
- * Uncalled function that would render a triangle
- * @note Not called
- */
-void Unknown80178ECC(f32 v0X, f32 v0Y, f32 v0Z, f32 v1X, f32 v1Y, f32 v1Z) {
-    f32 difY = v1Y - v0Y;
-    f32 difX = v1X - v0X;
-    f32 difZ = v1Z - v0Z;
-
-    gd_dl_make_triangle(v0X, v0Y, v0Z, v1X, v1Y, v1Z, v0X + difY * 0.1, v0Y + difX * 0.1, v0Z + difZ * 0.1);
-}
-
-/**
- * Rendering function for `ObjFace` structures. It has a fair amount
- * of stub code
- */
 void draw_face(struct ObjFace *face) {
-    struct ObjVertex *vtx; // 3c
-    f32 z;                 // 38
-    f32 y;                 // 34
-    f32 x;                 // 30
-    UNUSED u8 filler[12];
-    s32 i;             // 20; also used to store mtl's gddl number
-    s32 hasTextCoords; // 1c
-    Vtx *gbiVtx;       // 18
+    s32 i;
 
     imin("draw_face");
-    hasTextCoords = FALSE;
-    if (sUseSelectedColor == FALSE && face->mtlId >= 0) { // -1 == colored face
-        if (face->mtl != NULL) {
-            if ((i = face->mtl->gddlNumber) != 0) {
-                if (i != sUpdateViewState.mtlDlNum) {
-                    gd_dl_flush_vertices();
-                    branch_to_gddl(i);
-                    sUpdateViewState.mtlDlNum = i;
-                }
-            }
-        }
-
-        if (FALSE) {
+    if (!sUseSelectedColor && face->mtlId >= 0 && face->mtl != NULL) {
+        s32 dlNum = face->mtl->gddlNumber;
+        if (dlNum != 0 && dlNum != sUpdateViewState.mtlDlNum) {
+            gd_dl_flush_vertices();
+            branch_to_gddl(dlNum);
+            sUpdateViewState.mtlDlNum = dlNum;
         }
     }
 
-    check_tri_display(face->vtxCount);
-
+    gd_dl_begin_triangle(face->vtxCount);
     if (!gGdUseVtxNormal) {
         set_Vtx_norm_buf_1(&face->normal);
     }
-
     for (i = 0; i < face->vtxCount; i++) {
-        vtx = face->vertices[i];
-        x = vtx->pos.x;
-        y = vtx->pos.y;
-        z = vtx->pos.z;
+        struct ObjVertex *vtx = face->vertices[i];
+        Vtx *gbiVtx;
+
         if (gGdUseVtxNormal) {
             set_Vtx_norm_buf_2(&vtx->normal);
         }
-        //! @bug This function seems to have some parts based on older versions of ObjVertex
-        //!      as the struct requests fields passed the end of an ObjVertex.
-        //!      The bad code is statically unreachable, so...
-        if (hasTextCoords) {
-            set_vtx_tc_buf(((struct BetaVtx *) vtx)->s, ((struct BetaVtx *) vtx)->t);
-        }
-
-        gbiVtx = gd_dl_make_vertex(x, y, z, vtx->alpha);
-
+        gbiVtx = gd_dl_make_vertex(vtx->pos.x, vtx->pos.y, vtx->pos.z, vtx->alpha);
         if (gbiVtx != NULL) {
             vtx->gbiVerts = make_vtx_link(vtx->gbiVerts, gbiVtx);
         }
     }
-    func_8019FEF0();
+    gd_dl_end_triangle();
     imout();
 }
 
@@ -605,8 +512,8 @@ void draw_net(struct ObjNet *self) {
     }
 
     if (net->shapePtr != NULL) {
-        draw_shape(net->shapePtr, 0x10, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f,
-                   0.0f, 0.0f, 0.0f, 0.0f, 0.0f, netColor, &net->mat168);
+        draw_shape(net->shapePtr, 0x10, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f,
+                   0.0f, 0.0f, netColor, &net->mat168);
     }
 
     if (net->unk1C8 != NULL) {
@@ -624,18 +531,13 @@ void draw_gadget(struct ObjGadget *gdgt) {
         colour = gdgt->colourNum;
     }
 
-    draw_rect_fill(colour,
-        gdgt->worldPos.x,
-        gdgt->worldPos.y,
-        gdgt->worldPos.x + gdgt->sliderPos * gdgt->size.x,
-        gdgt->worldPos.y + gdgt->size.y);
+    draw_rect_fill(colour, gdgt->worldPos.x, gdgt->worldPos.y,
+                   gdgt->worldPos.x + gdgt->sliderPos * gdgt->size.x, gdgt->worldPos.y + gdgt->size.y);
 
     if (gdgt->header.drawFlags & OBJ_HIGHLIGHTED) {
-        draw_rect_stroke(COLOUR_YELLOW,
-            gdgt->worldPos.x,
-            gdgt->worldPos.y,
-            gdgt->worldPos.x + gdgt->sliderPos * gdgt->size.x,
-            gdgt->worldPos.y + gdgt->size.y);
+        draw_rect_stroke(COLOUR_YELLOW, gdgt->worldPos.x, gdgt->worldPos.y,
+                         gdgt->worldPos.x + gdgt->sliderPos * gdgt->size.x,
+                         gdgt->worldPos.y + gdgt->size.y);
     }
     gdgt->header.drawFlags &= ~OBJ_HIGHLIGHTED;
 }
@@ -670,7 +572,8 @@ void draw_camera(struct ObjCamera *cam) {
         gd_printf("Draw_Camera(): Zero view distance\n");
         return;
     }
-    gd_dl_lookat(cam, cam->worldPos.x, cam->worldPos.y, cam->worldPos.z, sp44.x, sp44.y, sp44.z, cam->unkA4);
+    gd_dl_lookat(cam, cam->worldPos.x, cam->worldPos.y, cam->worldPos.z, sp44.x, sp44.y, sp44.z,
+                 cam->unkA4);
 }
 
 /**
@@ -720,8 +623,7 @@ void world_pos_to_screen_coords(struct GdVec3f *pos, struct ObjCamera *cam, stru
  * grab that `GdObj`. The range is +/- 20 units for being close to a
  * grab point.
  *
- * If the object can be grabbed, its information is stored in a buffer by
- * `store_in_pickbuf()`.
+ * Record grabbable objects within the cursor's hit area.
  *
  * @param input `GdObj` to check position of
  * @return void
@@ -732,7 +634,7 @@ void check_grabbable_click(struct GdObj *input) {
     struct GdObj *obj;
     Mat4f *mtx;
 
-    if (gViewUpdateCamera == NULL) {
+    if (gViewUpdateCamera == NULL || sPickCandidateCount >= ARRAY_COUNT(sPickCandidates)) {
         return;
     }
     obj = input;
@@ -748,10 +650,9 @@ void check_grabbable_click(struct GdObj *input) {
     world_pos_to_screen_coords(&objPos, gViewUpdateCamera, sUpdateViewState.view);
     if (ABS(gGdCtrl.csrX - objPos.x) < 20.0f) {
         if (ABS(gGdCtrl.csrY - objPos.y) < 20.0f) {
-            // store (size, Obj Type, Obj Index) in s16 pick buffer array
-            store_in_pickbuf(2);
-            store_in_pickbuf(obj->type);
-            store_in_pickbuf(obj->index);
+            sPickCandidates[sPickCandidateCount].type = obj->type;
+            sPickCandidates[sPickCandidateCount].index = obj->index;
+            sPickCandidateCount++;
             sGrabCords.x = objPos.x;
             sGrabCords.y = objPos.y;
         }
@@ -780,9 +681,10 @@ void drawscene(enum SceneType process, struct ObjGroup *interactables, struct Ob
     restart_timer("draw1");
     set_gd_mtx_parameters(G_MTX_PROJECTION | G_MTX_MUL | G_MTX_PUSH);
     if (sUpdateViewState.view->projectionType == 1) {
-        gd_create_perspective_matrix(sUpdateViewState.view->clipping.z,
-                      sUpdateViewState.view->lowerRight.x / sUpdateViewState.view->lowerRight.y,
-                      sUpdateViewState.view->clipping.x, sUpdateViewState.view->clipping.y);
+        gd_create_perspective_matrix(
+            sUpdateViewState.view->clipping.z,
+            sUpdateViewState.view->lowerRight.x / sUpdateViewState.view->lowerRight.y,
+            sUpdateViewState.view->clipping.x, sUpdateViewState.view->clipping.y);
     } else {
         gd_create_ortho_matrix(
             -sUpdateViewState.view->lowerRight.x / 2.0, sUpdateViewState.view->lowerRight.x / 2.0,
@@ -856,7 +758,7 @@ void draw_shape_faces(struct ObjShape *shape) {
     if (shape->dlNums[gGdFrameBufNum] != 0) {
         draw_indexed_dl(shape->dlNums[gGdFrameBufNum], shape->unk50);
     } else if (shape->faceGroup != NULL) {
-        func_801A0038();
+        gd_dl_reset_vertices();
         draw_group(shape->faceGroup);
         gd_dl_flush_vertices();
     }
@@ -928,8 +830,8 @@ void draw_bone(struct GdObj *obj) {
 
     if (sSceneProcessType != FIND_PICKS) {
         draw_shape(bone->shapePtr, 0x1B, scale.x, scale.y, scale.z, bone->worldPos.x, bone->worldPos.y,
-                   bone->worldPos.z, 0.0f, 0.0f, 0.0f, bone->unk28.x, bone->unk28.y, bone->unk28.z, colour,
-                   &bone->mat70);
+                   bone->worldPos.z, 0.0f, 0.0f, 0.0f, bone->unk28.x, bone->unk28.y, bone->unk28.z,
+                   colour, &bone->mat70);
     }
 }
 
@@ -983,7 +885,6 @@ void draw_plane(struct GdObj *obj) {
 
     if (obj->drawFlags & OBJ_HIGHLIGHTED) {
         obj->drawFlags &= ~OBJ_HIGHLIGHTED;
-        ; // needed to match; presumably setting up the color to draw the plane with
     } else {
         sUseSelectedColor = FALSE;
     }
@@ -1174,30 +1075,17 @@ void create_gddl_for_shapes(struct ObjGroup *grp) {
  * @return void
  */
 void map_face_materials(struct ObjGroup *faces, struct ObjGroup *mtls) {
-    struct ObjFace *face;
-    register struct ListNode *linkFaces;
-    struct GdObj *temp;
-    register struct ListNode *linkMtls;
-    struct ObjMaterial *mtl;
-
-    linkFaces = faces->firstMember;
-    while (linkFaces != NULL) {
-        temp = linkFaces->obj;
-        face = (struct ObjFace *) temp;
-        linkMtls = mtls->firstMember;
-        while (linkMtls != NULL) {
-            mtl = (struct ObjMaterial *) linkMtls->obj;
+    for (struct ListNode *linkFaces = faces->firstMember; linkFaces != NULL;
+         linkFaces = linkFaces->next) {
+        struct ObjFace *face = (struct ObjFace *) linkFaces->obj;
+        for (struct ListNode *linkMtls = mtls->firstMember; linkMtls != NULL;
+             linkMtls = linkMtls->next) {
+            struct ObjMaterial *mtl = (struct ObjMaterial *) linkMtls->obj;
             if (mtl->id == face->mtlId) {
+                face->mtl = mtl;
                 break;
             }
-            linkMtls = linkMtls->next;
         }
-
-        if (linkMtls != NULL) {
-            face->mtl = mtl;
-        }
-
-        linkFaces = linkFaces->next;
     }
 }
 
@@ -1392,14 +1280,6 @@ void set_view_update_camera(struct ObjCamera *cam) {
  * @return void
  */
 void update_view(struct ObjView *view) {
-    s32 i;
-    s32 pickOffset;
-    s32 pickDataSize;
-    s32 j;
-    s32 pickDataIdx;
-    s32 pickedObjType;
-    char objTypeAbbr[0x100];
-
     sUpdateViewState.shapesDrawn = 0;
     sUpdateViewState.unused = 0;
 
@@ -1455,45 +1335,17 @@ void update_view(struct ObjView *view) {
     if (view->components != NULL) {
         if (gGdCtrl.dragging) {
             if (gd_getproperty(3, 0) != FALSE && gGdCtrl.startedDragging != FALSE) {
-                init_pick_buf(sPickBuffer, ARRAY_COUNT(sPickBuffer));
+                sPickCandidateCount = 0;
                 drawscene(FIND_PICKS, sUpdateViewState.view->components, NULL);
-                pickOffset = get_cur_pickbuf_offset(sPickBuffer);
                 sPickDataTemp = 0;
                 sPickedObject = NULL;
                 sPickObjDistance = 10000000.0f;
 
-                if (pickOffset < 0) {
-                    fatal_printf("UpdateView(): Pick buffer too small");
-                } else if (pickOffset > 0) {
-                    pickDataIdx = 0;
-                    for (i = 0; i < pickOffset; i++) {
-                        pickDataSize = sPickBuffer[pickDataIdx++];
-                        if (pickDataSize != 0) {
-                            switch ((pickedObjType = sPickBuffer[pickDataIdx++])) {
-                                case OBJ_TYPE_JOINTS:
-                                    gd_strcpy(objTypeAbbr, "J");
-                                    break;
-                                case OBJ_TYPE_NETS:
-                                    gd_strcpy(objTypeAbbr, "N");
-                                    break;
-                                case OBJ_TYPE_PARTICLES:
-                                    gd_strcpy(objTypeAbbr, "P");
-                                    break;
-                                default:
-                                    gd_strcpy(objTypeAbbr, "?");
-                                    break;
-                            }
-                        }
-
-                        if (pickDataSize >= 2) {
-                            for (j = 0; j < pickDataSize - 1; j++) {
-                                sPickDataTemp = sPickBuffer[pickDataIdx++];
-                                apply_to_obj_types_in_group(pickedObjType,
-                                                            (applyproc_t) find_closest_pickable_obj,
-                                                            sUpdateViewState.view->components);
-                            }
-                        }
-                    }
+                for (s32 i = 0; i < sPickCandidateCount; i++) {
+                    sPickDataTemp = sPickCandidates[i].index;
+                    apply_to_obj_types_in_group(sPickCandidates[i].type,
+                                                (applyproc_t) find_closest_pickable_obj,
+                                                sUpdateViewState.view->components);
                 }
 
                 if (sPickedObject != NULL) {
@@ -1505,7 +1357,9 @@ void update_view(struct ObjView *view) {
                 }
             }
 
-            find_and_drag_picked_object(sUpdateViewState.view->components);
+            if (view->pickedObj != NULL) {
+                drag_picked_object(view->pickedObj);
+            }
         } else { // check for any previously picked objects, and turn off?
             if (sUpdateViewState.view->pickedObj != NULL) {
                 sUpdateViewState.view->pickedObj->drawFlags &= ~OBJ_PICKED;

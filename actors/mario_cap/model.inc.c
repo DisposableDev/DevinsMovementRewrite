@@ -1,29 +1,13 @@
 // Shared cap meshes and palette-independent Metal/wing materials.
 
-// 0x0301CF50
-ALIGNED8 static const Texture mario_cap_seg3_texture_0301CF50[] = {
-#include "actors/mario_cap/mario_cap_metal.rgba16.inc.c"
-};
+#include "texture_storage_alias.h"
 
-// 0x0301E750
-ALIGNED8 static const Texture mario_cap_seg3_texture_0301E750[] = {
-#include "actors/mario_cap/mario_cap_wing.rgba16.inc.c"
-};
-
-// 0x0301F750
-ALIGNED8 static const Texture mario_cap_seg3_texture_0301F750[] = {
-#include "actors/mario_cap/mario_cap_wing_tip.rgba16.inc.c"
-};
-
-// 0x03020750
-ALIGNED8 static const Texture mario_cap_seg3_texture_03020750[] = {
-#include "actors/mario_cap/mario_cap_metal_wing_unused.rgba16.inc.c"
-};
-
-// 0x03021750
-ALIGNED8 static const Texture mario_cap_seg3_texture_03021750[] = {
-#include "actors/mario_cap/mario_cap_metal_wing_tip_unused.rgba16.inc.c"
-};
+// GROUP0 is already resident whenever the dropped cap models are loaded.
+TEXTURE_BANK_REF(mario_cap_seg3_texture_0301CF50, mario_texture_metal);
+TEXTURE_BANK_REF(mario_cap_seg3_texture_0301E750, mario_texture_wings_half_1);
+TEXTURE_BANK_REF(mario_cap_seg3_texture_0301F750, mario_texture_wings_half_2);
+TEXTURE_BANK_REF(mario_cap_seg3_texture_03020750, mario_texture_metal_wings_half_1);
+TEXTURE_BANK_REF(mario_cap_seg3_texture_03021750, mario_texture_metal_wings_half_2);
 
 // 0x03022750
 static const Vtx mario_cap_seg3_vertex_03022750[] = {
@@ -317,7 +301,7 @@ const Gfx mario_cap_seg3_dl_03023298[] = {
 #undef MARIO_PALETTE_VARIANT
 
 #define MARIO_PALETTE_VARIANT 1
-#define MARIO_PALETTE_NAME(name) he_thicc_##name
+#define MARIO_PALETTE_NAME(name) new_brother_##name
 #include "actors/mario/palette.h"
 #include "actors/mario_cap/palette_materials.inc.c"
 #include "actors/mario/palette_undef.h"

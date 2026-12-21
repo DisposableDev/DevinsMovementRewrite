@@ -15,7 +15,11 @@ ALIGNED8 const Texture inside_09001000[] = {
 
 // 0x09002000
 ALIGNED8 const Texture inside_09002000[] = {
-#include "textures/inside/inside_castle_textures.02000.rgba16.inc.c"
+#include "textures/inside/inside_castle_textures.02000.rgba16.lossless_ci8.inc.c"
+};
+
+ALIGNED8 const Texture inside_09002000_tlut[] = {
+#include "textures/inside/inside_castle_textures.02000.rgba16.lossless_ci8.pal"
 };
 
 // 0x09003000
@@ -45,7 +49,11 @@ ALIGNED8 const Texture inside_09005000[] = {
 
 // 0x09005800
 ALIGNED8 const Texture inside_09005800[] = {
-#include "textures/inside/inside_castle_textures.05800.rgba16.inc.c"
+#include "textures/inside/inside_castle_textures.05800.rgba16.lossless_ci8.inc.c"
+};
+
+ALIGNED8 const Texture inside_09005800_tlut[] = {
+#include "textures/inside/inside_castle_textures.05800.rgba16.lossless_ci8.pal"
 };
 
 // 0x09006000
@@ -87,3 +95,5 @@ ALIGNED8 const Texture inside_0900B000[] = {
 ALIGNED8 const Texture inside_0900B800[] = {
 #include "textures/inside/inside_castle_textures.0B800.rgba16.inc.c"
 };
+
+#include "levels/castle_inside/painting_textures.inc.c"

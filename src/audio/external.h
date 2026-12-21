@@ -46,7 +46,10 @@ f32 audio_options_channel_gain(struct SequenceChannel *channel);
 void audio_init_frame_tasks(void);
 /* Hold the load lock before waiting; preserves playback-owned PCM buffers. */
 void audio_wait_for_frame_tasks(void);
-/* Scheduler completion releases task storage and marks immediate output ready. */
+/* Hold the load lock. Sound-thread eviction must precede synthesis of this frame. */
+void audio_wait_for_bank_readers(void);
+/* Scheduler completion releases task storage and marks immediate output ready.
+ * TRUE requests a late-output wake; FALSE can also mean successful completion. */
 s32 audio_complete_frame_task(struct SPTask *task);
 void audio_submit_late_frame_buffer(void);
 void play_sound(s32 soundBits, f32 *pos);
@@ -75,6 +78,9 @@ void drop_queued_background_music(void);
 u32 get_current_background_music(void);
 void play_secondary_music(u8 seqId, u8 bgMusicVolume, u8 volume, u16 fadeTimer);
 void stop_secondary_music(u16 fadeTimer);
+// Arg2 tags a level-player fade command whose BBH request may be canceled before consumption.
+#define AUDIO_BBH_BACKGROUND_STOP 1
+s32 audio_should_stop_bbh_background_music(void);
 void func_803210D4(u16 fadeOutTime);
 void play_course_clear(s32 isKey);
 void play_peachs_jingle(void);

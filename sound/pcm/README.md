@@ -19,10 +19,14 @@ Source SHA-256: `d16654c7516471aa39d2949c8c76c101bfedf72583382cdd3562a42d3b62267
 
 PCM SHA-256: `aa83f5bdf66225f461f4cdbee53f388c195057746dbbbc284bbe8c0be08118a1`
 
-The audio-quality trial selects `dunkey_pause_30k.s16be`, resampled from the
-same original WAV at 30,000 Hz. Its 100,483 samples occupy 200,966 bytes and
-preserve the quote's nominal duration within one output sample. The original
-32 kHz asset remains available for `AUDIO_QUALITY_TRIAL=0`.
+`dunkey_pause_30k.s16be` was resampled from the same original WAV at
+30,000 Hz. Its 100,483 samples occupy 200,966 bytes and preserve the quote's
+nominal duration within one output sample.
+
+The standard US build includes both rates for all three PCM clips. The mixer
+follows the active audio task during video mode changes, using 32 kHz at
+60 Hz and 30 kHz at 50 Hz. Builds with `AUDIO_QUALITY_TRIAL=1` or
+`AUDIO_TRIAL=9` include only the 30 kHz clips.
 
 30 kHz PCM SHA-256: `b4d83b5b6b520877b8c507251c1c837fb05d9785211082cf777963a86762517a`
 
@@ -40,6 +44,6 @@ US/JP/EU synthesizer mixes the matching 30 or 32 kHz streamed PCM into both dry 
 interleaving. Shindou's different audio ABI is not supported; it cannot trigger
 or consume this easter egg.
 
-The consumed marker uses the high bit of the saved cap-area byte. Area access
-masks/preserves that bit, keeping the EEPROM size and existing save compatibility.
-Copying a consumed save retains it; erasing a save creates a new opportunity.
+The consumed marker uses bit 7 of the cap-area byte in SRAM. Area updates
+use bits 0–3 and camera speed uses bits 4–6. Both preserve the marker.
+Copying a consumed save retains it. Erasing a save creates a new opportunity.

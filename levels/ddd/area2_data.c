@@ -1,0 +1,27 @@
+#include <ultra64.h>
+#include "sm64.h"
+#include "surface_terrains.h"
+#include "moving_texture_macros.h"
+#include "level_misc_macros.h"
+#include "macro_preset_names.h"
+#include "special_preset_names.h"
+#include "textures.h"
+#include "dialog_ids.h"
+
+#include "make_const_nonconst.h"
+#include "levels/ddd/shared_textures.h"
+
+#include "levels/ddd/texture.inc.c"
+
+#include "levels/ddd/areas/2/1/model.inc.c"
+#include "levels/ddd/areas/2/2/model.inc.c"
+#include "levels/ddd/areas/2/3/model.inc.c"
+#include "levels/ddd/areas/2/4/model.inc.c"
+#include "levels/ddd/sub_door/1.inc.c"
+#include "levels/ddd/sub_door/2.inc.c"
+#include "levels/ddd/sub_door/3.inc.c"
+#include "levels/ddd/submarine/1.inc.c"
+#include "levels/ddd/submarine/2.inc.c"
+#include "levels/ddd/areas/2/5/model.inc.c"
+#include "levels/ddd/areas/2/6/model.inc.c"
+#include "levels/ddd/pole/model.inc.c"

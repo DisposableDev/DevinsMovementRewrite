@@ -1,3 +1,5 @@
+// Geo commands encode a node tree; preserve its indentation.
+// clang-format off
 // 0x16000ED4
 const GeoLayout dirt_animation_geo[] = {
    GEO_CULLING_RADIUS(300),
@@ -35,8 +37,9 @@ const GeoLayout cartoon_star_geo[] = {
 const GeoLayout cartoon_star_translucent_geo[] = {
     GEO_CULLING_RADIUS(300),
     GEO_OPEN_NODE(),
-    GEO_ASM(GEO_TRANSPARENCY_MODE_NORMAL, geo_update_layer_transparency),
-    GEO_DISPLAY_LIST(LAYER_TRANSPARENT, dirt_seg3_dl_cartoon_star_translucent),
+        GEO_ASM(GEO_TRANSPARENCY_MODE_NORMAL, geo_update_layer_transparency),
+        GEO_DISPLAY_LIST(LAYER_TRANSPARENT, dirt_seg3_dl_cartoon_star_translucent),
     GEO_CLOSE_NODE(),
     GEO_END(),
 };
+// clang-format on

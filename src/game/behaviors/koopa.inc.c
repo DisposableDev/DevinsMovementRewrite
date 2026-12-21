@@ -90,11 +90,9 @@ void bhv_koopa_init(void) {
  * Play the appropriate footstep sound on the two provided animation frames.
  */
 static void koopa_play_footstep_sound(s8 animFrame1, s8 animFrame2) {
-    cur_obj_play_sound_at_anim_range(
-        animFrame1, 
-        animFrame2,
-        (o->header.gfx.scale[0] > 1.5f) ? SOUND_OBJ_KOOPA_THE_QUICK_WALK : SOUND_OBJ_KOOPA_WALK
-    );
+    cur_obj_play_sound_at_anim_range(animFrame1, animFrame2,
+                                     (o->header.gfx.scale[0] > 1.5f) ? SOUND_OBJ_KOOPA_THE_QUICK_WALK
+                                                                     : SOUND_OBJ_KOOPA_WALK);
 }
 
 /**
@@ -119,7 +117,7 @@ static void koopa_shelled_act_stopped(void) {
     o->oForwardVel = 0.0f;
     if (cur_obj_init_anim_and_check_if_end(KOOPA_ANIM_STOPPED)) {
         o->oAction = KOOPA_SHELLED_ACT_WALK;
-        o->oKoopaTargetYaw = o->oMoveAngleYaw + 0x2000 * (s16) random_sign();
+        o->oKoopaTargetYaw = o->oMoveAngleYaw + 0x2000 * (s16) rng_sign(RNG_ENEMY);
     }
 }
 
@@ -441,9 +439,9 @@ static void koopa_unshelled_update(void) {
         case KOOPA_UNSHELLED_ACT_LYING:
             koopa_unshelled_act_dive();
             break;
-        // case KOOPA_UNSHELLED_ACT_UNUSED3:
-        //     cur_obj_init_anim_extend(KOOPA_ANIM_SHELLED_UNUSED3);
-        //     break;
+            // case KOOPA_UNSHELLED_ACT_UNUSED3:
+            //     cur_obj_init_anim_extend(KOOPA_ANIM_SHELLED_UNUSED3);
+            //     break;
     }
 
     obj_handle_attacks(&sKoopaHitbox, o->oAction, sKoopaUnshelledAttackHandlers);
@@ -585,8 +583,8 @@ static void koopa_the_quick_act_race(void) {
         } else {
             s32 bowlingBallStatus;
 
-            f32 downhillSteepness = 1.0f + sins((s16)(f32) o->oPathedTargetPitch);
-            cur_obj_rotate_yaw_toward(o->oPathedTargetYaw, (s32)(o->oKoopaAgility * 150.0f));
+            f32 downhillSteepness = 1.0f + sins((s16) (f32) o->oPathedTargetPitch);
+            cur_obj_rotate_yaw_toward(o->oPathedTargetYaw, (s32) (o->oKoopaAgility * 150.0f));
 
             switch (o->oSubAction) {
                 case KOOPA_THE_QUICK_SUB_ACT_START_RUN:
@@ -596,11 +594,10 @@ static void koopa_the_quick_act_race(void) {
                 case KOOPA_THE_QUICK_SUB_ACT_RUN:
                     koopa_the_quick_animate_footsteps();
 
-                    if (
-                        o->parentObj->oKoopaRaceEndpointRaceStatus != KOOPA_RACE_ENDPOINT_STATUS_KOOPA_WON
+                    if (o->parentObj->oKoopaRaceEndpointRaceStatus
+                            != KOOPA_RACE_ENDPOINT_STATUS_KOOPA_WON
                         && o->oDistanceToMario > 1500.0f
-                        && (o->oPathedPrevWaypointFlags & WAYPOINT_MASK_00FF) < 28
-                    ) {
+                        && (o->oPathedPrevWaypointFlags & WAYPOINT_MASK_00FF) < 28) {
                         // Move faster if mario has already finished the race or
                         // cheated by shooting from cannon
                         o->oKoopaAgility = 8.0f;
@@ -698,7 +695,8 @@ static void koopa_the_quick_act_after_race(void) {
 
             // Determine which text to display
             if (o->parentObj->oKoopaRaceEndpointRaceStatus != KOOPA_RACE_ENDPOINT_STATUS_KOOPA_WON) {
-                if (o->parentObj->oKoopaRaceEndpointRaceStatus == KOOPA_RACE_ENDPOINT_STATUS_MARIO_CHEATED) {
+                if (o->parentObj->oKoopaRaceEndpointRaceStatus
+                    == KOOPA_RACE_ENDPOINT_STATUS_MARIO_CHEATED) {
                     // Mario cheated
                     o->parentObj->oKoopaRaceEndpointRaceStatus = KOOPA_RACE_ENDPOINT_STATUS_KOOPA_WON;
                     o->parentObj->oKoopaRaceEndpointDialog = DIALOG_006;
@@ -715,8 +713,9 @@ static void koopa_the_quick_act_after_race(void) {
             o->oFlags &= ~OBJ_FLAG_ACTIVE_FROM_AFAR;
         }
     } else if (o->parentObj->oKoopaRaceEndpointDialog > 0) {
-        s32 dialogResponse = cur_obj_update_dialog_with_cutscene(MARIO_DIALOG_LOOK_UP,
-            DIALOG_FLAG_TURN_TO_MARIO, CUTSCENE_DIALOG, o->parentObj->oKoopaRaceEndpointDialog);
+        s32 dialogResponse = cur_obj_update_dialog_with_cutscene(
+            MARIO_DIALOG_LOOK_UP, DIALOG_FLAG_TURN_TO_MARIO, CUTSCENE_DIALOG,
+            o->parentObj->oKoopaRaceEndpointDialog);
         if (dialogResponse != DIALOG_RESPONSE_NONE) {
             o->parentObj->oKoopaRaceEndpointDialog = DIALOG_NONE;
             o->oTimer = 0;
@@ -759,9 +758,7 @@ static void koopa_the_quick_update(void) {
             break;
     }
 
-    if (o->parentObj != NULL
-     && o->parentObj != o
-     && dist_between_objects(o, o->parentObj) < 400.0f) {
+    if (o->parentObj != NULL && o->parentObj != o && dist_between_objects(o, o->parentObj) < 400.0f) {
         o->parentObj->oKoopaRaceEndpointKoopaFinished = TRUE;
     }
 
@@ -807,15 +804,16 @@ void bhv_koopa_update(void) {
  * Update function for bhvKoopaRaceEndpoint.
  */
 void bhv_koopa_race_endpoint_update(void) {
-    if (o->oKoopaRaceEndpointRaceBegun
-     && !o->oKoopaRaceEndpointRaceEnded
-     && (o->oKoopaRaceEndpointKoopaFinished || o->oDistanceToMario < 400.0f)) {
+    if (o->oKoopaRaceEndpointRaceBegun && !o->oKoopaRaceEndpointRaceEnded
+        && (o->oKoopaRaceEndpointKoopaFinished || o->oDistanceToMario < 400.0f)) {
         o->oKoopaRaceEndpointRaceEnded = TRUE;
         level_control_timer(TIMER_CONTROL_STOP);
 
         if (!o->oKoopaRaceEndpointKoopaFinished) {
             play_race_fanfare();
-            o->oKoopaRaceEndpointRaceStatus = (gMarioShotFromCannon ? KOOPA_RACE_ENDPOINT_STATUS_MARIO_CHEATED : KOOPA_RACE_ENDPOINT_STATUS_MARIO_WON);
+            o->oKoopaRaceEndpointRaceStatus =
+                (gMarioShotFromCannon ? KOOPA_RACE_ENDPOINT_STATUS_MARIO_CHEATED
+                                      : KOOPA_RACE_ENDPOINT_STATUS_MARIO_WON);
             if (!gMarioShotFromCannon) {
                 player_stats_add(PS_RACES_WON, 1);
             }

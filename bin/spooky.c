@@ -5,7 +5,11 @@
 
 // 0x09000000
 ALIGNED8 const Texture spooky_09000000[] = {
-#include "textures/spooky/bbh_textures.00000.rgba16.inc.c"
+#include "textures/spooky/bbh_textures.00000.rgba16.lossless_ci8.inc.c"
+};
+
+ALIGNED8 const Texture spooky_09000000_tlut[] = {
+#include "textures/spooky/bbh_textures.00000.rgba16.lossless_ci8.pal"
 };
 
 // 0x09000800
@@ -45,7 +49,11 @@ ALIGNED8 const Texture spooky_09006000[] = {
 
 // 0x09006800
 ALIGNED8 const Texture spooky_09006800[] = {
-#include "textures/spooky/bbh_textures.06800.rgba16.inc.c"
+#include "textures/spooky/bbh_textures.06800.rgba16.lossless_ci8.inc.c"
+};
+
+ALIGNED8 const Texture spooky_09006800_tlut[] = {
+#include "textures/spooky/bbh_textures.06800.rgba16.lossless_ci8.pal"
 };
 
 // 0x09007000
@@ -55,7 +63,11 @@ ALIGNED8 const Texture spooky_09007000[] = {
 
 // 0x09008000
 ALIGNED8 const Texture spooky_09008000[] = {
-#include "textures/spooky/bbh_textures.08000.rgba16.inc.c"
+#include "textures/spooky/bbh_textures.08000.rgba16.lossless_ci8.inc.c"
+};
+
+ALIGNED8 const Texture spooky_09008000_tlut[] = {
+#include "textures/spooky/bbh_textures.08000.rgba16.lossless_ci8.pal"
 };
 
 // 0x09008800
@@ -87,4 +99,3 @@ ALIGNED8 const Texture spooky_0900B000[] = {
 ALIGNED8 const Texture spooky_0900B800[] = {
 #include "textures/spooky/bbh_textures.0B800.ia16.inc.c"
 };
-

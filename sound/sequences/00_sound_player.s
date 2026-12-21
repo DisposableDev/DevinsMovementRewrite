@@ -192,7 +192,7 @@ chan_dyncall
 .poll_023589:
 chan_delay1
 chan_ioreadval 0
-chan_bltz .skip_023589 // if we have a signal: 
+chan_bltz .skip_023589 // if we have a signal:
   chan_beqz .force_stop_023589 // told to stop
   chan_jump .start_playing_023589 // told to play something else
 .skip_023589:
@@ -2778,7 +2778,7 @@ layer_end
   chan_setinstr 0
   chan_setlayer 0, .layer_FA2_eu
   chan_end
-  
+
   .layer_FA2_eu:
   layer_delay 0x5
   layer_end
@@ -2920,9 +2920,9 @@ sound_ref .ambient_sound_env_sliding // 0x82
 sound_ref .ambient_sound_env_metal_box_push // 0x83
 sound_ref .chan_4FD // 0x84: water-jump splash, shared with bank F
 sound_ref .sound_action_swim // 0x85: breaststroke during a water plunge, bank F
-sound_ref .sound_action_clap_hands_cold // 0x86: HE THICC clap alongside footsteps/landings
-sound_ref .sound_he_thicc_running_step // 0x87
-sound_ref .sound_he_thicc_bounce // 0x88
+sound_ref .sound_action_clap_hands_cold // 0x86: New Brother clap alongside footsteps and landings
+sound_ref .sound_new_brother_running_step // 0x87
+sound_ref .sound_new_brother_bounce // 0x88
 sound_ref .sound_action_spin // 0x89: twirl alongside swimming/movement sounds
 sound_ref .chan_4E5 // 0x8A: water-entry splash alongside swimming and twirls, bank D
 
@@ -8461,24 +8461,24 @@ envelope_line 200 32760
 envelope_goto 3
 
 // Short bass notes reinforce the native terrain footstep without a long impact tail.
-.sound_he_thicc_running_step:
+.sound_new_brother_running_step:
 chan_setbank 0
 chan_setinstr 5
-chan_setlayer 0, .layer_he_thicc_running_thump
+chan_setlayer 0, .layer_new_brother_running_thump
 chan_end
 
-.layer_he_thicc_running_thump:
+.layer_new_brother_running_thump:
 layer_note1 34, 0x4, 108
 layer_note1 31, 0x4, 100
 layer_end
 
-.sound_he_thicc_bounce:
+.sound_new_brother_bounce:
 chan_setbank 0
 chan_setinstr 5
-chan_setlayer 0, .layer_he_thicc_bounce
+chan_setlayer 0, .layer_new_brother_bounce
 chan_end
 
-.layer_he_thicc_bounce:
+.layer_new_brother_bounce:
 layer_portamento 0x81, 42, 255
 layer_note1 34, 0xc, 108
 layer_end

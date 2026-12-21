@@ -28,11 +28,8 @@ void bhv_camera_lakitu_init(void) {
 static void camera_lakitu_intro_act_trigger_cutscene(void) {
     //! These bounds are slightly smaller than the actual bridge bounds, allowing
     //  the RTA speedrunning method of lakitu skip
-    if (gMarioObject->oPosX >  -544.0f
-        && gMarioObject->oPosX <   545.0f
-        && gMarioObject->oPosY >   800.0f
-        && gMarioObject->oPosZ > -2000.0f
-        && gMarioObject->oPosZ <  -177.0f) {
+    if (gMarioObject->oPosX > -544.0f && gMarioObject->oPosX < 545.0f && gMarioObject->oPosY > 800.0f
+        && gMarioObject->oPosZ > -2000.0f && gMarioObject->oPosZ < -177.0f) {
         if (set_mario_npc_dialog(MARIO_DIALOG_LOOK_UP) == MARIO_DIALOG_STATUS_START) {
             o->oAction = CAMERA_LAKITU_INTRO_ACT_SPAWN_CLOUD;
         }
@@ -90,7 +87,7 @@ static void camera_lakitu_intro_act_show_dialog(void) {
                 s16 turnAmount = 0x4000
                                  - atan2s(o->oCameraLakituCircleRadius,
                                           o->oDistanceToMario - o->oCameraLakituCircleRadius);
-                if ((s16)(o->oMoveAngleYaw - o->oAngleToMario) < 0) {
+                if ((s16) (o->oMoveAngleYaw - o->oAngleToMario) < 0) {
                     turnAmount = -turnAmount;
                 }
 
@@ -114,8 +111,8 @@ static void camera_lakitu_intro_act_show_dialog(void) {
                     }
                 }
             }
-        } else if (cur_obj_update_dialog_with_cutscene(MARIO_DIALOG_LOOK_UP,
-            DIALOG_FLAG_TURN_TO_MARIO, CUTSCENE_DIALOG, DIALOG_034)) {
+        } else if (cur_obj_update_dialog_with_cutscene(MARIO_DIALOG_LOOK_UP, DIALOG_FLAG_TURN_TO_MARIO,
+                                                       CUTSCENE_DIALOG, DIALOG_034)) {
             o->oCameraLakituFinishedDialog = TRUE;
         }
     }
@@ -163,8 +160,8 @@ void bhv_camera_lakitu_update(void) {
                 o->oHomeZ = gLakituState.curFocus[2];
 
                 o->oFaceAngleYaw = -cur_obj_angle_to_home();
-                o->oFaceAnglePitch = atan2s(cur_obj_lateral_dist_to_home(),
-                                            o->oPosY - gLakituState.curFocus[1]);
+                o->oFaceAnglePitch =
+                    atan2s(cur_obj_lateral_dist_to_home(), o->oPosY - gLakituState.curFocus[1]);
 
                 o->oPosX = CASTLE_MIRROR_X + mirroredX;
             }

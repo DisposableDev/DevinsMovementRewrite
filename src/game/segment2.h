@@ -4,17 +4,17 @@
 #include <PR/ultratypes.h>
 #include <PR/gbi.h>
 
-extern void *puppyprint_font_lut[];
-extern void *puppyprint_kerning_lut[][82];
 extern const struct PPTextFont *const gPuppyPrintFontTable[];
 
-extern u8 seg2_course_name_table[];
-extern u8 seg2_act_name_table[];
+extern u8 *seg2_course_name_table[];
+extern u8 *seg2_act_name_table[];
 extern Gfx dl_rgba16_text_begin[];
 extern Gfx dl_rgba16_text_end[];
 extern Gfx dl_ia_text_begin[];
 extern Gfx dl_ia_text_end[];
-extern Texture texture_radial_light[];
+#ifdef VERSION_US
+extern Gfx dl_hud_timer_load_atlas[];
+#endif
 extern Texture texture_transition_star_half[];
 extern Texture texture_transition_circle_half[];
 extern Texture texture_transition_mario[];
@@ -29,11 +29,12 @@ extern Gfx dl_draw_quad_verts_0123[];
 extern Gfx dl_screen_transition_end[];
 extern Gfx dl_transition_draw_filled_region[];
 extern Gfx dl_shadow_circle[];
-extern Gfx dl_shadow_circle_32[];
+extern const Gfx dl_shadow_circle_classic[];
+extern const Gfx dl_shadow_circle_32[];
 extern Gfx dl_shadow_square[];
-extern Gfx dl_shadow_square_32[];
-extern Gfx dl_shadow_begin[];
-extern Gfx dl_shadow_4_verts[];
+extern const Gfx dl_shadow_square_32[];
+extern const Gfx dl_shadow_begin[];
+extern const Gfx dl_shadow_quad[];
 extern Gfx dl_shadow_end[];
 extern Gfx dl_skybox_begin[];
 extern Gfx dl_skybox_tile_tex_settings[];
@@ -48,20 +49,19 @@ extern Gfx dl_paintings_env_mapped_begin[];
 extern Gfx dl_paintings_env_mapped_end[];
 extern s16 seg2_painting_triangle_mesh[];
 extern s16 seg2_painting_mesh_neighbor_tris[];
-extern Texture *main_hud_lut[58];
+extern Texture *main_hud_lut[];
 extern Gfx dl_hud_img_load_tex_block[];
 extern Gfx dl_hud_img_begin[];
 extern Gfx dl_hud_img_end[];
-extern void *main_font_lut[];
+extern Texture *main_font_lut[];
 extern Gfx dl_ia_text_tex_settings[];
 extern Gfx dl_rgba16_load_tex_block[];
-extern void *main_credits_font_lut[];
-extern Texture *main_hud_camera_lut[6];
+extern Texture *main_credits_font_lut[];
+extern Texture *main_hud_camera_lut[];
 extern Gfx dl_shade_screen_begin[];
 extern Gfx dl_shade_screen_end[];
 extern Gfx dl_draw_text_bg_box[];
 extern Gfx dl_draw_triangle[];
-extern void *seg2_dialog_table[];
 extern Gfx dl_billboard_num_0[];
 extern Gfx dl_billboard_num_1[];
 extern Gfx dl_billboard_num_2[];

@@ -4,7 +4,9 @@
 #include <PR/ultratypes.h>
 
 f32 game_options_music_gain(void);
-f32 game_options_effects_gain(s32 voice);
+// Shared by effects and streamed clips.
+f32 game_options_effects_gain(void);
+f32 game_options_mario_voice_gain(void);
 f32 game_options_health_warning_gain(void);
 f32 game_options_pause_gain(void);
 s32 game_options_audio_needs_output(void);

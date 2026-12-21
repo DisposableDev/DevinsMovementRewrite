@@ -9,9 +9,13 @@
 #include "engine/graph_node.h"
 #include "engine/math_util.h"
 #include "file_select.h"
+#include "gfx_dimensions.h"
 #include "game/area.h"
+#include "game/boot_prompt.h"
+#include "game/main.h"
 #include "game/game_init.h"
 #include "game/game_options.h"
+#include "game/game_options_input.h"
 #include "game/ingame_menu.h"
 #include "game/player_stats_menu.h"
 #include "game/input_display.h"
@@ -36,7 +40,7 @@
 s8 sLanguageMode = LANGUAGE_ENGLISH;
 #endif
 
-extern void *languageTable[][3];
+extern void *languageTable[][2];
 
 /**
  * @file file_select.c
@@ -59,7 +63,7 @@ Gfx *geo_switch_file_select_face(s32 callContext, struct GraphNode *node, UNUSED
         struct GraphNodeSwitchCase *switchCase = (struct GraphNodeSwitchCase *) node;
         struct Object *button = (struct Object *) gCurGraphNodeObject;
         switchCase->selectedCase = 0;
-        if (button != NULL && save_file_is_he_thicc(SAVE_FILE_C)
+        if (button != NULL && save_file_is_new_brother(SAVE_FILE_C)
             && (button == sMainMenuButtons[MENU_BUTTON_PLAY_FILE_C]
                 || button == sMainMenuButtons[MENU_BUTTON_SCORE_FILE_C]
                 || button == sMainMenuButtons[MENU_BUTTON_COPY_FILE_C]
@@ -69,10 +73,6 @@ Gfx *geo_switch_file_select_face(s32 callContext, struct GraphNode *node, UNUSED
     }
     return NULL;
 }
-
-// Used to defined yes/no fade colors after a file is selected in the erase menu.
-// sYesNoColor[0]: YES | sYesNoColor[1]: NO
-u8 sYesNoColor[2];
 
 // The button that is selected when it is clicked.
 s8 sSelectedButtonID = MENU_BUTTON_NONE;
@@ -85,13 +85,13 @@ u8 sTextBaseAlpha = 0;
 
 // 2D position of the cursor on the screen.
 // sCursorPos[0]: X | sCursorPos[1]: Y
-f32 sCursorPos[] = {0, 0};
+f32 sCursorPos[] = { 0, 0 };
 
 // Determines which graphic to use for the cursor.
 s16 sCursorClickingTimer = 0;
 
 // Equal to sCursorPos if the cursor gets clicked, {-10000, -10000} otherwise.
-s16 sClickPos[] = {-10000, -10000};
+s16 sClickPos[] = { -10000, -10000 };
 
 // Used for determining which file has been selected during copying and erasing.
 s8 sSelectedFileIndex = -1;
@@ -117,9 +117,6 @@ s8 sSoundMode = 0;
 
 // Active language for EU arrays
 // 0: English | 1: French | 2: German
-
-// Tracks which button will be pressed in the erase confirmation prompt (yes/no).
-s8 sEraseYesNoHoverState = MENU_ERASE_HOVER_NONE;
 
 // Used for the copy menu, defines if the game as all 4 save slots with data.
 // if TRUE, it doesn't allow copying more files.
@@ -159,14 +156,14 @@ unsigned char textSoundSelect[] = { TEXT_SOUND_SELECT };
 unsigned char textMarioA[] = { TEXT_FILE_MARIO_A };
 unsigned char textMarioB[] = { TEXT_FILE_MARIO_B };
 unsigned char textMarioC[] = { TEXT_FILE_MARIO_C };
-static const u8 textHeThicc[] = { 0x11, 0x0E, 0x9E, 0x1D, 0x11, 0x12, 0x0C, 0x0C, 0xFF };
-static const u8 textTasThicc[] = { 0x1D, 0x0A, 0x1C, 0x9E, 0x1D, 0x11, 0x12, 0x0C, 0x0C, 0xFF };
+static const u8 textNewBrother[] = { 0x11, 0x0E, 0x9E, 0x1D, 0x11, 0x12, 0x0C, 0x0C, 0xFF };
+static const u8 textTasNewBrother[] = { 0x1D, 0x0A, 0x1C, 0x9E, 0x1D, 0x11, 0x12, 0x0C, 0x0C, 0xFF };
 
 static const u8 *file_c_name(void) {
-    if (save_file_is_tas_thicc(SAVE_FILE_C)) {
-        return textTasThicc;
+    if (save_file_is_tas_new_brother(SAVE_FILE_C)) {
+        return textTasNewBrother;
     }
-    return save_file_is_he_thicc(SAVE_FILE_C) ? textHeThicc : textMarioC;
+    return save_file_is_new_brother(SAVE_FILE_C) ? textNewBrother : textMarioC;
 }
 unsigned char textMarioD[] = { TEXT_FILE_MARIO_D };
 
@@ -181,8 +178,6 @@ unsigned char textScore[] = { TEXT_SCORE };
 unsigned char textCopy[] = { TEXT_COPY };
 
 unsigned char textErase[] = { TEXT_ERASE };
-
-unsigned char textLanguage[][9] = {{ TEXT_ENGLISH }, { TEXT_FRENCH }, { TEXT_GERMAN }};
 
 unsigned char textCheckFile[] = { TEXT_CHECK_FILE };
 
@@ -199,11 +194,6 @@ unsigned char textCopyCompleted[] = { TEXT_COPYING_COMPLETED };
 unsigned char textSavedDataExists[] = { TEXT_SAVED_DATA_EXISTS };
 
 unsigned char textNoFileToCopyFrom[] = { TEXT_NO_FILE_TO_COPY_FROM };
-
-unsigned char textYes[] = { TEXT_YES };
-
-unsigned char textNo[] = { TEXT_NO };
-
 
 /**
  * Yellow Background Menu Initial Action
@@ -481,20 +471,19 @@ void exit_score_file_to_score_menu(struct Object *scoreFileButton, s8 scoreButto
 }
 
 static const Vec3s sSaveFileButtonPositions[] = {
-    {  711, 311, -100 }, // SAVE_FILE_A
+    { 711, 311, -100 },  // SAVE_FILE_A
     { -166, 311, -100 }, // SAVE_FILE_B
-    {  711,   0, -100 }, // SAVE_FILE_C
-    { -166,   0, -100 }, // SAVE_FILE_D
+    { 711, 0, -100 },    // SAVE_FILE_C
+    { -166, 0, -100 },   // SAVE_FILE_D
 };
 
-#define SPAWN_FILE_SELECT_FILE_BUTTON(parent, saveFile)                                                 \
-    spawn_object_rel_with_rot((parent),                                                                 \
-    (save_file_exists(saveFile) ? MODEL_MAIN_MENU_MARIO_SAVE_BUTTON : MODEL_MAIN_MENU_MARIO_NEW_BUTTON),\
-    bhvMenuButton,                                                                                      \
-    sSaveFileButtonPositions[saveFile][0],                                                              \
-    sSaveFileButtonPositions[saveFile][1],                                                              \
-    sSaveFileButtonPositions[saveFile][2],                                                              \
-    0x0, -0x8000, 0x0)
+#define SPAWN_FILE_SELECT_FILE_BUTTON(parent, saveFile)                                                \
+    spawn_object_rel_with_rot((parent),                                                                \
+                              (save_file_exists(saveFile) ? MODEL_MAIN_MENU_MARIO_SAVE_BUTTON          \
+                                                          : MODEL_MAIN_MENU_MARIO_NEW_BUTTON),         \
+                              bhvMenuButton, sSaveFileButtonPositions[saveFile][0],                    \
+                              sSaveFileButtonPositions[saveFile][1],                                   \
+                              sSaveFileButtonPositions[saveFile][2], 0x0, -0x8000, 0x0)
 
 #define MENU_BUTTON_SCALE 0.11111111f
 
@@ -523,19 +512,22 @@ void render_menu_buttons(s32 selectedButtonID) {
     sMainMenuButtons[idx + 3]->oMenuButtonScale = MENU_BUTTON_SCALE;
 
     // Return to main menu button
-    sMainMenuButtons[idx + 4] =
-        spawn_object_rel_with_rot(button, MODEL_MAIN_MENU_YELLOW_FILE_BUTTON,
-                                  bhvMenuButton,  711, -388, -100, 0x0, -0x8000, 0x0);
+    sMainMenuButtons[idx + 4] = spawn_object_rel_with_rot(
+        button, MODEL_MAIN_MENU_YELLOW_FILE_BUTTON, bhvMenuButton, 711, -388, -100, 0x0, -0x8000, 0x0);
     sMainMenuButtons[idx + 4]->oMenuButtonScale = MENU_BUTTON_SCALE;
     // Switch to copy menu button
-    sMainMenuButtons[idx + 5] =
-        spawn_object_rel_with_rot(button, selectedButtonID == MENU_BUTTON_SCORE ? MODEL_MAIN_MENU_BLUE_COPY_BUTTON : MODEL_MAIN_MENU_GREEN_SCORE_BUTTON,
-                                  bhvMenuButton,    0, -388, -100, 0x0, -0x8000, 0x0);
+    sMainMenuButtons[idx + 5] = spawn_object_rel_with_rot(
+        button,
+        selectedButtonID == MENU_BUTTON_SCORE ? MODEL_MAIN_MENU_BLUE_COPY_BUTTON
+                                              : MODEL_MAIN_MENU_GREEN_SCORE_BUTTON,
+        bhvMenuButton, 0, -388, -100, 0x0, -0x8000, 0x0);
     sMainMenuButtons[idx + 5]->oMenuButtonScale = MENU_BUTTON_SCALE;
     // Switch to erase menu button
-    sMainMenuButtons[idx + 6] =
-        spawn_object_rel_with_rot(button, selectedButtonID == MENU_BUTTON_ERASE ? MODEL_MAIN_MENU_BLUE_COPY_BUTTON : MODEL_MAIN_MENU_RED_ERASE_BUTTON,
-                                  bhvMenuButton, -711, -388, -100, 0x0, -0x8000, 0x0);
+    sMainMenuButtons[idx + 6] = spawn_object_rel_with_rot(
+        button,
+        selectedButtonID == MENU_BUTTON_ERASE ? MODEL_MAIN_MENU_BLUE_COPY_BUTTON
+                                              : MODEL_MAIN_MENU_RED_ERASE_BUTTON,
+        bhvMenuButton, -711, -388, -100, 0x0, -0x8000, 0x0);
     sMainMenuButtons[idx + 6]->oMenuButtonScale = MENU_BUTTON_SCALE;
 }
 
@@ -551,7 +543,8 @@ void check_score_menu_clicked_buttons(struct Object *scoreButton) {
             s16 buttonX = sMainMenuButtons[buttonID]->oPosX;
             s16 buttonY = sMainMenuButtons[buttonID]->oPosY;
 
-            if (check_clicked_button(buttonX, buttonY, 22.0f) == TRUE && sMainMenuTimer >= SCORE_TIMER) {
+            if (check_clicked_button(buttonX, buttonY, 22.0f) == TRUE
+                && sMainMenuTimer >= SCORE_TIMER) {
                 // If menu button clicked, select it
                 if (buttonID == MENU_BUTTON_SCORE_RETURN || buttonID == MENU_BUTTON_SCORE_COPY_FILE
                     || buttonID == MENU_BUTTON_SCORE_ERASE_FILE) {
@@ -559,8 +552,7 @@ void check_score_menu_clicked_buttons(struct Object *scoreButton) {
                     queue_rumble_data(5, 80);
                     sMainMenuButtons[buttonID]->oMenuButtonState = MENU_BUTTON_STATE_ZOOM_IN_OUT;
                     sSelectedButtonID = buttonID;
-                }
-                else { // Check if a save file is clicked
+                } else { // Check if a save file is clicked
                     if (sMainMenuTimer >= SCORE_TIMER) {
                         // If clicked in a existing save file, select it too see it's score
                         if (save_file_exists(buttonID - MENU_BUTTON_SCORE_MIN) == TRUE) {
@@ -568,8 +560,7 @@ void check_score_menu_clicked_buttons(struct Object *scoreButton) {
                             queue_rumble_data(5, 80);
                             sMainMenuButtons[buttonID]->oMenuButtonState = MENU_BUTTON_STATE_GROWING;
                             sSelectedButtonID = buttonID;
-                        }
-                        else {
+                        } else {
                             // If clicked in a non-existing save file, play buzz sound
                             play_sound(SOUND_MENU_CAMERA_BUZZ, gGlobalSoundSource);
                             queue_rumble_data(5, 80);
@@ -593,12 +584,28 @@ void check_score_menu_clicked_buttons(struct Object *scoreButton) {
 
 #define BUZZ_TIMER 21
 
+// Cancelling cannot roll back committed progress. Keep retrying its remaining
+// checkpoints on later clicks without trapping the player in a failed prompt.
+static u32 sMenuSaveRetries;
+
+static void retry_menu_save(s32 file) {
+    if (save_file_do_save(file)) {
+        sMenuSaveRetries &= ~(1u << file);
+    } else {
+        sMenuSaveRetries |= 1u << file;
+    }
+}
+
 /**
  * Copy Menu phase actions that handles what to do when a file button is clicked.
  */
 void copy_action_file_button(struct Object *copyButton, s32 copyFileButtonID) {
+    // Only retry checkpoints for a target filled during this copy selection.
+    static s32 pendingButton = -1;
+    s32 target = copyFileButtonID - MENU_BUTTON_COPY_MIN;
     switch (copyButton->oMenuButtonActionPhase) {
         case COPY_PHASE_MAIN: // Copy Menu Main Phase
+            pendingButton = -1;
             if (sAllFilesExist == TRUE) { // Don't enable copy if all save files exists
                 return;
             }
@@ -624,28 +631,47 @@ void copy_action_file_button(struct Object *copyButton, s32 copyFileButtonID) {
             break;
         case COPY_PHASE_COPY_WHERE: // Copy Menu "COPY IT TO WHERE?" Phase (after a file is selected)
             sMainMenuButtons[copyFileButtonID]->oMenuButtonState = MENU_BUTTON_STATE_ZOOM_IN_OUT;
-            if (save_file_exists(copyFileButtonID - MENU_BUTTON_COPY_MIN) == FALSE) {
-                if (!save_file_copy(sSelectedFileIndex, copyFileButtonID - MENU_BUTTON_COPY_MIN)) {
+            // A committed copy owns the destination until retried or cancelled.
+            if (pendingButton != -1 && pendingButton != copyFileButtonID
+                && target != sSelectedFileIndex) {
+                play_sound(SOUND_MENU_CAMERA_BUZZ, gGlobalSoundSource);
+                queue_rumble_data(5, 80);
+                break;
+            }
+            if (pendingButton == copyFileButtonID || !save_file_exists(target)) {
+                s32 complete = pendingButton == copyFileButtonID
+                                   ? save_file_do_save(target)
+                                   : save_file_copy(sSelectedFileIndex, target);
+                // Keep both icons in sync even if the base committed before a later failure.
+                if (save_file_exists(target)) {
+                    sMainMenuButtons[copyFileButtonID]->header.gfx.sharedChild =
+                        gLoadedGraphNodes[MODEL_MAIN_MENU_MARIO_SAVE_BUTTON_FADE];
+                    sMainMenuButtons[target]->header.gfx.sharedChild =
+                        gLoadedGraphNodes[MODEL_MAIN_MENU_MARIO_SAVE_BUTTON_FADE];
+                    pendingButton = copyFileButtonID;
+                }
+                if (!complete) {
                     play_sound(SOUND_MENU_CAMERA_BUZZ, gGlobalSoundSource);
                     queue_rumble_data(5, 80);
                     break;
                 }
-                // If clicked in a non-existing save file, copy the file
+                pendingButton = -1;
                 play_sound(SOUND_MENU_STAR_SOUND, gGlobalSoundSource);
                 queue_rumble_data(5, 80);
                 copyButton->oMenuButtonActionPhase = COPY_PHASE_COPY_COMPLETE;
                 sFadeOutText = TRUE;
                 sMainMenuTimer = 0;
-                sMainMenuButtons[copyFileButtonID]->header.gfx.sharedChild =
-                    gLoadedGraphNodes[MODEL_MAIN_MENU_MARIO_SAVE_BUTTON_FADE];
-                sMainMenuButtons[copyFileButtonID - MENU_BUTTON_COPY_MIN]->header.gfx.sharedChild =
-                    gLoadedGraphNodes[MODEL_MAIN_MENU_MARIO_SAVE_BUTTON_FADE];
             } else {
                 // If clicked in a existing save file, play buzz sound
                 if (MENU_BUTTON_COPY_FILE_A + sSelectedFileIndex == copyFileButtonID) {
+                    if (pendingButton != -1) {
+                        retry_menu_save(pendingButton - MENU_BUTTON_COPY_MIN);
+                        pendingButton = -1;
+                    }
                     play_sound(SOUND_MENU_CAMERA_BUZZ, gGlobalSoundSource);
                     queue_rumble_data(5, 80);
-                    sMainMenuButtons[MENU_BUTTON_COPY_FILE_A + sSelectedFileIndex]->oMenuButtonState = MENU_BUTTON_STATE_ZOOM_OUT;
+                    sMainMenuButtons[MENU_BUTTON_COPY_FILE_A + sSelectedFileIndex]->oMenuButtonState =
+                        MENU_BUTTON_STATE_ZOOM_OUT;
                     copyButton->oMenuButtonActionPhase = COPY_PHASE_MAIN;
                     sFadeOutText = TRUE;
                     return;
@@ -682,8 +708,7 @@ void check_copy_menu_clicked_buttons(struct Object *copyButton) {
                         sMainMenuButtons[buttonID]->oMenuButtonState = MENU_BUTTON_STATE_ZOOM_IN_OUT;
                         sSelectedButtonID = buttonID;
                     }
-                }
-                else {
+                } else {
                     // Check if a file button is clicked to play a copy action
                     if (sMainMenuButtons[buttonID]->oMenuButtonState == MENU_BUTTON_STATE_DEFAULT
                         && sMainMenuTimer >= ACTION_TIMER) {
@@ -705,47 +730,27 @@ void check_copy_menu_clicked_buttons(struct Object *copyButton) {
     }
 }
 
-/**
- * Erase Menu phase actions that handles what to do when a file button is clicked.
- */
 void erase_action_file_button(struct Object *eraseButton, s32 eraseFileButtonID) {
-    switch (eraseButton->oMenuButtonActionPhase) {
-        case ERASE_PHASE_MAIN: // Erase Menu Main Phase
-            if (save_file_exists(eraseFileButtonID - MENU_BUTTON_ERASE_MIN) == TRUE) {
-                // If clicked in a existing save file, ask if it wants to delete it
-                play_sound(SOUND_MENU_CLICK_FILE_SELECT, gGlobalSoundSource);
-                queue_rumble_data(5, 80);
-                sMainMenuButtons[eraseFileButtonID]->oMenuButtonState = MENU_BUTTON_STATE_ZOOM_IN;
-                sSelectedFileIndex = eraseFileButtonID - MENU_BUTTON_ERASE_MIN;
-                eraseButton->oMenuButtonActionPhase = ERASE_PHASE_PROMPT;
-                sFadeOutText = TRUE;
-                sMainMenuTimer = 0;
-            } else {
-                // If clicked in a non-existing save file, play buzz sound
-                play_sound(SOUND_MENU_CAMERA_BUZZ, gGlobalSoundSource);
-                queue_rumble_data(5, 80);
-                sMainMenuButtons[eraseFileButtonID]->oMenuButtonState = MENU_BUTTON_STATE_ZOOM_IN_OUT;
-
-                if (sMainMenuTimer >= BUZZ_TIMER) {
-                    sFadeOutText = TRUE;
-                    sMainMenuTimer = 0;
-                }
-            }
-            break;
-        case ERASE_PHASE_PROMPT: // Erase Menu "SURE? YES NO" Phase (after a file is selected)
-            if (MENU_BUTTON_ERASE_MIN + sSelectedFileIndex == eraseFileButtonID) {
-                // If clicked in a existing save file, play click sound and zoom out button
-                // Note: The prompt functions are actually called when the ERASE_MSG_PROMPT
-                // message is displayed with print_erase_menu_prompt
-                play_sound(SOUND_MENU_CLICK_FILE_SELECT, gGlobalSoundSource);
-                queue_rumble_data(5, 80);
-                sMainMenuButtons[MENU_BUTTON_ERASE_MIN + sSelectedFileIndex]->oMenuButtonState =
-                    MENU_BUTTON_STATE_ZOOM_OUT;
-                eraseButton->oMenuButtonActionPhase = ERASE_PHASE_MAIN;
-                sFadeOutText = TRUE;
-            }
-            break;
+    if (eraseButton->oMenuButtonActionPhase != ERASE_PHASE_MAIN) {
+        return;
     }
+    s32 file = eraseFileButtonID - MENU_BUTTON_ERASE_MIN;
+    if (save_file_exists(file)) {
+        play_sound(SOUND_MENU_CLICK_FILE_SELECT, gGlobalSoundSource);
+        sMainMenuButtons[eraseFileButtonID]->oMenuButtonState = MENU_BUTTON_STATE_ZOOM_IN;
+        sSelectedFileIndex = file;
+        eraseButton->oMenuButtonActionPhase = ERASE_PHASE_PROMPT;
+        sFadeOutText = TRUE;
+        sMainMenuTimer = 0;
+    } else {
+        play_sound(SOUND_MENU_CAMERA_BUZZ, gGlobalSoundSource);
+        sMainMenuButtons[eraseFileButtonID]->oMenuButtonState = MENU_BUTTON_STATE_ZOOM_IN_OUT;
+        if (sMainMenuTimer >= BUZZ_TIMER) {
+            sFadeOutText = TRUE;
+            sMainMenuTimer = 0;
+        }
+    }
+    queue_rumble_data(5, 80);
 }
 
 #undef BUZZ_TIMER
@@ -771,8 +776,7 @@ void check_erase_menu_clicked_buttons(struct Object *eraseButton) {
                         sMainMenuButtons[buttonID]->oMenuButtonState = MENU_BUTTON_STATE_ZOOM_IN_OUT;
                         sSelectedButtonID = buttonID;
                     }
-                }
-                else {
+                } else {
                     // Check if a file button is clicked to play an erase action
                     if (sMainMenuTimer >= ACTION_TIMER) {
                         erase_action_file_button(eraseButton, buttonID);
@@ -795,9 +799,9 @@ void check_erase_menu_clicked_buttons(struct Object *eraseButton) {
 #undef ACTION_TIMER
 
 #if MULTILANG
-    #define SOUND_BUTTON_Y 388
+#define SOUND_BUTTON_Y 388
 #else
-    #define SOUND_BUTTON_Y 0
+#define SOUND_BUTTON_Y 0
 #endif
 
 /**
@@ -806,49 +810,59 @@ void check_erase_menu_clicked_buttons(struct Object *eraseButton) {
 void render_sound_mode_menu_buttons(struct Object *soundModeButton) {
 #ifdef ENABLE_STEREO_HEADSET_EFFECTS
     // Stereo option button
-    sMainMenuButtons[MENU_BUTTON_STEREO] = spawn_object_rel_with_rot(
-        soundModeButton, MODEL_MAIN_MENU_GENERIC_BUTTON, bhvMenuButton,  533, SOUND_BUTTON_Y, -100, 0x0, -0x8000, 0x0);
+    sMainMenuButtons[MENU_BUTTON_STEREO] =
+        spawn_object_rel_with_rot(soundModeButton, MODEL_MAIN_MENU_GENERIC_BUTTON, bhvMenuButton, 533,
+                                  SOUND_BUTTON_Y, -100, 0x0, -0x8000, 0x0);
     sMainMenuButtons[MENU_BUTTON_STEREO]->oMenuButtonScale = MENU_BUTTON_SCALE;
     // Mono option button
-    sMainMenuButtons[MENU_BUTTON_MONO] = spawn_object_rel_with_rot(
-        soundModeButton, MODEL_MAIN_MENU_GENERIC_BUTTON, bhvMenuButton,    0, SOUND_BUTTON_Y, -100, 0x0, -0x8000, 0x0);
+    sMainMenuButtons[MENU_BUTTON_MONO] =
+        spawn_object_rel_with_rot(soundModeButton, MODEL_MAIN_MENU_GENERIC_BUTTON, bhvMenuButton, 0,
+                                  SOUND_BUTTON_Y, -100, 0x0, -0x8000, 0x0);
     sMainMenuButtons[MENU_BUTTON_MONO]->oMenuButtonScale = MENU_BUTTON_SCALE;
     // Headset option button
-    sMainMenuButtons[MENU_BUTTON_HEADSET] = spawn_object_rel_with_rot(
-        soundModeButton, MODEL_MAIN_MENU_GENERIC_BUTTON, bhvMenuButton, -533, SOUND_BUTTON_Y, -100, 0x0, -0x8000, 0x0);
+    sMainMenuButtons[MENU_BUTTON_HEADSET] =
+        spawn_object_rel_with_rot(soundModeButton, MODEL_MAIN_MENU_GENERIC_BUTTON, bhvMenuButton, -533,
+                                  SOUND_BUTTON_Y, -100, 0x0, -0x8000, 0x0);
     sMainMenuButtons[MENU_BUTTON_HEADSET]->oMenuButtonScale = MENU_BUTTON_SCALE;
 #else
     // Stereo option button
-    sMainMenuButtons[MENU_BUTTON_STEREO] = spawn_object_rel_with_rot(
-        soundModeButton, MODEL_MAIN_MENU_GENERIC_BUTTON, bhvMenuButton,  355, SOUND_BUTTON_Y, -100, 0x0, -0x8000, 0x0);
+    sMainMenuButtons[MENU_BUTTON_STEREO] =
+        spawn_object_rel_with_rot(soundModeButton, MODEL_MAIN_MENU_GENERIC_BUTTON, bhvMenuButton, 355,
+                                  SOUND_BUTTON_Y, -100, 0x0, -0x8000, 0x0);
     sMainMenuButtons[MENU_BUTTON_STEREO]->oMenuButtonScale = MENU_BUTTON_SCALE;
     // Mono option button
-    sMainMenuButtons[MENU_BUTTON_MONO] = spawn_object_rel_with_rot(
-        soundModeButton, MODEL_MAIN_MENU_GENERIC_BUTTON, bhvMenuButton, -355, SOUND_BUTTON_Y, -100, 0x0, -0x8000, 0x0);
+    sMainMenuButtons[MENU_BUTTON_MONO] =
+        spawn_object_rel_with_rot(soundModeButton, MODEL_MAIN_MENU_GENERIC_BUTTON, bhvMenuButton, -355,
+                                  SOUND_BUTTON_Y, -100, 0x0, -0x8000, 0x0);
     sMainMenuButtons[MENU_BUTTON_MONO]->oMenuButtonScale = MENU_BUTTON_SCALE;
 #endif
 
 #if MULTILANG
     // English option button
-    sMainMenuButtons[MENU_BUTTON_LANGUAGE_ENGLISH] = spawn_object_rel_with_rot(
-        soundModeButton, MODEL_MAIN_MENU_GENERIC_BUTTON, bhvMenuButton,  533, -111, -100, 0x0, -0x8000, 0x0);
+    sMainMenuButtons[MENU_BUTTON_LANGUAGE_ENGLISH] =
+        spawn_object_rel_with_rot(soundModeButton, MODEL_MAIN_MENU_GENERIC_BUTTON, bhvMenuButton, 533,
+                                  -111, -100, 0x0, -0x8000, 0x0);
     sMainMenuButtons[MENU_BUTTON_LANGUAGE_ENGLISH]->oMenuButtonScale = MENU_BUTTON_SCALE;
     // French option button
-    sMainMenuButtons[MENU_BUTTON_LANGUAGE_FRENCH] = spawn_object_rel_with_rot(
-        soundModeButton, MODEL_MAIN_MENU_GENERIC_BUTTON, bhvMenuButton,    0, -111, -100, 0x0, -0x8000, 0x0);
+    sMainMenuButtons[MENU_BUTTON_LANGUAGE_FRENCH] =
+        spawn_object_rel_with_rot(soundModeButton, MODEL_MAIN_MENU_GENERIC_BUTTON, bhvMenuButton, 0,
+                                  -111, -100, 0x0, -0x8000, 0x0);
     sMainMenuButtons[MENU_BUTTON_LANGUAGE_FRENCH]->oMenuButtonScale = MENU_BUTTON_SCALE;
     // German option button
-    sMainMenuButtons[MENU_BUTTON_LANGUAGE_GERMAN] = spawn_object_rel_with_rot(
-        soundModeButton, MODEL_MAIN_MENU_GENERIC_BUTTON, bhvMenuButton, -533, -111, -100, 0x0, -0x8000, 0x0);
+    sMainMenuButtons[MENU_BUTTON_LANGUAGE_GERMAN] =
+        spawn_object_rel_with_rot(soundModeButton, MODEL_MAIN_MENU_GENERIC_BUTTON, bhvMenuButton, -533,
+                                  -111, -100, 0x0, -0x8000, 0x0);
     sMainMenuButtons[MENU_BUTTON_LANGUAGE_GERMAN]->oMenuButtonScale = MENU_BUTTON_SCALE;
 
     // Return button
-    sMainMenuButtons[MENU_BUTTON_LANGUAGE_RETURN] = spawn_object_rel_with_rot(
-        soundModeButton, MODEL_MAIN_MENU_YELLOW_FILE_BUTTON, bhvMenuButton, 0, -533, -100, 0x0, -0x8000, 0x0);
+    sMainMenuButtons[MENU_BUTTON_LANGUAGE_RETURN] =
+        spawn_object_rel_with_rot(soundModeButton, MODEL_MAIN_MENU_YELLOW_FILE_BUTTON, bhvMenuButton, 0,
+                                  -533, -100, 0x0, -0x8000, 0x0);
     sMainMenuButtons[MENU_BUTTON_LANGUAGE_RETURN]->oMenuButtonScale = MENU_BUTTON_SCALE;
 #else
     // Zoom in current selection
-    sMainMenuButtons[MENU_BUTTON_SOUND_OPTION_MIN + sSoundMode]->oMenuButtonState = MENU_BUTTON_STATE_ZOOM_IN;
+    sMainMenuButtons[MENU_BUTTON_SOUND_OPTION_MIN + sSoundMode]->oMenuButtonState =
+        MENU_BUTTON_STATE_ZOOM_IN;
 #endif
 }
 
@@ -868,7 +882,8 @@ void check_sound_mode_menu_clicked_buttons(struct Object *soundModeButton) {
             if (check_clicked_button(buttonX, buttonY, 22.0f) == TRUE) {
                 // If sound mode button clicked, select it and define sound mode
                 // The check will always be true because of the group configured above (In JP & US)
-                if (buttonID >= MENU_BUTTON_SOUND_OPTION_MIN && buttonID < MENU_BUTTON_SOUND_OPTION_MAX) {
+                if (buttonID >= MENU_BUTTON_SOUND_OPTION_MIN
+                    && buttonID < MENU_BUTTON_SOUND_OPTION_MAX) {
                     if (soundModeButton->oMenuButtonActionPhase == SOUND_MODE_PHASE_MAIN) {
                         play_sound(SOUND_MENU_CLICK_FILE_SELECT, gGlobalSoundSource);
                         queue_rumble_data(5, 80);
@@ -885,7 +900,7 @@ void check_sound_mode_menu_clicked_buttons(struct Object *soundModeButton) {
 #if MULTILANG
                 // If language mode button clicked, select it and change language
                 if (buttonID == MENU_BUTTON_LANGUAGE_ENGLISH || buttonID == MENU_BUTTON_LANGUAGE_FRENCH
-                         || buttonID == MENU_BUTTON_LANGUAGE_GERMAN) {
+                    || buttonID == MENU_BUTTON_LANGUAGE_GERMAN) {
                     if (soundModeButton->oMenuButtonActionPhase == SOUND_MODE_PHASE_MAIN) {
                         play_sound(SOUND_MENU_CLICK_FILE_SELECT, gGlobalSoundSource);
                         sMainMenuButtons[buttonID]->oMenuButtonState = MENU_BUTTON_STATE_ZOOM_IN_OUT;
@@ -919,11 +934,12 @@ void load_main_menu_save_file(struct Object *fileButton, s32 fileNum) {
 }
 
 /**
- * Clears a section of sMainMenuButtons.
+ * Retire submenu buttons before their object slots can be reused.
  */
 void delete_menu_button_objects(s16 minID, s16 maxID) {
     for (s16 buttonID = minID; buttonID < maxID; buttonID++) {
         obj_mark_for_deletion(sMainMenuButtons[buttonID]);
+        sMainMenuButtons[buttonID] = NULL;
     }
 }
 
@@ -932,10 +948,18 @@ void delete_menu_button_objects(s16 minID, s16 maxID) {
  */
 void hide_submenu_buttons(s16 prevMenuButtonID) {
     switch (prevMenuButtonID) {
-        case MENU_BUTTON_SCORE:      delete_menu_button_objects(MENU_BUTTON_SCORE_MIN,  MENU_BUTTON_SCORE_MAX ); break;
-        case MENU_BUTTON_COPY:       delete_menu_button_objects(MENU_BUTTON_COPY_MIN,   MENU_BUTTON_COPY_MAX  ); break;
-        case MENU_BUTTON_ERASE:      delete_menu_button_objects(MENU_BUTTON_ERASE_MIN,  MENU_BUTTON_ERASE_MAX ); break;
-        case MENU_BUTTON_SOUND_MODE: delete_menu_button_objects(MENU_BUTTON_OPTION_MIN, MENU_BUTTON_OPTION_MAX); break;
+        case MENU_BUTTON_SCORE:
+            delete_menu_button_objects(MENU_BUTTON_SCORE_MIN, MENU_BUTTON_SCORE_MAX);
+            break;
+        case MENU_BUTTON_COPY:
+            delete_menu_button_objects(MENU_BUTTON_COPY_MIN, MENU_BUTTON_COPY_MAX);
+            break;
+        case MENU_BUTTON_ERASE:
+            delete_menu_button_objects(MENU_BUTTON_ERASE_MIN, MENU_BUTTON_ERASE_MAX);
+            break;
+        case MENU_BUTTON_SOUND_MODE:
+            delete_menu_button_objects(MENU_BUTTON_OPTION_MIN, MENU_BUTTON_OPTION_MAX);
+            break;
     }
 }
 
@@ -963,7 +987,7 @@ void load_menu_from_submenu(s16 prevMenuButtonID, s16 selectedButtonID, struct O
     // If the source button is in default state and the previous menu in full screen,
     // play zoom out sound and shrink previous menu
     if ((sourceButton->oMenuButtonState == MENU_BUTTON_STATE_DEFAULT)
-     && (sMainMenuButtons[prevMenuButtonID]->oMenuButtonState == MENU_BUTTON_STATE_FULLSCREEN)) {
+        && (sMainMenuButtons[prevMenuButtonID]->oMenuButtonState == MENU_BUTTON_STATE_FULLSCREEN)) {
         play_sound(SOUND_MENU_CAMERA_ZOOM_OUT, gGlobalSoundSource);
         sMainMenuButtons[prevMenuButtonID]->oMenuButtonState = MENU_BUTTON_STATE_SHRINKING;
         sCurrentMenuLevel = MENU_LAYER_MAIN;
@@ -996,12 +1020,11 @@ void load_erase_menu_from_submenu(s16 prevMenuButtonID, struct Object *sourceBut
     load_menu_from_submenu(prevMenuButtonID, MENU_BUTTON_ERASE, sourceButton);
 }
 
-
 static const Vec3s sSaveFileButtonInitPositions[] = {
     { -6400, 2800, 0 }, // SAVE_FILE_A
-    {  1500, 2800, 0 }, // SAVE_FILE_B
-    { -6400,    0, 0 }, // SAVE_FILE_C
-    {  1500,    0, 0 }, // SAVE_FILE_D
+    { 1500, 2800, 0 },  // SAVE_FILE_B
+    { -6400, 0, 0 },    // SAVE_FILE_C
+    { 1500, 0, 0 },     // SAVE_FILE_D
 };
 
 #ifdef INPUT_DISPLAY
@@ -1009,13 +1032,13 @@ static const s16 sInputMenuBottomButtonX[] = { -720, 3600, 7920 };
 #endif
 static const s16 sMainMenuBottomButtonX[] = { -4267, 0, 4267 };
 
-#define SPAWN_FILE_SELECT_FILE_BUTTON_INIT(saveFile)                                                                                            \
-    spawn_object_rel_with_rot(o, (save_file_exists(saveFile) ? MODEL_MAIN_MENU_MARIO_SAVE_BUTTON_FADE : MODEL_MAIN_MENU_MARIO_NEW_BUTTON_FADE), \
-                              bhvMenuButton,                                                                                                    \
-                              sSaveFileButtonInitPositions[saveFile][0],                                                                        \
-                              sSaveFileButtonInitPositions[saveFile][1],                                                                        \
-                              sSaveFileButtonInitPositions[saveFile][2],                                                                        \
-                              0x0, 0x0, 0x0)
+#define SPAWN_FILE_SELECT_FILE_BUTTON_INIT(saveFile)                                                   \
+    spawn_object_rel_with_rot(o,                                                                       \
+                              (save_file_exists(saveFile) ? MODEL_MAIN_MENU_MARIO_SAVE_BUTTON_FADE     \
+                                                          : MODEL_MAIN_MENU_MARIO_NEW_BUTTON_FADE),    \
+                              bhvMenuButton, sSaveFileButtonInitPositions[saveFile][0],                \
+                              sSaveFileButtonInitPositions[saveFile][1],                               \
+                              sSaveFileButtonInitPositions[saveFile][2], 0x0, 0x0, 0x0)
 
 /**
  * Menu Buttons Menu Manager Initial Action
@@ -1024,6 +1047,7 @@ static const s16 sMainMenuBottomButtonX[] = { -4267, 0, 4267 };
  * Unlike buttons on submenus, these are never hidden or recreated.
  */
 void bhv_menu_button_manager_init(void) {
+    bzero(sMainMenuButtons, sizeof(sMainMenuButtons));
     const s16 *buttonX = sMainMenuBottomButtonX;
 #ifdef INPUT_DISPLAY
     if (input_display_enabled()) {
@@ -1054,8 +1078,6 @@ void bhv_menu_button_manager_init(void) {
     sMainMenuButtons[MENU_BUTTON_ERASE] = spawn_object_rel_with_rot(
         o, MODEL_MAIN_MENU_RED_ERASE_BUTTON, bhvMenuButton, buttonX[2], -3500, 0, 0x0, 0x0, 0x0);
     sMainMenuButtons[MENU_BUTTON_ERASE]->oMenuButtonScale = 1.0f;
-    sMainMenuButtons[MENU_BUTTON_SOUND_MODE] = NULL;
-
     sTextBaseAlpha = 0;
 }
 
@@ -1118,61 +1140,143 @@ void check_main_menu_clicked_buttons(void) {
  * is loaded, and that checks what buttonID is clicked in the main menu.
  */
 void bhv_menu_button_manager_loop(void) {
+    if (sMenuSaveRetries && sClickPos[0] != -10000) {
+        for (s32 file = 0; file < NUM_SAVE_FILES; file++) {
+            if (sMenuSaveRetries & (1u << file)) {
+                retry_menu_save(file);
+            }
+        }
+    }
     switch (sSelectedButtonID) {
-        case MENU_BUTTON_NONE: check_main_menu_clicked_buttons(); break;
+        case MENU_BUTTON_NONE:
+            check_main_menu_clicked_buttons();
+            break;
 
-        case MENU_BUTTON_PLAY_FILE_A: load_main_menu_save_file(sMainMenuButtons[MENU_BUTTON_PLAY_FILE_A], 1); break;
-        case MENU_BUTTON_PLAY_FILE_B: load_main_menu_save_file(sMainMenuButtons[MENU_BUTTON_PLAY_FILE_B], 2); break;
-        case MENU_BUTTON_PLAY_FILE_C: load_main_menu_save_file(sMainMenuButtons[MENU_BUTTON_PLAY_FILE_C], 3); break;
-        case MENU_BUTTON_PLAY_FILE_D: load_main_menu_save_file(sMainMenuButtons[MENU_BUTTON_PLAY_FILE_D], 4); break;
+        case MENU_BUTTON_PLAY_FILE_A:
+            load_main_menu_save_file(sMainMenuButtons[MENU_BUTTON_PLAY_FILE_A], 1);
+            break;
+        case MENU_BUTTON_PLAY_FILE_B:
+            load_main_menu_save_file(sMainMenuButtons[MENU_BUTTON_PLAY_FILE_B], 2);
+            break;
+        case MENU_BUTTON_PLAY_FILE_C:
+            load_main_menu_save_file(sMainMenuButtons[MENU_BUTTON_PLAY_FILE_C], 3);
+            break;
+        case MENU_BUTTON_PLAY_FILE_D:
+            load_main_menu_save_file(sMainMenuButtons[MENU_BUTTON_PLAY_FILE_D], 4);
+            break;
 
-        case MENU_BUTTON_SCORE: check_score_menu_clicked_buttons(sMainMenuButtons[MENU_BUTTON_SCORE]); break;
-        case MENU_BUTTON_COPY:  check_copy_menu_clicked_buttons (sMainMenuButtons[MENU_BUTTON_COPY ]); break;
-        case MENU_BUTTON_ERASE: check_erase_menu_clicked_buttons(sMainMenuButtons[MENU_BUTTON_ERASE]); break;
+        case MENU_BUTTON_SCORE:
+            check_score_menu_clicked_buttons(sMainMenuButtons[MENU_BUTTON_SCORE]);
+            break;
+        case MENU_BUTTON_COPY:
+            check_copy_menu_clicked_buttons(sMainMenuButtons[MENU_BUTTON_COPY]);
+            break;
+        case MENU_BUTTON_ERASE:
+            check_erase_menu_clicked_buttons(sMainMenuButtons[MENU_BUTTON_ERASE]);
+            break;
 
-        case MENU_BUTTON_SCORE_FILE_A: exit_score_file_to_score_menu(sMainMenuButtons[MENU_BUTTON_SCORE_FILE_A], MENU_BUTTON_SCORE); break;
-        case MENU_BUTTON_SCORE_FILE_B: exit_score_file_to_score_menu(sMainMenuButtons[MENU_BUTTON_SCORE_FILE_B], MENU_BUTTON_SCORE); break;
-        case MENU_BUTTON_SCORE_FILE_C: exit_score_file_to_score_menu(sMainMenuButtons[MENU_BUTTON_SCORE_FILE_C], MENU_BUTTON_SCORE); break;
-        case MENU_BUTTON_SCORE_FILE_D: exit_score_file_to_score_menu(sMainMenuButtons[MENU_BUTTON_SCORE_FILE_D], MENU_BUTTON_SCORE); break;
+        case MENU_BUTTON_SCORE_FILE_A:
+            exit_score_file_to_score_menu(sMainMenuButtons[MENU_BUTTON_SCORE_FILE_A],
+                                          MENU_BUTTON_SCORE);
+            break;
+        case MENU_BUTTON_SCORE_FILE_B:
+            exit_score_file_to_score_menu(sMainMenuButtons[MENU_BUTTON_SCORE_FILE_B],
+                                          MENU_BUTTON_SCORE);
+            break;
+        case MENU_BUTTON_SCORE_FILE_C:
+            exit_score_file_to_score_menu(sMainMenuButtons[MENU_BUTTON_SCORE_FILE_C],
+                                          MENU_BUTTON_SCORE);
+            break;
+        case MENU_BUTTON_SCORE_FILE_D:
+            exit_score_file_to_score_menu(sMainMenuButtons[MENU_BUTTON_SCORE_FILE_D],
+                                          MENU_BUTTON_SCORE);
+            break;
 
-        case MENU_BUTTON_SCORE_RETURN:     return_to_main_menu         (MENU_BUTTON_SCORE, sMainMenuButtons[MENU_BUTTON_SCORE_RETURN    ]); break;
-        case MENU_BUTTON_SCORE_COPY_FILE:  load_copy_menu_from_submenu (MENU_BUTTON_SCORE, sMainMenuButtons[MENU_BUTTON_SCORE_COPY_FILE ]); break;
-        case MENU_BUTTON_SCORE_ERASE_FILE: load_erase_menu_from_submenu(MENU_BUTTON_SCORE, sMainMenuButtons[MENU_BUTTON_SCORE_ERASE_FILE]); break;
+        case MENU_BUTTON_SCORE_RETURN:
+            return_to_main_menu(MENU_BUTTON_SCORE, sMainMenuButtons[MENU_BUTTON_SCORE_RETURN]);
+            break;
+        case MENU_BUTTON_SCORE_COPY_FILE:
+            load_copy_menu_from_submenu(MENU_BUTTON_SCORE,
+                                        sMainMenuButtons[MENU_BUTTON_SCORE_COPY_FILE]);
+            break;
+        case MENU_BUTTON_SCORE_ERASE_FILE:
+            load_erase_menu_from_submenu(MENU_BUTTON_SCORE,
+                                         sMainMenuButtons[MENU_BUTTON_SCORE_ERASE_FILE]);
+            break;
 
-        case MENU_BUTTON_COPY_FILE_A: break;
-        case MENU_BUTTON_COPY_FILE_B: break;
-        case MENU_BUTTON_COPY_FILE_C: break;
-        case MENU_BUTTON_COPY_FILE_D: break;
+        case MENU_BUTTON_COPY_FILE_A:
+            break;
+        case MENU_BUTTON_COPY_FILE_B:
+            break;
+        case MENU_BUTTON_COPY_FILE_C:
+            break;
+        case MENU_BUTTON_COPY_FILE_D:
+            break;
 
-        case MENU_BUTTON_COPY_RETURN:      return_to_main_menu         (MENU_BUTTON_COPY, sMainMenuButtons[MENU_BUTTON_COPY_RETURN     ]); break;
-        case MENU_BUTTON_COPY_CHECK_SCORE: load_score_menu_from_submenu(MENU_BUTTON_COPY, sMainMenuButtons[MENU_BUTTON_COPY_CHECK_SCORE]); break;
-        case MENU_BUTTON_COPY_ERASE_FILE:  load_erase_menu_from_submenu(MENU_BUTTON_COPY, sMainMenuButtons[MENU_BUTTON_COPY_ERASE_FILE ]); break;
+        case MENU_BUTTON_COPY_RETURN:
+            return_to_main_menu(MENU_BUTTON_COPY, sMainMenuButtons[MENU_BUTTON_COPY_RETURN]);
+            break;
+        case MENU_BUTTON_COPY_CHECK_SCORE:
+            load_score_menu_from_submenu(MENU_BUTTON_COPY,
+                                         sMainMenuButtons[MENU_BUTTON_COPY_CHECK_SCORE]);
+            break;
+        case MENU_BUTTON_COPY_ERASE_FILE:
+            load_erase_menu_from_submenu(MENU_BUTTON_COPY,
+                                         sMainMenuButtons[MENU_BUTTON_COPY_ERASE_FILE]);
+            break;
 
-        case MENU_BUTTON_ERASE_FILE_A: break;
-        case MENU_BUTTON_ERASE_FILE_B: break;
-        case MENU_BUTTON_ERASE_FILE_C: break;
-        case MENU_BUTTON_ERASE_FILE_D: break;
+        case MENU_BUTTON_ERASE_FILE_A:
+            break;
+        case MENU_BUTTON_ERASE_FILE_B:
+            break;
+        case MENU_BUTTON_ERASE_FILE_C:
+            break;
+        case MENU_BUTTON_ERASE_FILE_D:
+            break;
 
-        case MENU_BUTTON_ERASE_RETURN:      return_to_main_menu         (MENU_BUTTON_ERASE, sMainMenuButtons[MENU_BUTTON_ERASE_RETURN     ]); break;
-        case MENU_BUTTON_ERASE_CHECK_SCORE: load_score_menu_from_submenu(MENU_BUTTON_ERASE, sMainMenuButtons[MENU_BUTTON_ERASE_CHECK_SCORE]); break;
-        case MENU_BUTTON_ERASE_COPY_FILE:   load_copy_menu_from_submenu (MENU_BUTTON_ERASE, sMainMenuButtons[MENU_BUTTON_ERASE_COPY_FILE  ]); break;
+        case MENU_BUTTON_ERASE_RETURN:
+            return_to_main_menu(MENU_BUTTON_ERASE, sMainMenuButtons[MENU_BUTTON_ERASE_RETURN]);
+            break;
+        case MENU_BUTTON_ERASE_CHECK_SCORE:
+            load_score_menu_from_submenu(MENU_BUTTON_ERASE,
+                                         sMainMenuButtons[MENU_BUTTON_ERASE_CHECK_SCORE]);
+            break;
+        case MENU_BUTTON_ERASE_COPY_FILE:
+            load_copy_menu_from_submenu(MENU_BUTTON_ERASE,
+                                        sMainMenuButtons[MENU_BUTTON_ERASE_COPY_FILE]);
+            break;
 
-        case MENU_BUTTON_SOUND_MODE: check_sound_mode_menu_clicked_buttons(sMainMenuButtons[MENU_BUTTON_SOUND_MODE]); break;
+        case MENU_BUTTON_SOUND_MODE:
+            check_sound_mode_menu_clicked_buttons(sMainMenuButtons[MENU_BUTTON_SOUND_MODE]);
+            break;
 
 #if MULTILANG
-        case MENU_BUTTON_LANGUAGE_RETURN: return_to_main_menu(MENU_BUTTON_SOUND_MODE, sMainMenuButtons[MENU_BUTTON_LANGUAGE_RETURN]); break;
+        case MENU_BUTTON_LANGUAGE_RETURN:
+            return_to_main_menu(MENU_BUTTON_SOUND_MODE, sMainMenuButtons[MENU_BUTTON_LANGUAGE_RETURN]);
+            break;
 #endif
         // STEREO, MONO and HEADSET buttons are undefined so they can be selected without
         // exiting the Options menu, as a result they added a return button
-        case MENU_BUTTON_STEREO:  return_to_main_menu(MENU_BUTTON_SOUND_MODE, sMainMenuButtons[MENU_BUTTON_STEREO ]); break;
-        case MENU_BUTTON_MONO:    return_to_main_menu(MENU_BUTTON_SOUND_MODE, sMainMenuButtons[MENU_BUTTON_MONO   ]); break;
+        case MENU_BUTTON_STEREO:
+            return_to_main_menu(MENU_BUTTON_SOUND_MODE, sMainMenuButtons[MENU_BUTTON_STEREO]);
+            break;
+        case MENU_BUTTON_MONO:
+            return_to_main_menu(MENU_BUTTON_SOUND_MODE, sMainMenuButtons[MENU_BUTTON_MONO]);
+            break;
 #ifdef ENABLE_STEREO_HEADSET_EFFECTS
-        case MENU_BUTTON_HEADSET: return_to_main_menu(MENU_BUTTON_SOUND_MODE, sMainMenuButtons[MENU_BUTTON_HEADSET]); break;
+        case MENU_BUTTON_HEADSET:
+            return_to_main_menu(MENU_BUTTON_SOUND_MODE, sMainMenuButtons[MENU_BUTTON_HEADSET]);
+            break;
 #endif
     }
 
     sClickPos[0] = -10000;
     sClickPos[1] = -10000;
+}
+
+static s32 viewing_file_scores(void) {
+    return sSelectedButtonID >= MENU_BUTTON_SCORE_FILE_A
+           && sSelectedButtonID <= MENU_BUTTON_SCORE_FILE_D;
 }
 
 /**
@@ -1181,9 +1285,7 @@ void bhv_menu_button_manager_loop(void) {
  */
 void handle_cursor_button_input(void) {
     // If scoring a file, pressing A just changes the coin score mode.
-    if (sSelectedButtonID == MENU_BUTTON_SCORE_FILE_A || sSelectedButtonID == MENU_BUTTON_SCORE_FILE_B
-        || sSelectedButtonID == MENU_BUTTON_SCORE_FILE_C
-        || sSelectedButtonID == MENU_BUTTON_SCORE_FILE_D) {
+    if (viewing_file_scores()) {
         if (gPlayer1Controller->buttonPressed & (B_BUTTON | START_BUTTON | Z_TRIG)) {
             sClickPos[0] = sCursorPos[0];
             sClickPos[1] = sCursorPos[1];
@@ -1193,8 +1295,11 @@ void handle_cursor_button_input(void) {
             play_sound(SOUND_MENU_CLICK_FILE_SELECT, gGlobalSoundSource);
         }
     } else { // If cursor is clicked
-        if (gPlayer1Controller->buttonPressed
-            & (A_BUTTON | B_BUTTON | START_BUTTON)) {
+        if (gPlayer1Controller->buttonPressed & (A_BUTTON | B_BUTTON | START_BUTTON)) {
+            // Later clicks during file opening cannot replace the accepted input sample.
+            if (sSelectedButtonID == MENU_BUTTON_NONE) {
+                game_options_keyboard_note_click();
+            }
             sClickPos[0] = sCursorPos[0];
             sClickPos[1] = sCursorPos[1];
             sCursorClickingTimer = 1;
@@ -1208,12 +1313,6 @@ void handle_cursor_button_input(void) {
 void handle_controller_cursor_input(void) {
     s16 rawStickX = gPlayer1Controller->rawStickX;
     s16 rawStickY = gPlayer1Controller->rawStickY;
-    if (game_options_get(GO_MENU_NAVIGATION) == 1) {
-        rawStickX = rawStickY = 0;
-    }
-    u16 dpad = game_options_menu_dpad(gPlayer1Controller->buttonDown);
-    rawStickX += ((dpad & R_JPAD) ? 64 : 0) - ((dpad & L_JPAD) ? 64 : 0);
-    rawStickY += ((dpad & U_JPAD) ? 64 : 0) - ((dpad & D_JPAD) ? 64 : 0);
 
     // Handle deadzone
     if (rawStickY > -2 && rawStickY < 2) {
@@ -1253,16 +1352,22 @@ void handle_controller_cursor_input(void) {
  * to be usable on the file select.
  */
 void print_menu_cursor(void) {
-    handle_controller_cursor_input();
-    create_dl_translation_matrix(MENU_MTX_PUSH, sCursorPos[0] + 160.0f - 5.0, sCursorPos[1] + 120.0f - 25.0, 0.0f);
-    // Get the right graphic to use for the cursor.
-    if (sCursorClickingTimer == 0)
-        // Idle
-        gSPDisplayList(gDisplayListHead++, dl_menu_idle_hand);
-    if (sCursorClickingTimer != 0)
-        // Grabbing
-        gSPDisplayList(gDisplayListHead++, dl_menu_grabbing_hand);
-    gSPPopMatrix(gDisplayListHead++, G_MTX_MODELVIEW);
+    if (viewing_file_scores()) {
+        // The score sheet only uses buttons. Keep the hand off the table and remember its position.
+        if (sCursorClickingTimer == 0) {
+            handle_cursor_button_input();
+        }
+    } else {
+        handle_controller_cursor_input();
+        create_dl_translation_matrix(MENU_MTX_PUSH, sCursorPos[0] + 155.0f, sCursorPos[1] + 95.0f,
+                                     0.0f);
+        if (sCursorClickingTimer == 0) {
+            gSPDisplayList(gDisplayListHead++, dl_menu_idle_hand);
+        } else {
+            gSPDisplayList(gDisplayListHead++, dl_menu_grabbing_hand);
+        }
+        gSPPopMatrix(gDisplayListHead++, G_MTX_MODELVIEW);
+    }
     if (sCursorClickingTimer != 0) {
         sCursorClickingTimer++; // This is a very strange way to implement a timer? It counts up and
                                 // then resets to 0 instead of just counting down to 0.
@@ -1319,8 +1424,7 @@ void print_save_file_star_count(s8 fileIndex, s16 x, s16 y) {
     s8 offset = 0;
 
     if (save_file_exists(fileIndex)) {
-        s16 starCount = save_file_get_total_star_count(fileIndex,
-                                                       COURSE_NUM_TO_INDEX(COURSE_MIN),
+        s16 starCount = save_file_get_total_star_count(fileIndex, COURSE_NUM_TO_INDEX(COURSE_MIN),
                                                        COURSE_NUM_TO_INDEX(COURSE_MAX));
         // Print star icon
         print_hud_lut_string(HUD_LUT_GLOBAL, x, y, starIcon);
@@ -1349,8 +1453,8 @@ void print_save_file_star_count(s8 fileIndex, s16 x, s16 y) {
 #define COPY_X get_str_x_pos_from_center(BOTTOM_MENU_CENTER_X, textCopy, 10.0f)
 #define ERASE_X get_str_x_pos_from_center(BOTTOM_MENU_CENTER_X + 62, textErase, 10.0f)
 #define SAVEFILE_X1 92
-#define SAVEFILE_X2  209
-#define MARIOTEXT_X1  92
+#define SAVEFILE_X2 209
+#define MARIOTEXT_X1 92
 #define MARIOTEXT_X2 207
 
 /**
@@ -1388,8 +1492,7 @@ void print_main_menu_strings(void) {
     gSPDisplayList(gDisplayListHead++, dl_menu_ia8_text_end);
 }
 
-
-#define CHECK_FILE_X   95
+#define CHECK_FILE_X 95
 #define NOSAVE_DATA_X1 99
 
 /**
@@ -1407,8 +1510,8 @@ void score_menu_display_message(s8 messageID) {
     }
 }
 
-#define RETURN_X      44
-#define COPYFILE_X1  135
+#define RETURN_X 44
+#define COPYFILE_X1 135
 #define ERASEFILE_X1 231
 
 #define FADEOUT_TIMER 20
@@ -1459,8 +1562,8 @@ void print_score_menu_strings(void) {
     gSPDisplayList(gDisplayListHead++, dl_menu_ia8_text_end);
 }
 
-#define NOFILE_COPY_X  119
-#define COPY_FILE_X    104
+#define NOFILE_COPY_X 119
+#define COPY_FILE_X 104
 #define COPYIT_WHERE_X 109
 #define NOSAVE_DATA_X2 101
 #define COPYCOMPLETE_X 110
@@ -1512,8 +1615,7 @@ void copy_menu_update_message(void) {
             }
             break;
         case COPY_PHASE_COPY_WHERE:
-            if (sMainMenuTimer == FADEOUT_TIMER
-                && sStatusMessageID == COPY_MSG_SAVE_EXISTS) {
+            if (sMainMenuTimer == FADEOUT_TIMER && sStatusMessageID == COPY_MSG_SAVE_EXISTS) {
                 sFadeOutText = TRUE;
             }
             if (update_text_fade_out() == TRUE) {
@@ -1576,20 +1678,7 @@ void print_copy_menu_strings(void) {
     gSPDisplayList(gDisplayListHead++, dl_menu_ia8_text_end);
 }
 
-#define CURSOR_X (x + 70)
-#define MENU_ERASE_YES_MIN_X 140
-#define MENU_ERASE_YES_MAX_X 169
-
-#define MENU_ERASE_YES_NO_MIN_Y 191
-#define MENU_ERASE_YES_NO_MAX_Y 210
-    #define MENU_ERASE_NO_MIN_X 189
-    #define MENU_ERASE_NO_MAX_X 218
-
-#ifdef VERSION_EU
-#define ERASE_HOLD_FRAMES 50
-#else
-#define ERASE_HOLD_FRAMES 60
-#endif
+#define ERASE_HOLD_FRAMES (gPal50 ? 50 : 60)
 
 static struct {
     s32 file;
@@ -1597,6 +1686,8 @@ static struct {
     u32 heldFrames;
     s32 sampled;
     s32 armed;
+    s32 yes;
+    s32 failed;
 } sEraseHold;
 
 static s32 erase_hold_update(s32 eligible) {
@@ -1625,95 +1716,124 @@ static s32 erase_hold_update(s32 eligible) {
     return FALSE;
 }
 
-/**
- * Prints the "YES NO" prompt and checks if one of the prompts are hovered to do it's functions.
- */
-void print_erase_menu_prompt(s16 x, s16 y) {
-    s16 colorFade = gGlobalTimer << 12;
-
-    s16 cursorX = sCursorPos[0] + CURSOR_X;
-    s16 cursorY = sCursorPos[1] + 120.0f;
-
-    if (cursorX < MENU_ERASE_YES_MAX_X && cursorX >= MENU_ERASE_YES_MIN_X &&
-        cursorY < MENU_ERASE_YES_NO_MAX_Y && cursorY >= MENU_ERASE_YES_NO_MIN_Y) {
-        // Fade "YES" string color but keep "NO" gray
-        sYesNoColor[0] = sins(colorFade) * 50.0f + 205.0f;
-        sYesNoColor[1] = 150;
-        sEraseYesNoHoverState = MENU_ERASE_HOVER_YES;
-    } else if (cursorX < MENU_ERASE_NO_MAX_X && cursorX >= MENU_ERASE_NO_MIN_X
-        && cursorY < MENU_ERASE_YES_NO_MAX_Y && cursorY >= MENU_ERASE_YES_NO_MIN_Y) {
-        // Fade "NO" string color but keep "YES" gray
-        sYesNoColor[0] = 150;
-        sYesNoColor[1] = sins(colorFade) * 50.0f + 205.0f;
-        sEraseYesNoHoverState = MENU_ERASE_HOVER_NO;
-    } else {
-        // Don't fade both strings and keep them gray
-        sYesNoColor[0] = 150;
-        sYesNoColor[1] = 150;
-        sEraseYesNoHoverState = MENU_ERASE_HOVER_NONE;
+// The dialog owns controller input until it closes.
+static void update_erase_prompt(void) {
+    struct Object *erase = sMainMenuButtons[MENU_BUTTON_ERASE];
+    if (erase->oMenuButtonActionPhase != ERASE_PHASE_PROMPT) {
+        return;
     }
-    s32 cancel = (gPlayer1Controller->buttonPressed & (B_BUTTON | START_BUTTON)) != 0;
-    s32 eraseConfirmed = erase_hold_update(sEraseYesNoHoverState == MENU_ERASE_HOVER_YES && !cancel);
-    if (eraseConfirmed || cancel || sCursorClickingTimer == 2) {
-        if (eraseConfirmed) {
-            if (!save_file_try_erase(sSelectedFileIndex)) {
-                play_sound(SOUND_MENU_CAMERA_BUZZ, gGlobalSoundSource);
-                queue_rumble_data(5, 80);
-            } else {
-                play_sound(SOUND_MARIO_WAAAOOOW, gGlobalSoundSource);
-                queue_rumble_data(5, 80);
-                sMainMenuButtons[MENU_BUTTON_ERASE]->oMenuButtonActionPhase = ERASE_PHASE_MARIO_ERASED;
-                sFadeOutText = TRUE;
-                sMainMenuTimer = 0;
-                sMainMenuButtons[MENU_BUTTON_ERASE_MIN + sSelectedFileIndex]->header.gfx.sharedChild =
-                    gLoadedGraphNodes[MODEL_MAIN_MENU_MARIO_NEW_BUTTON_FADE];
-                sMainMenuButtons[sSelectedFileIndex]->header.gfx.sharedChild =
-                    gLoadedGraphNodes[MODEL_MAIN_MENU_MARIO_NEW_BUTTON_FADE];
-                sEraseYesNoHoverState = MENU_ERASE_HOVER_NONE;
-            }
-            // ..and is hovering "NO", return back to main phase
-        } else if (cancel || sEraseYesNoHoverState == MENU_ERASE_HOVER_NO) {
-            play_sound(SOUND_MENU_CLICK_FILE_SELECT, gGlobalSoundSource);
-            queue_rumble_data(5, 80);
-            sMainMenuButtons[MENU_BUTTON_ERASE_MIN + sSelectedFileIndex]->oMenuButtonState =
-                MENU_BUTTON_STATE_ZOOM_OUT;
-            sMainMenuButtons[MENU_BUTTON_ERASE]->oMenuButtonActionPhase = ERASE_PHASE_MAIN;
-            sFadeOutText = TRUE;
-            sMainMenuTimer = 0;
-            sEraseYesNoHoverState = MENU_ERASE_HOVER_NONE;
+
+    s32 pressed = gPlayer1Controller->buttonPressed;
+    s32 stick = gPlayer1Controller->rawStickX;
+    if (stick > 30 || (pressed & R_JPAD)) {
+        sEraseHold.yes = FALSE;
+    } else if (stick < -30 || (pressed & L_JPAD)) {
+        sEraseHold.yes = TRUE;
+    }
+
+    s32 cancel = (pressed & (B_BUTTON | START_BUTTON)) || (!sEraseHold.yes && (pressed & A_BUTTON));
+    s32 confirmed = erase_hold_update(sEraseHold.yes && !cancel);
+    if (!confirmed && !cancel) {
+        return;
+    }
+
+    struct Object *file = sMainMenuButtons[MENU_BUTTON_ERASE_MIN + sSelectedFileIndex];
+    queue_rumble_data(5, 80);
+    if (cancel) {
+        if (!save_file_exists(sSelectedFileIndex)) {
+            retry_menu_save(sSelectedFileIndex);
         }
+        play_sound(SOUND_MENU_CLICK_FILE_SELECT, gGlobalSoundSource);
+        // A quick cancellation can reverse the zoom before it reaches full size.
+        if (file->oMenuButtonState == MENU_BUTTON_STATE_ZOOM_IN) {
+            file->oMenuButtonTimer = 10 - file->oMenuButtonTimer;
+        }
+        file->oMenuButtonState = MENU_BUTTON_STATE_ZOOM_OUT;
+        erase->oMenuButtonActionPhase = ERASE_PHASE_MAIN;
+        sStatusMessageID = ERASE_MSG_MAIN_TEXT;
+    } else {
+        // After a partial save, retry only the outstanding writes.
+        s32 complete = save_file_exists(sSelectedFileIndex) ? save_file_try_erase(sSelectedFileIndex)
+                                                            : save_file_do_save(sSelectedFileIndex);
+        if (!save_file_exists(sSelectedFileIndex)) {
+            file->header.gfx.sharedChild = gLoadedGraphNodes[MODEL_MAIN_MENU_MARIO_NEW_BUTTON_FADE];
+            sMainMenuButtons[sSelectedFileIndex]->header.gfx.sharedChild = file->header.gfx.sharedChild;
+        }
+        if (!complete) {
+            play_sound(SOUND_MENU_CAMERA_BUZZ, gGlobalSoundSource);
+            sEraseHold.failed = TRUE;
+            return;
+        }
+        play_sound(SOUND_MARIO_WAAAOOOW, gGlobalSoundSource);
+        erase->oMenuButtonActionPhase = ERASE_PHASE_MARIO_ERASED;
+        sStatusMessageID = ERASE_MSG_MARIO_ERASED;
     }
+    sMainMenuTimer = 0;
+    sTextFadeAlpha = 0;
+    sFadeOutText = FALSE;
+}
 
-    // Print "YES NO" strings
-    gSPDisplayList(gDisplayListHead++, dl_ia_text_begin);
-    gDPSetEnvColor(gDisplayListHead++, sYesNoColor[0], sYesNoColor[0], sYesNoColor[0], sTextBaseAlpha);
-    print_generic_string(x + 56, y, LANGUAGE_ARRAY(textYes));
-    gDPSetEnvColor(gDisplayListHead++, sYesNoColor[1], sYesNoColor[1], sYesNoColor[1], sTextBaseAlpha);
-    print_generic_string(x + 98, y, LANGUAGE_ARRAY(textNo));
-    char progress[] = "Hold A on YES: 0 / 2 seconds";
+static void draw_erase_prompt(void) {
+    char title[] = "Erase File A?";
+    title[sizeof("Erase File ") - 1] += sSelectedFileIndex;
+    s32 choiceX = sEraseHold.yes ? 124 : 196;
     u32 elapsed = sEraseHold.heldFrames ? sEraseHold.heldFrames - 1 : 0;
-    progress[15] = '0' + elapsed * 2 / ERASE_HOLD_FRAMES;
-    gDPSetEnvColor(gDisplayListHead++, 255, 255, 255, sTextBaseAlpha);
-    player_stats_menu_text(70, y - 22, progress);
+    s32 progress = 144 * elapsed / ERASE_HOLD_FRAMES;
+
+    gSPDisplayList(gDisplayListHead++, dl_shade_screen_begin);
+    gDPSetPrimColor(gDisplayListHead++, 0, 0, 0, 0, 0, 145);
+    gDPFillRectangle(gDisplayListHead++, GFX_DIMENSIONS_RECT_FROM_LEFT_EDGE(0), 0,
+                     GFX_DIMENSIONS_RECT_FROM_RIGHT_EDGE(0), SCREEN_HEIGHT);
+    gDPSetPrimColor(gDisplayListHead++, 0, 0, 42, 14, 14, 255);
+    gDPFillRectangle(gDisplayListHead++, 50, 62, 270, 178);
+    gDPSetPrimColor(gDisplayListHead++, 0, 0, 108, 62, 54, 255);
+    gDPFillRectangle(gDisplayListHead++, 88, 117, 232, 121);
+    gDPSetPrimColor(gDisplayListHead++, 0, 0, 255, 215, 70, 255);
+    if (progress > 0) {
+        gDPFillRectangle(gDisplayListHead++, 88, 117, 88 + progress, 121);
+    }
+    gDPFillRectangle(gDisplayListHead++, choiceX - 14, 147, choiceX + 14, 149);
+    gSPDisplayList(gDisplayListHead++, dl_shade_screen_end);
+
+    gSPDisplayList(gDisplayListHead++, dl_ia_text_begin);
+    gDPSetEnvColor(gDisplayListHead++, 255, 255, 255, 255);
+    const char *heading = title;
+    if (sEraseHold.failed) {
+        heading =
+            save_file_exists(sSelectedFileIndex) ? "Erase failed. Retry?" : "File erased. Retry save?";
+    }
+    player_stats_menu_text_centered(160, 154, heading);
+    player_stats_menu_text_centered(
+        160, 132,
+        sEraseHold.yes && !sEraseHold.armed ? "Release A first." : "Hold A on Yes for 2 seconds.");
+    player_stats_menu_text_centered(sEraseHold.yes ? 196 : 124, 95, sEraseHold.yes ? "No" : "Yes");
+    gDPSetEnvColor(gDisplayListHead++, 255, 215, 70, 255);
+    player_stats_menu_text_centered(choiceX, 95, sEraseHold.yes ? "Yes" : "No");
+    gDPSetEnvColor(gDisplayListHead++, 228, 194, 182, 255);
+    player_stats_menu_text_centered(160, 71, "B to cancel");
     gSPDisplayList(gDisplayListHead++, dl_ia_text_end);
+}
+
+static s32 erase_prompt_active(void) {
+    return sSelectedButtonID == MENU_BUTTON_ERASE
+           && sMainMenuButtons[MENU_BUTTON_ERASE]->oMenuButtonActionPhase == ERASE_PHASE_PROMPT;
 }
 
 // MARIO_ERASED_VAR is the value there the letter "A" is, it works like this:
 //   US and EU   ---    JP
 // M a r i o   A --- マ リ オ Ａ
 // 0 1 2 3 4 5 6 --- 0 1 2 3
-#define ERASE_FILE_X      98
-#define NOSAVE_DATA_X3   100
-#define MARIO_ERASED_VAR   6
-#define MARIO_ERASED_X   100
-#define SAVE_EXISTS_X2   100
+#define ERASE_FILE_X 98
+#define NOSAVE_DATA_X3 100
+#define MARIO_ERASED_VAR 6
+#define MARIO_ERASED_X 100
+#define SAVE_EXISTS_X2 100
 
 /**
  * Defines IDs for the top message of the erase menu and displays it if the ID is called in messageID.
  */
 void erase_menu_display_message(s8 messageID) {
     unsigned char textEraseFile[] = { TEXT_ERASE_FILE };
-    unsigned char textSure[] = { TEXT_SURE };
     unsigned char textNoSavedDataExists[] = { TEXT_NO_SAVED_DATA_EXISTS };
     unsigned char textMarioAJustErased[] = { TEXT_FILE_MARIO_A_JUST_ERASED };
     unsigned char textSavedDataExists[] = { TEXT_SAVED_DATA_EXISTS };
@@ -1723,8 +1843,7 @@ void erase_menu_display_message(s8 messageID) {
             print_hud_lut_string_fade(HUD_LUT_DIFF, ERASE_FILE_X, 35, LANGUAGE_ARRAY(textEraseFile));
             break;
         case ERASE_MSG_PROMPT:
-            print_generic_string_fade(90, 190, LANGUAGE_ARRAY(textSure));
-            print_erase_menu_prompt(90, 190); // YES NO, has functions for it too
+            // Render the confirmation above the entire file grid.
             break;
         case ERASE_MSG_NOSAVE_EXISTS:
             print_generic_string_fade(NOSAVE_DATA_X3, 190, LANGUAGE_ARRAY(textNoSavedDataExists));
@@ -1745,8 +1864,7 @@ void erase_menu_display_message(s8 messageID) {
 void erase_menu_update_message(void) {
     switch (sMainMenuButtons[MENU_BUTTON_ERASE]->oMenuButtonActionPhase) {
         case ERASE_PHASE_MAIN:
-            if (sMainMenuTimer == FADEOUT_TIMER
-                && sStatusMessageID == ERASE_MSG_NOSAVE_EXISTS) {
+            if (sMainMenuTimer == FADEOUT_TIMER && sStatusMessageID == ERASE_MSG_NOSAVE_EXISTS) {
                 sFadeOutText = TRUE;
             }
             if (update_text_fade_out() == TRUE) {
@@ -1759,11 +1877,8 @@ void erase_menu_update_message(void) {
             break;
         case ERASE_PHASE_PROMPT:
             if (update_text_fade_out() == TRUE) {
-                if (sStatusMessageID != ERASE_MSG_PROMPT) {
-                    sStatusMessageID = ERASE_MSG_PROMPT;
-                }
-                sCursorPos[0] = 43.0f;
-                sCursorPos[1] = 80.0f;
+                sStatusMessageID = ERASE_MSG_PROMPT;
+                bzero(&sEraseHold, sizeof(sEraseHold));
             }
             break;
         case ERASE_PHASE_MARIO_ERASED:
@@ -1782,7 +1897,7 @@ void erase_menu_update_message(void) {
 }
 
 #define VIEWSCORE_X2 127
-#define COPYFILE_X2  233
+#define COPYFILE_X2 233
 
 /**
  * Prints erase menu strings that shows on the red background menu screen.
@@ -1824,11 +1939,11 @@ void print_erase_menu_strings(void) {
 }
 
 #if MULTILANG
-    #define SOUND_HUD_X 96
-    #define SOUND_HUD_Y 141
+#define SOUND_HUD_X 96
+#define SOUND_HUD_Y 141
 #else
-    #define SOUND_HUD_X 47
-    #define SOUND_HUD_Y 87
+#define SOUND_HUD_X 47
+#define SOUND_HUD_Y 87
 #endif
 
 /**
@@ -1865,8 +1980,8 @@ void print_sound_mode_menu_strings(void) {
             gDPSetEnvColor(gDisplayListHead++, 0, 0, 0, sTextBaseAlpha);
         }
         print_generic_string(
-            get_str_x_pos_from_center(textX, LANGUAGE_ARRAY(textSoundModes[mode]), 10.0f),
-            SOUND_HUD_Y, LANGUAGE_ARRAY(textSoundModes[mode]));
+            get_str_x_pos_from_center(textX, LANGUAGE_ARRAY(textSoundModes[mode]), 10.0f), SOUND_HUD_Y,
+            LANGUAGE_ARRAY(textSoundModes[mode]));
     }
 
 #if MULTILANG
@@ -1877,9 +1992,8 @@ void print_sound_mode_menu_strings(void) {
         } else {
             gDPSetEnvColor(gDisplayListHead++, 0, 0, 0, sTextBaseAlpha);
         }
-        print_generic_string(
-            get_str_x_pos_from_center(textX, textLanguage[mode], 10.0f),
-            72, textLanguage[mode]);
+        print_generic_string(get_str_x_pos_from_center(textX, textLanguage[mode], 10.0f), 72,
+                             textLanguage[mode]);
     }
 
     gDPSetEnvColor(gDisplayListHead++, 255, 255, 255, sTextBaseAlpha);
@@ -1905,14 +2019,17 @@ void print_score_file_castle_secret_stars(s8 fileIndex, s16 x, s16 y) {
     print_menu_generic_string(x + 16, y, secretStarsText);
 }
 
-#define HISCORE_COIN_ICON_X 10
-#define HISCORE_COIN_TEXT_X 26
-#define HISCORE_COIN_NAMES_X 52
+// Six 8-pixel stars, a coin total up to 255 and the longest File C name fit within x=304.
+#define STAR_SCORE_X 153
+#define SCORE_STAR_STEP 9
+#define SCORE_COIN_X 212
+#define SCORE_TOTAL_X 228
+#define SCORE_OWNER_X 253
 
 /**
  * Prints course coins collected in a score menu save file.
  */
-void print_score_file_course_coin_score(s8 fileIndex, s16 courseIndex, s16 x, s16 y) {
+void print_score_file_course_coin_score(s8 fileIndex, s16 courseIndex, s16 y) {
     unsigned char coinScoreText[20];
     u8 stars = save_file_get_star_flags(fileIndex, courseIndex);
     unsigned char textCoinX[] = { TEXT_COIN_X };
@@ -1923,64 +2040,43 @@ void print_score_file_course_coin_score(s8 fileIndex, s16 courseIndex, s16 x, s1
         { TEXT_SCORE_MARIO_A }, { TEXT_SCORE_MARIO_B }, { TEXT_SCORE_MARIO_C }, { TEXT_SCORE_MARIO_D },
     };
 #undef LENGTH
-    // MYSCORE
+    print_menu_generic_string(SCORE_COIN_X, y, textCoinX);
     if (sScoreFileCoinScoreMode == 0) {
-        // Print "[coin] x"
-        print_menu_generic_string(x + 25, y, textCoinX);
-        // Print coin score
         int_to_str(save_file_get_course_coin_score(fileIndex, courseIndex), coinScoreText);
-        print_menu_generic_string(x + 41, y, coinScoreText);
-        // If collected, print 100 coin star
         if (stars & STAR_FLAG_ACT_100_COINS) {
-            print_menu_generic_string(x + 70, y, textStar);
+            print_menu_generic_string(SCORE_OWNER_X, y, textStar);
         }
+    } else {
+        u32 best = save_file_get_max_coin_score(courseIndex);
+        s32 owner = best >> 16;
+        int_to_str(best & 0xFFFF, coinScoreText);
+        const u8 *name = owner == SAVE_FILE_C + 1 && save_file_is_new_brother(SAVE_FILE_C)
+                             ? file_c_name()
+                             : fileNames[owner];
+        print_menu_generic_string(SCORE_OWNER_X, y, name);
     }
-    // HISCORE
-    else {
-        // Print "[coin] x"
-        print_menu_generic_string(x + HISCORE_COIN_ICON_X, y, textCoinX);
-        // Print coin highscore
-        int_to_str((u16) save_file_get_max_coin_score(courseIndex) & 0xFFFF, coinScoreText);
-        print_menu_generic_string(x + HISCORE_COIN_TEXT_X, y, coinScoreText);
-        // Print coin highscore file
-        print_menu_generic_string(
-            x + HISCORE_COIN_NAMES_X, y,
-            ((save_file_get_max_coin_score(courseIndex) >> 16) & 0xFFFF) == SAVE_FILE_C + 1
-                    && save_file_is_he_thicc(SAVE_FILE_C)
-                ? file_c_name()
-                : fileNames[(save_file_get_max_coin_score(courseIndex) >> 16) & 0xFFFF]);
-    }
+    print_menu_generic_string(SCORE_TOTAL_X, y, coinScoreText);
 }
 
 /**
  * Prints stars collected in a score menu save file.
  */
 void print_score_file_star_score(s8 fileIndex, s16 courseIndex, s16 x, s16 y) {
-    s16 i = 0;
-    unsigned char starScoreText[19];
-    u8 stars = save_file_get_star_flags(fileIndex, courseIndex);
-    s8 starCount = save_file_get_course_star_count(fileIndex, courseIndex);
-    // Don't count 100 coin star
-    if (stars & STAR_FLAG_ACT_100_COINS) {
+    const u8 star[] = { TEXT_STAR };
+    s32 starCount = save_file_get_course_star_count(fileIndex, courseIndex);
+    if (save_file_get_star_flags(fileIndex, courseIndex) & STAR_FLAG_ACT_100_COINS) {
         starCount--;
     }
-    // Add 1 star character for every star collected
-    for (i = 0; i < starCount; i++) {
-        starScoreText[i] = DIALOG_CHAR_STAR_FILLED;
+    for (s32 i = 0; i < starCount; i++) {
+        print_menu_generic_string(x + i * SCORE_STAR_STEP, y, star);
     }
-    // Terminating byte
-    starScoreText[i] = DIALOG_CHAR_TERMINATOR;
-    print_menu_generic_string(x, y, starScoreText);
 }
 
-#define MARIO_X         25
-#define FILE_LETTER_X   95
-#define LEVEL_NUM_PAD    3
+#define MARIO_X 25
+#define FILE_LETTER_X 95
+#define LEVEL_NUM_PAD 3
 #define SECRET_STARS_PAD 6
-#define LEVEL_NAME_X    23
-#define STAR_SCORE_X   171
-#define MYSCORE_X      238
-#define HISCORE_X      231
+#define LEVEL_NAME_X 18
 
 /**
  * Prints save file score strings that shows when a save file is chosen inside the score menu.
@@ -1991,14 +2087,14 @@ void print_save_file_scores(s8 fileIndex) {
     unsigned char textHiScore[] = { TEXT_HI_SCORE };
     unsigned char textMyScore[] = { TEXT_MY_SCORE };
     unsigned char textFileLetter[] = { TEXT_ZERO };
-    void **levelNameTable = segmented_to_virtual(languageTable[gInGameLanguage][1]);
+    void **levelNameTable = segmented_to_virtual(languageTable[gInGameLanguage][0]);
 
     textFileLetter[0] = fileIndex + ASCII_TO_DIALOG('A'); // get letter of file selected
 
     // Print file name at top
     gSPDisplayList(gDisplayListHead++, dl_rgba16_text_begin);
     gDPSetEnvColor(gDisplayListHead++, 255, 255, 255, sTextBaseAlpha);
-    if (!save_file_is_he_thicc(fileIndex)) {
+    if (!save_file_is_new_brother(fileIndex)) {
         print_hud_lut_string(HUD_LUT_DIFF, MARIO_X, 15, textMario);
         print_hud_lut_string(HUD_LUT_GLOBAL, FILE_LETTER_X, 15, textFileLetter);
     }
@@ -2010,14 +2106,16 @@ void print_save_file_scores(s8 fileIndex) {
     gSPDisplayList(gDisplayListHead++, dl_menu_ia8_text_begin);
     gDPSetEnvColor(gDisplayListHead++, 255, 255, 255, sTextBaseAlpha);
 
-    if (save_file_is_he_thicc(fileIndex)) {
+    if (save_file_is_new_brother(fileIndex)) {
         print_menu_generic_string(MARIO_X, 19, file_c_name());
     }
 
-    for ((i = 0); (i < COURSE_STAGES_MAX); (i++)) {
-        print_menu_generic_string((LEVEL_NAME_X + ((i < 9) * LEVEL_NUM_PAD)), (23 + (12 * (i + 1))), segmented_to_virtual(levelNameTable[i]));
-        print_score_file_star_score(              fileIndex, i, STAR_SCORE_X, (23 + (12 * (i + 1))));
-        print_score_file_course_coin_score(       fileIndex, i,          213, (23 + (12 * (i + 1))));
+    for (i = 0; i < COURSE_STAGES_MAX; i++) {
+        s16 y = 35 + 12 * i;
+        s16 x = LEVEL_NAME_X + (i < 9 ? LEVEL_NUM_PAD : 0);
+        print_menu_generic_string(x, y, segmented_to_virtual(levelNameTable[i]));
+        print_score_file_star_score(fileIndex, i, STAR_SCORE_X, y);
+        print_score_file_course_coin_score(fileIndex, i, y);
     }
 
     // Print castle secret stars text
@@ -2028,9 +2126,9 @@ void print_save_file_scores(s8 fileIndex) {
 
     // Print current coin score mode
     if (sScoreFileCoinScoreMode == 0) {
-        print_menu_generic_string(MYSCORE_X, 24, LANGUAGE_ARRAY(textMyScore));
+        print_menu_generic_string(SCORE_COIN_X, 22, LANGUAGE_ARRAY(textMyScore));
     } else {
-        print_menu_generic_string(HISCORE_X, 24, LANGUAGE_ARRAY(textHiScore));
+        print_menu_generic_string(SCORE_COIN_X, 22, LANGUAGE_ARRAY(textHiScore));
     }
 
     gSPDisplayList(gDisplayListHead++, dl_menu_ia8_text_end);
@@ -2043,19 +2141,38 @@ void print_save_file_scores(s8 fileIndex) {
 void print_file_select_strings(void) {
     create_dl_ortho_matrix();
     switch (sSelectedButtonID) {
-        case MENU_BUTTON_NONE:         print_main_menu_strings();                               break;
-        case MENU_BUTTON_SCORE:        print_score_menu_strings(); sScoreFileCoinScoreMode = 0; break;
-        case MENU_BUTTON_COPY:         print_copy_menu_strings();                               break;
-        case MENU_BUTTON_ERASE:        print_erase_menu_strings();                              break;
-        case MENU_BUTTON_SCORE_FILE_A: print_save_file_scores(SAVE_FILE_A); break;
-        case MENU_BUTTON_SCORE_FILE_B: print_save_file_scores(SAVE_FILE_B); break;
-        case MENU_BUTTON_SCORE_FILE_C: print_save_file_scores(SAVE_FILE_C); break;
-        case MENU_BUTTON_SCORE_FILE_D: print_save_file_scores(SAVE_FILE_D); break;
-        case MENU_BUTTON_SOUND_MODE:   print_sound_mode_menu_strings();     break;
+        case MENU_BUTTON_NONE:
+            print_main_menu_strings();
+            break;
+        case MENU_BUTTON_SCORE:
+            print_score_menu_strings();
+            sScoreFileCoinScoreMode = 0;
+            break;
+        case MENU_BUTTON_COPY:
+            print_copy_menu_strings();
+            break;
+        case MENU_BUTTON_ERASE:
+            print_erase_menu_strings();
+            break;
+        case MENU_BUTTON_SCORE_FILE_A:
+            print_save_file_scores(SAVE_FILE_A);
+            break;
+        case MENU_BUTTON_SCORE_FILE_B:
+            print_save_file_scores(SAVE_FILE_B);
+            break;
+        case MENU_BUTTON_SCORE_FILE_C:
+            print_save_file_scores(SAVE_FILE_C);
+            break;
+        case MENU_BUTTON_SCORE_FILE_D:
+            print_save_file_scores(SAVE_FILE_D);
+            break;
+        case MENU_BUTTON_SOUND_MODE:
+            print_sound_mode_menu_strings();
+            break;
     }
     // If all 4 save file exists, define true to sAllFilesExist to prevent more copies in copy menu
-    if (save_file_exists(SAVE_FILE_A) == TRUE && save_file_exists(SAVE_FILE_B) == TRUE &&
-        save_file_exists(SAVE_FILE_C) == TRUE && save_file_exists(SAVE_FILE_D) == TRUE) {
+    if (save_file_exists(SAVE_FILE_A) == TRUE && save_file_exists(SAVE_FILE_B) == TRUE
+        && save_file_exists(SAVE_FILE_C) == TRUE && save_file_exists(SAVE_FILE_D) == TRUE) {
         sAllFilesExist = TRUE;
     } else {
         sAllFilesExist = FALSE;
@@ -2069,13 +2186,105 @@ void print_file_select_strings(void) {
     }
 }
 
+enum KeyboardPrompt { KEYBOARD_CHECK, KEYBOARD_PENDING, KEYBOARD_ASK, KEYBOARD_THANKS };
+#define KEYBOARD_PROMPT_DELAY (gPal50 ? 75 : 90)
+#define KEYBOARD_BLACK_HOLD (gPal50 ? 13 : 15)
+#define KEYBOARD_TEXT_FADE (gPal50 ? 13 : 15)
+static enum KeyboardPrompt sKeyboardPrompt;
+static u8 sKeyboardPromptDelay;
+static s32 sKeyboardYes;
+
+s32 lvl_start_file_select_fade(UNUSED s16 arg, s32 fileNum) {
+    if (sKeyboardPrompt == KEYBOARD_PENDING) {
+        play_transition(WARP_TRANSITION_FADE_INTO_COLOR, gPal50 ? 25 : 30, 0, 0, 0);
+        sKeyboardPromptDelay = KEYBOARD_BLACK_HOLD;
+    } else {
+        play_transition(WARP_TRANSITION_FADE_INTO_COLOR, 16, 255, 255, 255);
+    }
+    return fileNum;
+}
+
+s32 lvl_update_keyboard_prompt(UNUSED s32 arg, UNUSED s32 unused) {
+    if (gWarpTransition.isActive) {
+        return 0;
+    }
+    if (sKeyboardPrompt == KEYBOARD_CHECK) {
+        return sSelectedFileNum;
+    }
+    if (sKeyboardPrompt == KEYBOARD_PENDING) {
+        if (sKeyboardPromptDelay) {
+            sKeyboardPromptDelay--;
+            return 0;
+        }
+        // The completed file-select fade stops drawing the menu layer.
+        gWarpTransition.pauseRendering = FALSE;
+        sKeyboardPrompt = KEYBOARD_ASK;
+        sKeyboardPromptDelay = KEYBOARD_PROMPT_DELAY + KEYBOARD_TEXT_FADE - 1;
+        sKeyboardYes = TRUE;
+        return 0;
+    }
+    // The frame that opens each screen already counts as its first visible frame.
+    if (sKeyboardPromptDelay && --sKeyboardPromptDelay) {
+        return 0;
+    }
+    u16 pressed = gPlayer1Controller->buttonPressed;
+    if (sKeyboardPrompt == KEYBOARD_ASK) {
+        s32 x = gPlayer1Controller->rawStickX;
+        if (x < -30 || (pressed & L_JPAD)) {
+            sKeyboardYes = TRUE;
+        } else if (x > 30 || (pressed & R_JPAD)) {
+            sKeyboardYes = FALSE;
+        }
+        if (pressed & (A_BUTTON | START_BUTTON)) {
+            game_options_select_file(sSelectedFileNum - 1);
+            game_options_set(GO_KEYBOARD_MODE, sKeyboardYes);
+            sKeyboardPrompt = KEYBOARD_THANKS;
+            sKeyboardPromptDelay = KEYBOARD_PROMPT_DELAY;
+        }
+    } else if (sKeyboardPrompt == KEYBOARD_THANKS && (pressed & (A_BUTTON | START_BUTTON))) {
+        gWarpTransition.pauseRendering = TRUE;
+        return sSelectedFileNum;
+    }
+    return 0;
+}
+
+static void draw_keyboard_prompt(void) {
+    s32 ready = sKeyboardPromptDelay == 0;
+    if (sKeyboardPrompt == KEYBOARD_ASK) {
+        s32 fade = sKeyboardPromptDelay - KEYBOARD_PROMPT_DELAY;
+        u8 alpha = fade > 0 ? 255 * (KEYBOARD_TEXT_FADE - fade) / KEYBOARD_TEXT_FADE : 255;
+        draw_startup_prompt("Pardon me, but are you using", "a keyboard right now?", NULL, TRUE,
+                            sKeyboardYes, ready, alpha);
+    } else {
+        draw_startup_prompt("Alright, thanks.",
+                            sKeyboardYes ? "Keyboard mode is enabled."
+                                         : "I'll assume you're on a controller.",
+                            "You can change the controls in options.", FALSE, FALSE, ready, 255);
+    }
+}
+
 /**
  * Geo function that prints file select strings and the cursor.
  */
-Gfx *geo_file_select_strings_and_menu_cursor(s32 callContext, UNUSED struct GraphNode *node, UNUSED Mat4 mtx) {
+Gfx *geo_file_select_strings_and_menu_cursor(s32 callContext, UNUSED struct GraphNode *node,
+                                             UNUSED Mat4 mtx) {
     if (callContext == GEO_CONTEXT_RENDER) {
+        if (sKeyboardPrompt == KEYBOARD_ASK || sKeyboardPrompt == KEYBOARD_THANKS) {
+            draw_keyboard_prompt();
+            return NULL;
+        }
         print_file_select_strings();
-        print_menu_cursor();
+        if (erase_prompt_active()) {
+            sCursorClickingTimer = 0;
+            if (sStatusMessageID == ERASE_MSG_PROMPT) {
+                update_erase_prompt();
+                if (erase_prompt_active()) {
+                    draw_erase_prompt();
+                }
+            }
+        } else {
+            print_menu_cursor();
+        }
     }
     return NULL;
 }
@@ -2092,26 +2301,28 @@ s32 lvl_init_menu_values_and_cursor_pos(UNUSED s32 arg, UNUSED s32 unused) {
     sSelectedButtonID = MENU_BUTTON_NONE;
     sCurrentMenuLevel = MENU_LAYER_MAIN;
     sTextBaseAlpha = 0;
-    // Place the cursor over the save file that was being played.
-    // gCurrSaveFileNum is 1 by default when the game boots, as such
-    // the cursor will point on Mario A save file.
-    switch (gCurrSaveFileNum) {
-        case SAVE_FILE_NUM_A: sCursorPos[0] = -94.0f; sCursorPos[1] = 46.0f; break;
-        case SAVE_FILE_NUM_B: sCursorPos[0] =  24.0f; sCursorPos[1] = 46.0f; break;
-        case SAVE_FILE_NUM_C: sCursorPos[0] = -94.0f; sCursorPos[1] =  5.0f; break;
-        case SAVE_FILE_NUM_D: sCursorPos[0] =  24.0f; sCursorPos[1] =  5.0f; break;
+    // Center the hand sprite, including its fingertip offset, between the four labeled files.
+    if (game_options_active_file() < 0) {
+        sCursorPos[0] = -27.0f;
+        sCursorPos[1] = 32.0f;
+    } else {
+        sCursorPos[0] = (gCurrSaveFileNum == SAVE_FILE_NUM_A || gCurrSaveFileNum == SAVE_FILE_NUM_C)
+                            ? -94.0f
+                            : 24.0f;
+        sCursorPos[1] = gCurrSaveFileNum <= SAVE_FILE_NUM_B ? 46.0f : 5.0f;
     }
     sClickPos[0] = -10000;
     sClickPos[1] = -10000;
     sCursorClickingTimer = 0;
     bzero(&sEraseHold, sizeof(sEraseHold));
     sSelectedFileNum = 0;
+    sKeyboardPrompt = KEYBOARD_CHECK;
+    game_options_keyboard_begin_file_select();
     sSelectedFileIndex = MENU_BUTTON_NONE;
     sFadeOutText = FALSE;
     sStatusMessageID = 0;
     sTextFadeAlpha = 0;
     sMainMenuTimer = 0;
-    sEraseYesNoHoverState = MENU_ERASE_HOVER_NONE;
     sSoundMode = save_file_get_sound_mode();
     gCurrLevelNum = LEVEL_UNKNOWN_1;
     return 0;
@@ -2123,15 +2334,25 @@ s32 lvl_init_menu_values_and_cursor_pos(UNUSED s32 arg, UNUSED s32 unused) {
  * defined in load_main_menu_save_file.
  */
 s32 lvl_update_obj_and_load_file_selected(UNUSED s32 arg, UNUSED s32 unused) {
-    if (sSelectedFileNum == 0 && !game_options_secrets_blocked()
+    s32 erasePrompt = erase_prompt_active();
+    if (erasePrompt) {
+        sFileSelectTasCodeProgress = 0;
+    }
+    if (!erasePrompt && sSelectedFileNum == 0 && !game_options_secrets_blocked()
         && mario_character_update_tas_code(&sFileSelectTasCodeProgress,
                                            gPlayer1Controller->buttonDown)) {
-        lvl_prepare_tas_thicc_start();
+        game_options_keyboard_finish();
+        lvl_prepare_tas_new_brother_start();
         sSelectedFileNum = SAVE_FILE_C + 1;
         return sSelectedFileNum;
     }
     area_update_objects();
+    if (sSelectedFileNum && game_options_keyboard_finish() && !save_file_exists(sSelectedFileNum - 1)
+        && !(sSelectedFileNum == SAVE_FILE_C + 1 && save_file_new_brother_pending())) {
+        sKeyboardPrompt = KEYBOARD_PENDING;
+    }
     return sSelectedFileNum;
 }
 
-STATIC_ASSERT(SOUND_MODE_COUNT == MENU_BUTTON_SOUND_OPTION_MAX - MENU_BUTTON_SOUND_OPTION_MIN, "Mismatch between number of sound modes in audio code and file select!");
+STATIC_ASSERT(SOUND_MODE_COUNT == MENU_BUTTON_SOUND_OPTION_MAX - MENU_BUTTON_SOUND_OPTION_MIN,
+              "Mismatch between number of sound modes in audio code and file select!");

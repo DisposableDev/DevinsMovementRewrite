@@ -4,20 +4,28 @@
 #include <string.h>
 
 #define OPTIONS_MAGIC 0x4F505431u
-#define OPTIONS_VERSION 3
+#define OPTIONS_VERSION 4
 #define OPTIONS_VALUE_CAPACITY 96
+#define OPTIONS_BOTH_BANKS_MASK 3
 #ifdef VERSION_EU
-#define OPTIONS_CONFIRM_FRAMES 125
+#define OPTIONS_DEFAULT_HZ 25
 #else
-#define OPTIONS_CONFIRM_FRAMES 150
+#define OPTIONS_DEFAULT_HZ 30
+#endif
+
+#ifdef APLAY_BUILD
+#define OPTION_DEFAULT(id, value) ((id) == GO_DEBUG_MODE ? 1 : (value))
+#else
+#define OPTION_DEFAULT(id, value) (value)
 #endif
 
 const struct GameOptionDefinition gGameOptionDefinitions[GO_COUNT] = {
 #define OPTION_DEF(id, category, kind, label, minimum, maximum, step, defaultValue)                    \
-    { label, GO_##category, GO_##kind, minimum, maximum, step, defaultValue },
+    { label, GO_##category, GO_##kind, minimum, maximum, step, OPTION_DEFAULT(GO_##id, defaultValue) },
     GAME_OPTION_CATALOG(OPTION_DEF)
 #undef OPTION_DEF
 };
+#undef OPTION_DEFAULT
 
 struct OptionsRecord {
     u32 magic;
@@ -39,6 +47,9 @@ _Static_assert(GAME_OPTIONS_SRAM_OFFSET + GAME_OPTIONS_FILES * 2 * GAME_OPTIONS_
 
 static u8 sValues[GAME_OPTIONS_FILES][GO_COUNT];
 static u8 sDirty[GAME_OPTIONS_FILES];
+// Zero was Auto on disk. Keep it as an unselected marker for fresh and erased files,
+// while the live menu continues to expose only GameCube, port 2 and Off.
+static u8 sCameraStickUnselected[GAME_OPTIONS_FILES];
 // Each set bit identifies a bank still needing replacement before the file is clean.
 static u8 sReplaceBanks[GAME_OPTIONS_FILES];
 // Unread or newer preferences block writes until reload or explicit copy/erase.
@@ -53,18 +64,20 @@ static s32 sLevelSnapshotFile = -1;
 static u8 sLevelSnapshotValues[GO_COUNT];
 static u8 sVisitCheated;
 static u8 sConnectedControllers;
-static u8 sLowRumblePhase;
+static u8 sReducedRumblePhase;
 static GameOptionsRead sRead;
 static GameOptionsWrite sWrite;
+static s32 (*sWriteGuard)(s32 file);
 static struct OptionsRecord sScratch[2] __attribute__((aligned(16)));
 static struct {
-    s32 active;
     s32 file;
     enum GameOptionId id;
     u32 frame;
     u32 heldFrames;
-    s32 armed;
-    s32 sampled;
+    u8 active;
+    u8 armed;
+    u8 sampled;
+    u8 pal50;
 } sConfirmation;
 
 u8 game_options_menu_direction(u8 directions, u8 *held) {
@@ -82,18 +95,17 @@ u8 game_options_menu_direction(u8 directions, u8 *held) {
     return directions;
 }
 
-u8 game_options_menu_stick(u8 directions, u8 *held) {
+u8 game_options_menu_stick(u8 directions, u8 *held, enum GameOptionId navigation) {
     u8 previous = *held;
     directions = game_options_menu_direction(directions, held);
-    if (game_options_get(GO_MENU_NAVIGATION) == 1
-        || (game_options_get(GO_MENU_STICK_RELEASE) && previous)) {
+    if (game_options_get(navigation) == 1 || (game_options_get(GO_MENU_STICK_RELEASE) && previous)) {
         return 0;
     }
     return directions;
 }
 
-u16 game_options_menu_dpad(u16 buttons) {
-    return game_options_get(GO_MENU_NAVIGATION) == 0 ? 0 : buttons;
+u16 game_options_menu_dpad(u16 buttons, enum GameOptionId navigation) {
+    return game_options_get(navigation) == 0 ? 0 : buttons;
 }
 
 f32 game_options_shake_scale(void) {
@@ -161,9 +173,28 @@ static void restore_record_values(u8 *values, const struct OptionsRecord *record
         values[GO_DEBOUNCE] = legacy_filter_duration(record, GO_DEBOUNCE, GO_DEBOUNCE_FRAMES, 2);
         values[GO_MIN_HOLD] = legacy_filter_duration(record, GO_MIN_HOLD, GO_MIN_HOLD_FRAMES, 1);
     }
-    if (record->version < OPTIONS_VERSION && record->count > GO_KNOCKBACK) {
+    if (record->version < 3 && record->count > GO_KNOCKBACK) {
         // Older saves stored normal knockback On instead of disabling it.
         values[GO_KNOCKBACK] = record->values[GO_KNOCKBACK] == 0;
+    }
+    if (record->version < 4) {
+        values[GO_OPTIONS_MENU_NAVIGATION] = values[GO_INGAME_MENU_NAVIGATION];
+    }
+    u8 oldDeadzone = values[GO_DEADZONE];
+    if (oldDeadzone > gGameOptionDefinitions[GO_DEADZONE].maximum) {
+        oldDeadzone = gGameOptionDefinitions[GO_DEADZONE].defaultValue;
+    }
+    if (record->count <= GO_MOVEMENT_FULL_INPUT) {
+        values[GO_MOVEMENT_FULL_INPUT] = oldDeadzone + 64;
+    }
+    if (record->count <= GO_CAMERA_DEADZONE) {
+        values[GO_CAMERA_DEADZONE] = oldDeadzone;
+    }
+    if (record->count <= GO_CAMERA_FULL_INPUT) {
+        u8 cameraDeadzone = values[GO_CAMERA_DEADZONE];
+        if (cameraDeadzone <= gGameOptionDefinitions[GO_CAMERA_DEADZONE].maximum) {
+            values[GO_CAMERA_FULL_INPUT] = cameraDeadzone + 64;
+        }
     }
 }
 
@@ -174,6 +205,12 @@ static void normalize_values(u8 *values) {
             || (values[id] - definition->minimum) % definition->step != 0) {
             values[id] = definition->defaultValue;
         }
+    }
+    if (values[GO_MOVEMENT_FULL_INPUT] <= values[GO_DEADZONE]) {
+        values[GO_MOVEMENT_FULL_INPUT] = values[GO_DEADZONE] + 1;
+    }
+    if (values[GO_CAMERA_FULL_INPUT] <= values[GO_CAMERA_DEADZONE]) {
+        values[GO_CAMERA_FULL_INPUT] = values[GO_CAMERA_DEADZONE] + 1;
     }
     // Cheats consent is session-owned; debug and individual preferences remain saved.
     values[GO_CHEATS_ENABLED] = 0;
@@ -188,30 +225,35 @@ u32 game_options_confirmation_progress(void) {
 }
 
 u32 game_options_confirmation_duration(void) {
-    return OPTIONS_CONFIRM_FRAMES;
+    return 5 * (sConfirmation.pal50 ? 25 : OPTIONS_DEFAULT_HZ);
 }
 
 void game_options_set_record_invalidator(void (*invalidate)(s32 file)) {
     sRecordInvalidator = invalidate;
 }
 
+void game_options_set_write_guard(s32 (*guard)(s32 file)) {
+    sWriteGuard = guard;
+}
+
 void game_options_init(GameOptionsRead read, GameOptionsWrite write) {
     sRead = read;
     sWrite = write;
+    sWriteGuard = NULL;
     sActiveFile = -1;
     sFileSelectionSerial++;
     sRecordInvalidator = NULL;
     sLevelSnapshotFile = -1;
     sVisitCheated = 0;
     sConnectedControllers = 0;
-    sLowRumblePhase = 0;
+    sReducedRumblePhase = 0;
     game_options_confirmation_cancel();
     for (s32 file = 0; file < GAME_OPTIONS_FILES; file++) {
-        s32 migrated = FALSE;
-        default_values(sValues[file]);
+        const struct OptionsRecord *selected = NULL;
         sBank[file] = -1;
+        sCameraStickUnselected[file] = 1;
         sGeneration[file] = 0;
-        sReplaceBanks[file] = 3;
+        sReplaceBanks[file] = OPTIONS_BOTH_BANKS_MASK;
         sLoadFailed[file] = 0;
         for (s32 bank = 0; bank < 2; bank++) {
             struct OptionsRecord *record = &sScratch[bank];
@@ -232,18 +274,27 @@ void game_options_init(GameOptionsRead read, GameOptionsWrite write) {
                 continue;
             }
             sReplaceBanks[file] &= ~(1 << bank);
-            if (sBank[file] < 0 || (s32) (record->generation - sGeneration[file]) > 0) {
-                restore_record_values(sValues[file], record);
-                migrated = record->version < OPTIONS_VERSION;
+            if (selected == NULL || (s32) (record->generation - selected->generation) > 0) {
+                selected = record;
                 sBank[file] = bank;
-                sGeneration[file] = record->generation;
+            }
+        }
+        if (selected == NULL) {
+            default_values(sValues[file]);
+        } else {
+            sGeneration[file] = selected->generation;
+            restore_record_values(sValues[file], selected);
+            sCameraStickUnselected[file] =
+                selected->count <= GO_CAMERA_STICK || selected->values[GO_CAMERA_STICK] == 0;
+            if (sCameraStickUnselected[file]) {
+                sValues[file][GO_CAMERA_STICK] = GAME_OPTIONS_CAMERA_STICK_OFF;
             }
         }
         u8 loaded[GO_COUNT];
         memcpy(loaded, sValues[file], GO_COUNT);
         normalize_values(sValues[file]);
-        sDirty[file] =
-            migrated || sReplaceBanks[file] != 0 || memcmp(loaded, sValues[file], GO_COUNT) != 0;
+        sDirty[file] = sReplaceBanks[file] != 0 || (selected && selected->version < OPTIONS_VERSION)
+                       || memcmp(loaded, sValues[file], GO_COUNT) != 0;
     }
 }
 
@@ -259,7 +310,7 @@ void game_options_select_file(s32 file) {
     sFileSelectionSerial++;
     sLevelSnapshotFile = -1;
     sVisitCheated = 0;
-    sLowRumblePhase = 0;
+    sReducedRumblePhase = 0;
     game_options_confirmation_cancel();
 }
 
@@ -269,6 +320,10 @@ s32 game_options_active_file(void) {
 
 u32 game_options_file_selection_serial(void) {
     return sFileSelectionSerial;
+}
+
+s32 game_options_camera_stick_unselected(s32 file) {
+    return valid_file(file) && sCameraStickUnselected[file] && !sLoadFailed[file];
 }
 
 s32 game_options_has_record(s32 file) {
@@ -302,17 +357,18 @@ u16 game_options_swap_buttons(u16 buttons, u16 first, u16 second) {
 
 s32 game_options_rumble_motor(s32 requested) {
     u8 setting = game_options_get(GO_RUMBLE);
-    if (setting != 1) {
-        sLowRumblePhase = 0;
+    if (setting != 1 && setting != 3) {
+        sReducedRumblePhase = 0;
     }
     if (!requested || setting == 0) {
         return 0;
     }
     // Count requested pulses, rather than even/odd VIs: otherwise sparse pulses
     // aligned to one VI parity could remain full strength or disappear entirely.
-    if (setting == 1) {
-        sLowRumblePhase ^= 1;
-        return sLowRumblePhase;
+    if (setting == 1 || setting == 3) {
+        u8 period = setting == 1 ? 2 : 4;
+        sReducedRumblePhase = (sReducedRumblePhase + 1) % period;
+        return sReducedRumblePhase == 1;
     }
     return 1;
 }
@@ -334,6 +390,9 @@ void game_options_restart(void) {
     sVisitCheated = 0;
     if (valid_file(sActiveFile)) {
         memcpy(sLevelSnapshotValues, sValues[sActiveFile], GO_COUNT);
+        if (!sValues[sActiveFile][GO_CHEATS_ENABLED]) {
+            sLevelSnapshotValues[GO_BOWSER_FIGHTS] = 0;
+        }
     }
 }
 
@@ -345,7 +404,7 @@ s32 game_options_visit_cheating(s32 current) {
     return current;
 }
 
-// Both dormant cheat preferences and permission grants disqualify the visit immediately.
+// Permission grants disqualify the visit immediately, even before gameplay resumes.
 static void mark_active_visit_cheated(void) {
     game_options_visit_cheating(1);
     if (sRecordInvalidator) {
@@ -353,7 +412,22 @@ static void mark_active_visit_cheated(void) {
     }
 }
 
+s32 game_options_cheat_preference(enum GameOptionId id, u8 value) {
+    // Free movement requires Debug Mode, which already disqualifies the visit.
+    if (id == GO_FREE_MOVE) {
+        return 0;
+    }
+    if (id == GO_FALL_DAMAGE || id == GO_CAP_LOSS) {
+        return value == 0;
+    }
+    return gGameOptionDefinitions[id].category == GO_CHEATS && value != 0;
+}
+
 u8 game_options_get(enum GameOptionId id) {
+    if ((id == GO_FALL_DAMAGE || id == GO_CAP_LOSS || id == GO_BOWSER_FIGHTS)
+        && !game_options_get_file(sActiveFile, GO_CHEATS_ENABLED)) {
+        return gGameOptionDefinitions[id].defaultValue;
+    }
     if (valid_file(sActiveFile) && sLevelSnapshotFile == sActiveFile
         && game_options_requires_restart(id)) {
         return sLevelSnapshotValues[id];
@@ -369,24 +443,50 @@ s32 game_options_controller_available(s32 value) {
     return value == 0 || (value >= 1 && value <= 4 && (sConnectedControllers & (1 << (value - 1))));
 }
 
+void game_options_value_bounds(enum GameOptionId id, s32 *minimum, s32 *maximum) {
+    const struct GameOptionDefinition *definition = &gGameOptionDefinitions[id];
+    *minimum = definition->minimum;
+    *maximum = definition->maximum;
+    if (id == GO_MOVEMENT_FULL_INPUT) {
+        *minimum = game_options_get(GO_DEADZONE) + 1;
+    } else if (id == GO_CAMERA_FULL_INPUT) {
+        *minimum = game_options_get(GO_CAMERA_DEADZONE) + 1;
+    } else if (id == GO_DEADZONE || id == GO_CAMERA_DEADZONE) {
+        enum GameOptionId full = id == GO_DEADZONE ? GO_MOVEMENT_FULL_INPUT : GO_CAMERA_FULL_INPUT;
+        s32 lastDeadzone = game_options_get(full) - 1;
+        if (lastDeadzone < *maximum) {
+            *maximum = lastDeadzone;
+        }
+    }
+}
+
 s32 game_options_set(enum GameOptionId id, s32 value) {
     if (!valid_file(sActiveFile) || !valid_id(id)) {
         return 0;
     }
     const struct GameOptionDefinition *definition = &gGameOptionDefinitions[id];
-    if (definition->kind == GO_ACTION || value < definition->minimum || value > definition->maximum
+    s32 minimum, maximum;
+    game_options_value_bounds(id, &minimum, &maximum);
+    if (definition->kind == GO_ACTION || value < minimum || value > maximum
         || (value - definition->minimum) % definition->step != 0
         || (id == GO_CONTROLLER && !game_options_controller_available(value))
         || ((id == GO_CHEATS_ENABLED || id == GO_DEBUG_MODE) && value != 0)) {
         return 0;
     }
     u8 *values = sValues[sActiveFile];
+    if (id == GO_CAMERA_STICK && sCameraStickUnselected[sActiveFile]) {
+        sCameraStickUnselected[sActiveFile] = 0;
+        sDirty[sActiveFile] = 1;
+    }
     if (values[id] == value) {
         return 1;
     }
     values[id] = value;
-    if (definition->category == GO_CHEATS && value != 0) {
-        mark_active_visit_cheated();
+    if (id == GO_RUMBLE) {
+        sReducedRumblePhase = 0;
+    }
+    if (id == GO_CHEATS_ENABLED && !value && sLevelSnapshotFile == sActiveFile) {
+        sLevelSnapshotValues[GO_BOWSER_FIGHTS] = 0;
     }
     if (id == GO_INPUT_DISPLAY && value && values[GO_CONTROLLER_DISPLAY] == 0) {
         values[GO_CONTROLLER_DISPLAY] = 1;
@@ -398,7 +498,7 @@ s32 game_options_set(enum GameOptionId id, s32 value) {
 s32 game_options_cheat(enum GameOptionId id) {
     return valid_file(sActiveFile) && game_options_get(GO_CHEATS_ENABLED) && valid_id(id)
            && gGameOptionDefinitions[id].category == GO_CHEATS && id != GO_CHEATS_ENABLED
-           && id != GO_DEBUG_MODE && game_options_get(id);
+           && id != GO_DEBUG_MODE && game_options_cheat_preference(id, game_options_get(id));
 }
 
 s32 game_options_save(s32 file) {
@@ -409,6 +509,9 @@ s32 game_options_save(s32 file) {
     }
     if (!sDirty[file]) {
         return 1;
+    }
+    if (sWriteGuard != NULL && !sWriteGuard(file)) {
+        return 0;
     }
     // Failed reads and newer formats must not become implicit default writes.
     // Only a successful supported reload or explicit copy/erase permits replacement.
@@ -425,6 +528,9 @@ s32 game_options_save(s32 file) {
         record->count = GO_COUNT;
         memcpy(record->values, sValues[file], GO_COUNT);
         normalize_values(record->values);
+        if (sCameraStickUnselected[file]) {
+            record->values[GO_CAMERA_STICK] = 0;
+        }
         record->checksum = record_checksum(record);
         if (sWrite(record_offset(file, bank), record, sizeof(*record)) != 0
             || sRead(record_offset(file, bank), verify, sizeof(*verify)) != 0
@@ -439,16 +545,20 @@ s32 game_options_save(s32 file) {
     return 1;
 }
 
-void game_options_erase(s32 file) {
-    if (!valid_file(file)) {
-        return;
-    }
-    default_values(sValues[file]);
+static void mark_options_replaced(s32 file) {
     sDirty[file] = 1;
-    sReplaceBanks[file] = 3;
+    sReplaceBanks[file] = OPTIONS_BOTH_BANKS_MASK;
     sLoadFailed[file] = 0;
     if (file == sActiveFile) {
         game_options_confirmation_cancel();
+    }
+}
+
+void game_options_erase(s32 file) {
+    if (valid_file(file)) {
+        default_values(sValues[file]);
+        sCameraStickUnselected[file] = 1;
+        mark_options_replaced(file);
     }
 }
 
@@ -462,24 +572,21 @@ void game_options_copy(s32 source, s32 destination) {
     }
     memcpy(sValues[destination], sValues[source], GO_COUNT);
     normalize_values(sValues[destination]);
-    sDirty[destination] = 1;
-    sReplaceBanks[destination] = 3;
-    sLoadFailed[destination] = 0;
-    if (destination == sActiveFile) {
-        game_options_confirmation_cancel();
-    }
+    sCameraStickUnselected[destination] = sCameraStickUnselected[source];
+    mark_options_replaced(destination);
 }
 
 s32 game_options_dirty(s32 file) {
     return valid_file(file) && sDirty[file];
 }
 
-s32 game_options_confirmation_begin(enum GameOptionId id) {
+s32 game_options_confirmation_begin(enum GameOptionId id, s32 pal50) {
     game_options_confirmation_cancel();
     if (!valid_file(sActiveFile) || (id != GO_CHEATS_ENABLED && id != GO_DEBUG_MODE)) {
         return 0;
     }
     sConfirmation.active = 1;
+    sConfirmation.pal50 = pal50;
     sConfirmation.file = sActiveFile;
     sConfirmation.id = id;
     return 1;
@@ -505,7 +612,8 @@ s32 game_options_confirmation_update(u32 frame, s32 held, s32 cancel) {
     if (!held) {
         sConfirmation.heldFrames = 0;
         sConfirmation.armed = 1;
-    } else if (sConfirmation.armed && ++sConfirmation.heldFrames > OPTIONS_CONFIRM_FRAMES) {
+    } else if (sConfirmation.armed
+               && ++sConfirmation.heldFrames > game_options_confirmation_duration()) {
         sValues[sActiveFile][sConfirmation.id] = 1;
         mark_active_visit_cheated();
         sDirty[sActiveFile] = 1;

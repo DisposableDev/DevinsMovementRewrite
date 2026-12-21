@@ -1,3 +1,4 @@
+// Wall arrows sit 32 units forward. Coplanar decals lose scanlines at oblique angles.
 // 0x070122C8 - 0x070123A8
 static const Vtx wdw_seg7_vertex_070122C8[] = {
 #include "assets/rom/generated/5334f61dd2332bd5c5f1.inc.c"

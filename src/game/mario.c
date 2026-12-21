@@ -8,6 +8,7 @@
 #include "behavior_actions.h"
 #include "behavior_data.h"
 #include "camera.h"
+#include "dialog_ids.h"
 #include "engine/graph_node.h"
 #include "engine/math_util.h"
 #include "engine/surface_collision.h"
@@ -18,6 +19,7 @@
 #include "game_options_runtime.h"
 #include "game_timing_runtime.h"
 #include "interaction.h"
+#include "ingame_menu.h"
 #include "jrb_simpleflips.h"
 #include "level_table.h"
 #include "level_update.h"
@@ -25,7 +27,7 @@
 #include "main.h"
 #include "mario.h"
 #include "mario_dab.h"
-#include "mario_he_thicc.h"
+#include "mario_new_brother.h"
 #include "mario_spin_dizzy.h"
 #include "mario_actions_airborne.h"
 #include "mario_actions_automatic.h"
@@ -50,7 +52,6 @@
 #include "sound_init.h"
 #include "rumble_init.h"
 
-
 /**************************************************
  *                    ANIMATIONS                  *
  **************************************************/
@@ -61,7 +62,8 @@
 s32 is_anim_at_end(struct MarioState *m) {
     struct Object *marioObj = m->marioObj;
 
-    return (marioObj->header.gfx.animInfo.animFrame + 1) == marioObj->header.gfx.animInfo.curAnim->loopEnd;
+    return (marioObj->header.gfx.animInfo.animFrame + 1)
+           == marioObj->header.gfx.animInfo.curAnim->loopEnd;
 }
 
 /**
@@ -70,7 +72,8 @@ s32 is_anim_at_end(struct MarioState *m) {
 s32 is_anim_past_end(struct MarioState *m) {
     struct Object *marioObj = m->marioObj;
 
-    return marioObj->header.gfx.animInfo.animFrame >= (marioObj->header.gfx.animInfo.curAnim->loopEnd - 2);
+    return marioObj->header.gfx.animInfo.animFrame
+           >= (marioObj->header.gfx.animInfo.curAnim->loopEnd - 2);
 }
 
 /**
@@ -82,8 +85,10 @@ s16 set_mario_animation(struct MarioState *m, s32 targetAnimID) {
 
     mario_transition_pose_begin(m, targetAnimID);
     if (load_patchable_table(m->animList, targetAnimID)) {
-        targetAnim->values = (void *) VIRTUAL_TO_PHYSICAL((u8 *) targetAnim + (uintptr_t) targetAnim->values);
-        targetAnim->index  = (void *) VIRTUAL_TO_PHYSICAL((u8 *) targetAnim + (uintptr_t) targetAnim->index);
+        targetAnim->values =
+            (void *) VIRTUAL_TO_PHYSICAL((u8 *) targetAnim + (uintptr_t) targetAnim->values);
+        targetAnim->index =
+            (void *) VIRTUAL_TO_PHYSICAL((u8 *) targetAnim + (uintptr_t) targetAnim->index);
     }
 
     if (marioObj->header.gfx.animInfo.animID != targetAnimID) {
@@ -116,8 +121,10 @@ s16 set_mario_anim_with_accel(struct MarioState *m, s32 targetAnimID, s32 accel)
 
     mario_transition_pose_begin(m, targetAnimID);
     if (load_patchable_table(m->animList, targetAnimID)) {
-        targetAnim->values = (void *) VIRTUAL_TO_PHYSICAL((u8 *) targetAnim + (uintptr_t) targetAnim->values);
-        targetAnim->index = (void *) VIRTUAL_TO_PHYSICAL((u8 *) targetAnim + (uintptr_t) targetAnim->index);
+        targetAnim->values =
+            (void *) VIRTUAL_TO_PHYSICAL((u8 *) targetAnim + (uintptr_t) targetAnim->values);
+        targetAnim->index =
+            (void *) VIRTUAL_TO_PHYSICAL((u8 *) targetAnim + (uintptr_t) targetAnim->index);
     }
 
     if (marioObj->header.gfx.animInfo.animID != targetAnimID) {
@@ -129,13 +136,16 @@ s16 set_mario_anim_with_accel(struct MarioState *m, s32 targetAnimID, s32 accel)
             marioObj->header.gfx.animInfo.animFrameAccelAssist = (targetAnim->startFrame << 0x10);
         } else {
             if (targetAnim->flags & ANIM_FLAG_FORWARD) {
-                marioObj->header.gfx.animInfo.animFrameAccelAssist = (targetAnim->startFrame << 0x10) + accel;
+                marioObj->header.gfx.animInfo.animFrameAccelAssist =
+                    (targetAnim->startFrame << 0x10) + accel;
             } else {
-                marioObj->header.gfx.animInfo.animFrameAccelAssist = (targetAnim->startFrame << 0x10) - accel;
+                marioObj->header.gfx.animInfo.animFrameAccelAssist =
+                    (targetAnim->startFrame << 0x10) - accel;
             }
         }
 
-        marioObj->header.gfx.animInfo.animFrame = (marioObj->header.gfx.animInfo.animFrameAccelAssist >> 0x10);
+        marioObj->header.gfx.animInfo.animFrame =
+            (marioObj->header.gfx.animInfo.animFrameAccelAssist >> 0x10);
     }
 
     marioObj->header.gfx.animInfo.animAccel = accel;
@@ -211,7 +221,7 @@ s16 find_mario_anim_flags_and_translation(struct Object *obj, s32 yaw, Vec3s tra
     translation[1] = *(animValues + (retrieve_animation_index(animFrame, &animIndex))) / 4.0f;
     dz = *(animValues + (retrieve_animation_index(animFrame, &animIndex))) / 4.0f;
 
-    translation[0] = ( dx * c) + (dz * s);
+    translation[0] = (dx * c) + (dz * s);
     translation[2] = (-dx * s) + (dz * c);
 
     return curAnim->flags;
@@ -371,8 +381,10 @@ void play_mario_heavy_landing_sound_once(struct MarioState *m, u32 soundBits) {
  */
 void play_mario_sound(struct MarioState *m, s32 actionSound, s32 marioSound) {
     if (actionSound == SOUND_ACTION_TERRAIN_JUMP) {
-        play_mario_action_sound(m, (m->flags & MARIO_METAL_CAP) ? (s32) SOUND_ACTION_METAL_JUMP
-                                                                : (s32) SOUND_ACTION_TERRAIN_JUMP, 1);
+        play_mario_action_sound(m,
+                                (m->flags & MARIO_METAL_CAP) ? (s32) SOUND_ACTION_METAL_JUMP
+                                                             : (s32) SOUND_ACTION_TERRAIN_JUMP,
+                                1);
     } else {
         play_sound_if_no_flag(m, actionSound, MARIO_ACTION_SOUND_PLAYED);
     }
@@ -631,7 +643,9 @@ u32 mario_floor_is_slippery(struct MarioState *m) {
         default:
             normY = metalTraction ? COS43 : COS38;
             break;
-        case SURFACE_CLASS_NOT_SLIPPERY:  normY = 0.0f;  break;
+        case SURFACE_CLASS_NOT_SLIPPERY:
+            normY = 0.0f;
+            break;
     }
 
     return m->floor->normal.y <= normY;
@@ -741,19 +755,27 @@ s16 find_floor_slope(struct MarioState *m, s16 yawOffset) {
     f32 z = coss(m->faceAngle[1] + yawOffset) * 5.0f;
 #ifdef FAST_FLOOR_ALIGN
     if (absf(m->forwardVel) > FAST_FLOOR_ALIGN) {
-        forwardFloorY  = get_surface_height_at_location(m->pos[0] + x, m->pos[2] + z, floor);
+        forwardFloorY = get_surface_height_at_location(m->pos[0] + x, m->pos[2] + z, floor);
         backwardFloorY = get_surface_height_at_location(m->pos[0] - x, m->pos[2] - z, floor);
     } else {
-        forwardFloorY  = find_floor(m->pos[0] + x, m->pos[1] + 100.0f, m->pos[2] + z, &floor);
-        if (floor == NULL)  forwardFloorY = m->floorHeight; // handle OOB slopes
+        forwardFloorY = find_floor(m->pos[0] + x, m->pos[1] + 100.0f, m->pos[2] + z, &floor);
+        if (floor == NULL) {
+            forwardFloorY = m->floorHeight; // handle OOB slopes
+        }
         backwardFloorY = find_floor(m->pos[0] - x, m->pos[1] + 100.0f, m->pos[2] - z, &floor);
-        if (floor == NULL) backwardFloorY = m->floorHeight; // handle OOB slopes
+        if (floor == NULL) {
+            backwardFloorY = m->floorHeight; // handle OOB slopes
+        }
     }
 #else
-    forwardFloorY  = find_floor(m->pos[0] + x, m->pos[1] + 100.0f, m->pos[2] + z, &floor);
-    if (floor == NULL)  forwardFloorY = m->floorHeight; // handle OOB slopes
+    forwardFloorY = find_floor(m->pos[0] + x, m->pos[1] + 100.0f, m->pos[2] + z, &floor);
+    if (floor == NULL) {
+        forwardFloorY = m->floorHeight; // handle OOB slopes
+    }
     backwardFloorY = find_floor(m->pos[0] - x, m->pos[1] + 100.0f, m->pos[2] - z, &floor);
-    if (floor == NULL) backwardFloorY = m->floorHeight; // handle OOB slopes
+    if (floor == NULL) {
+        backwardFloorY = m->floorHeight; // handle OOB slopes
+    }
 #endif
 
     forwardYDelta = forwardFloorY - m->pos[1];
@@ -771,7 +793,9 @@ s16 find_floor_slope(struct MarioState *m, s16 yawOffset) {
 Bool32 set_mario_wall(struct MarioState *m, struct Surface *wall) {
     if (m->wall != wall) {
         m->wall = wall;
-        if (m->wall != NULL) m->wallYaw = SURFACE_YAW(wall);
+        if (m->wall != NULL) {
+            m->wallYaw = SURFACE_YAW(wall);
+        }
     }
     return (m->wall != NULL);
 }
@@ -779,7 +803,9 @@ Bool32 set_mario_wall(struct MarioState *m, struct Surface *wall) {
 Bool32 set_mario_ceil(struct MarioState *m, struct Surface *ceil, f32 ceilHeight) {
     if (m->ceil != ceil) {
         m->ceil = ceil;
-        if (m->ceil != NULL) m->ceilYaw = SURFACE_YAW(ceil);
+        if (m->ceil != NULL) {
+            m->ceilYaw = SURFACE_YAW(ceil);
+        }
     }
     m->ceilHeight = ceilHeight;
     return (m->ceil != NULL);
@@ -788,7 +814,9 @@ Bool32 set_mario_ceil(struct MarioState *m, struct Surface *ceil, f32 ceilHeight
 Bool32 set_mario_floor(struct MarioState *m, struct Surface *floor, f32 floorHeight) {
     if (m->floor != floor) {
         m->floor = floor;
-        if (m->floor != NULL) m->floorYaw = SURFACE_YAW(floor);
+        if (m->floor != NULL) {
+            m->floorYaw = SURFACE_YAW(floor);
+        }
     }
     m->floorHeight = floorHeight;
     return (m->floor != NULL);
@@ -810,7 +838,8 @@ void update_mario_sound_and_camera(struct MarioState *m) {
         raise_background_noise(2);
     }
 
-    if (!(action & (ACT_FLAG_SWIMMING | ACT_FLAG_METAL_WATER)) && (camPreset == DEEP_WATER_CAMERA_MODE || camPreset == WATER_SURFACE_CAMERA_MODE)) {
+    if (!(action & (ACT_FLAG_SWIMMING | ACT_FLAG_METAL_WATER))
+        && (camPreset == DEEP_WATER_CAMERA_MODE || camPreset == WATER_SURFACE_CAMERA_MODE)) {
         set_camera_mode(m->area->camera, m->area->camera->defMode, 1);
     }
 }
@@ -853,6 +882,12 @@ void set_mario_y_vel_based_on_fspeed(struct MarioState *m, f32 initialVelY, f32 
 /**
  * Transitions for a variety of airborne actions.
  */
+// Entry speeds are world units per gameplay update; floor lift is world units.
+#define GROUND_POUND_BACKWARD_ENTRY_MIN_SPEED -8.0f
+#define GROUND_POUND_BACKWARD_ENTRY_RETENTION 0.25f
+#define SLIDE_KICK_ENTRY_FLOOR_LIFT 4.0f
+#define SLIDE_KICK_ENTRY_UPWARD_SPEED 25.0f
+
 static f32 ground_dive_launch_velocity(f32 velocity) {
     s32 frames = 1;
     f32 height;
@@ -923,9 +958,14 @@ u32 set_mario_action_airborne(struct MarioState *m, u32 action, u32 actionArg) {
         case ACT_JUMP:
         case ACT_HOLD_JUMP:
             m->marioObj->header.gfx.animInfo.animID = -1;
-            set_mario_y_vel_based_on_fspeed(
-                m, 42.0f, action == ACT_JUMP ? m->movementProfile->jumpSpeedContribution : 0.25f);
-            m->vel[1] *= m->movementProfile->jumpScale;
+            if (action == ACT_JUMP) {
+                // The standing launch is fixed. Scale only the speed-derived lift.
+                f32 lift = m->movementProfile->jumpSpeedContribution * m->movementProfile->jumpScale;
+                set_mario_y_vel_based_on_fspeed(m, 45.0f, lift);
+            } else {
+                set_mario_y_vel_based_on_fspeed(m, 42.0f, 0.25f);
+                m->vel[1] *= m->movementProfile->jumpScale;
+            }
             m->forwardVel *= m->movementProfile->jumpRetention;
             break;
 
@@ -965,7 +1005,7 @@ u32 set_mario_action_airborne(struct MarioState *m, u32 action, u32 actionArg) {
             }
             break;
 
-        case ACT_DIVE:
+        case ACT_DIVE: {
             if (m->groundTakeoffThisFrame
                 && (m->action == ACT_JUMP || m->action == ACT_DOUBLE_JUMP
                     || m->action == ACT_TRIPLE_JUMP)
@@ -974,33 +1014,42 @@ u32 set_mario_action_airborne(struct MarioState *m, u32 action, u32 actionArg) {
                 m->vel[1] = ground_dive_launch_velocity(m->vel[1]);
             }
             m->groundTakeoffThisFrame = FALSE;
-            mario_set_forward_vel(m, m->forwardVel + FORWARD_DIVE_SPEED_BOOST);
+            s32 fromButtSlideJump = m->prevAction == ACT_BUTT_SLIDE
+                                    && (m->action == ACT_JUMP || m->action == ACT_STEEP_JUMP);
+            f32 speed = absf(m->forwardVel);
+            f32 boost = FORWARD_DIVE_HIGH_SPEED_BOOST;
+            if (fromButtSlideJump) {
+                boost = BUTT_SLIDE_DIVE_SPEED_BOOST;
+            } else if (speed <= 20.0f) {
+                boost = FORWARD_DIVE_LOW_SPEED_BOOST;
+            } else if (speed < 40.0f) {
+                f32 t = (speed - 20.0f) / 20.0f;
+                boost += (FORWARD_DIVE_LOW_SPEED_BOOST - FORWARD_DIVE_HIGH_SPEED_BOOST) * (1.0f - t);
+            }
+            // Limit only the launch boost so faster entries keep their momentum.
+            f32 room = MAX(0.0f, FORWARD_DIVE_EXTRA_DRAG_THRESHOLD - m->forwardVel);
+            mario_set_forward_vel(m, m->forwardVel + MIN(boost, room));
             break;
+        }
 
         case ACT_GROUND_POUND:
             // Forward momentum brakes over the startup instead of snapping down on entry.
             if (m->forwardVel <= 0.0f) {
-                mario_set_forward_vel(m, MAX(-8.0f, m->forwardVel * 0.25f));
+                mario_set_forward_vel(m, MAX(GROUND_POUND_BACKWARD_ENTRY_MIN_SPEED,
+                                             m->forwardVel * GROUND_POUND_BACKWARD_ENTRY_RETENTION));
             }
             break;
 
-        case ACT_LONG_JUMP: {
-            f32 entrySpeed = m->forwardVel;
+        case ACT_LONG_JUMP:
             m->marioObj->header.gfx.animInfo.animID = -1;
-            set_mario_y_vel_based_on_fspeed(m, 30.0f, 0.0f);
+            set_mario_y_vel_based_on_fspeed(m, 32.0f, 0.0f);
             m->marioObj->oMarioLongJumpIsSlow = m->forwardVel > 16.0f ? FALSE : TRUE;
-
-            // Cap the boost at 52 without slowing faster entries. Backward
-            // long jumps use the same 1.2x boost.
-            m->forwardVel =
-                MIN(entrySpeed * LONG_JUMP_SPEED_MULTIPLIER, MAX(LONG_JUMP_BOOST_CAP, entrySpeed));
             break;
-        }
 
         case ACT_SLIDE_KICK:
             // Start just above the floor; the launch and gravity give about 3.5x vanilla rise.
-            m->pos[1] = MAX(m->pos[1], m->floorHeight + 4.0f);
-            m->vel[1] = 25.0f;
+            m->pos[1] = MAX(m->pos[1], m->floorHeight + SLIDE_KICK_ENTRY_FLOOR_LIFT);
+            m->vel[1] = SLIDE_KICK_ENTRY_UPWARD_SPEED;
             break;
 
         case ACT_JUMP_KICK:
@@ -1070,18 +1119,14 @@ u32 set_mario_action_moving(struct MarioState *m, u32 action, UNUSED u32 actionA
     if ((action == ACT_BUTT_SLIDE || action == ACT_HOLD_BUTT_SLIDE) && m->action != ACT_BUTT_SLIDE
         && m->action != ACT_HOLD_BUTT_SLIDE && slideEntrySpeed < -16.0f && m->floor != NULL
         && mario_floor_is_slope(m)) {
-        // Stop the first entry, launch the second slide forward at 10, then
-        // reverse the incoming backward speed on later entries.
-        // Use incoming speed, before jump-kick contact braking.
-        f32 slideSpeed;
-        if (m->backwardSlopeSlideCount == 0) {
-            slideSpeed = 0.0f;
-        } else if (m->backwardSlopeSlideCount == 1) {
-            slideSpeed = 10.0f;
-        } else {
-            slideSpeed = MAX(-slideEntrySpeed, 20.0f);
+        // Leave the first entry alone, including any jump-kick contact braking.
+        if (m->backwardSlopeSlideCount == 1) {
+            mario_set_forward_vel(m, 0.0f);
+        } else if (m->backwardSlopeSlideCount == 2) {
+            mario_set_forward_vel(m, 10.0f);
+        } else if (m->backwardSlopeSlideCount >= 3) {
+            mario_set_forward_vel(m, MAX(-slideEntrySpeed, 20.0f));
         }
-        mario_set_forward_vel(m, slideSpeed);
         if (m->backwardSlopeSlideCount < 3) {
             m->backwardSlopeSlideCount++;
         }
@@ -1162,6 +1207,10 @@ static void prepare_ground_takeoff(struct MarioState *m, u32 action) {
             && m->pos[1] < m->waterLevel - 100.0f) {
             m->particleFlags |= PARTICLE_VANISH_WATER_RING;
         }
+        // A short backflip must not replay its initiating press on landing.
+        if (action == ACT_BACKFLIP) {
+            m->framesSinceA = 0xFF;
+        }
         m->input &= ~INPUT_Z_PRESSED;
         m->zCrouchBuffered = FALSE;
         m->groundTakeoffThisFrame =
@@ -1173,6 +1222,26 @@ static void prepare_ground_takeoff(struct MarioState *m, u32 action) {
 }
 
 // Use the initialized destination while m->action still names the action being left.
+// Pickup can hand off to any of the grounded carry actions that accept a throw.
+static s32 mario_can_use_buffered_object_throw(u32 action) {
+    switch (action) {
+        case ACT_PICKING_UP:
+        case ACT_DIVE_PICKING_UP:
+        case ACT_HOLD_IDLE:
+        case ACT_HOLD_WALKING:
+        case ACT_HOLD_DECELERATING:
+        case ACT_HOLD_HEAVY_IDLE:
+        case ACT_HOLD_HEAVY_WALKING:
+            return TRUE;
+    }
+    return FALSE;
+}
+
+static s32 mario_cap_recovery_handoff(u32 from, u32 to) {
+    return (from == ACT_PUTTING_ON_CAP && (to == ACT_IDLE || to == ACT_HOLD_IDLE))
+           || (from == ACT_PUTTING_ON_CAP_AIR && (to == ACT_FREEFALL || to == ACT_HOLD_FREEFALL));
+}
+
 static void reset_mario_action_state(struct MarioState *m, u32 action) {
     if (action == ACT_LONG_JUMP) {
         m->backwardLongJumpChain = m->forwardVel < 0.0f && m->controller->stickMag > 0.0f;
@@ -1264,6 +1333,19 @@ static void reset_mario_action_state(struct MarioState *m, u32 action) {
         // Action changes end/start a sequence; animation follow-ups keep its mode.
         mario_reset_punch_sequence();
     }
+    if (m->bowserKnockbackActive) {
+        if (m->health <= 0) {
+            m->bowserKnockbackActive = FALSE;
+        } else if ((!(action & (ACT_FLAG_INVULNERABLE | ACT_FLAG_INTANGIBLE))
+                    || action == ACT_GROUND_TWIRL)
+                   && (action & ACT_GROUP_MASK) != ACT_GROUP_CUTSCENE && action != ACT_WATER_PLUNGE) {
+            // Wait through forced recovery actions; then give Mario 30 controllable updates.
+            m->invincTimer = MAX(m->invincTimer, 30);
+            m->bowserRecoveryFrames = 30;
+            m->invincibilityContactFrames = 0;
+            m->bowserKnockbackActive = FALSE;
+        }
+    }
     if (m->bullyKnockbackActive && !mario_is_knocked_back(action)) {
         // Recovery can finish while the Bully is still touching Mario. Give
         // him two interaction updates to move away before another knockback.
@@ -1277,20 +1359,24 @@ static void reset_mario_action_state(struct MarioState *m, u32 action) {
         && action != ACT_THROWN_FORWARD && action != ACT_THROWN_BACKWARD) {
         m->heaveHoThrowPendingLanding = FALSE;
     }
-    if (m->action != action) {
-        m->objectRecoveryBFrames = 0;
-        m->objectRecoveryAFrames = 0;
+    if (m->objectThrowInputFrames != 0 && !mario_can_use_buffered_object_throw(action)) {
+        m->objectThrowInputFrames = 0;
     }
-    s32 airTwirlLanding = m->action == ACT_L_AIR_TWIRL && action == ACT_FREEFALL_LAND;
-    s32 leavingAirTwirlLanding =
-        m->action == ACT_FREEFALL_LAND && m->prevAction == ACT_L_AIR_TWIRL && action != m->action;
-    if ((!airTwirlLanding && mario_move_buffer_family(m->action) != mario_move_buffer_family(action))
-        || leavingAirTwirlLanding) {
-        m->automaticZFrames = 0;
-        m->automaticBFrames = 0;
-        m->automaticAFrames = 0;
+    if (m->action != action) {
+        // Object recovery buffers belong to one action. Automatic inputs can
+        // carry across a family of actions or a specific landing handoff.
         m->objectRecoveryBFrames = 0;
         m->objectRecoveryAFrames = 0;
+        s32 airTwirlLanding = m->action == ACT_L_AIR_TWIRL && action == ACT_FREEFALL_LAND;
+        s32 leavingAirTwirlLanding = m->action == ACT_FREEFALL_LAND && m->prevAction == ACT_L_AIR_TWIRL;
+        s32 poundRecoveryEnd = m->action == ACT_GROUND_POUND_LAND && action == ACT_BUTT_SLIDE_STOP;
+        if (leavingAirTwirlLanding
+            || (!airTwirlLanding && !poundRecoveryEnd && !mario_cap_recovery_handoff(m->action, action)
+                && mario_move_buffer_family(m->action) != mario_move_buffer_family(action))) {
+            m->automaticZFrames = 0;
+            m->automaticBFrames = 0;
+            m->automaticAFrames = 0;
+        }
     }
     if (!(action & ACT_FLAG_AIR)) {
         m->airTwirlInputFrames = 0;
@@ -1311,6 +1397,7 @@ u32 set_mario_action(struct MarioState *m, u32 action, u32 actionArg) {
     if (!game_options_get(GO_TWIRLS)) {
         if (action == ACT_TWIRLING) {
             action = ACT_FREEFALL;
+            actionArg = 0;
         } else if (action == ACT_TWIRL_LAND) {
             action = ACT_FREEFALL_LAND;
         }
@@ -1327,6 +1414,8 @@ u32 set_mario_action(struct MarioState *m, u32 action, u32 actionArg) {
         m->input |= INPUT_A_PRESSED;
         m->landingJumpBufferedEdge = TRUE;
     }
+    s32 ledgeClimbQueued =
+        action == ACT_LEDGE_GRAB && m->landingJumpInputFrames >= MARIO_LANDING_JUMP_BUFFER_FRAMES - 1;
     m->landingJumpInputFrames = 0;
     m->wallKickInputFrames = 0;
     if (action != ACT_WALKING) {
@@ -1358,6 +1447,10 @@ u32 set_mario_action(struct MarioState *m, u32 action, u32 actionArg) {
     }
 
     reset_mario_action_state(m, action);
+    if (action == ACT_LEDGE_GRAB) {
+        // The catch ends this update. Keep A through the first hanging update.
+        m->automaticAFrames = ledgeClimbQueued ? 2 : 0;
+    }
 
     // Resets the sound played flags, meaning Mario can play those sound types again.
     m->flags &= ~(MARIO_ACTION_SOUND_PLAYED | MARIO_MARIO_SOUND_PLAYED);
@@ -1450,6 +1543,12 @@ s32 set_jumping_action(struct MarioState *m, u32 action, u32 actionArg) {
         }
     }
 
+    s32 backwardSlideJump = (action == ACT_JUMP || action == ACT_HOLD_JUMP)
+                            && (actionArg & ACT_ARG_JUMP_BACKWARD_BUTT_SLIDE);
+    if (backwardSlideJump && (m->slideVelX != 0.0f || m->slideVelZ != 0.0f)) {
+        // Jump steering rebuilds velocity from signed speed and facing.
+        m->faceAngle[1] = atan2s(-m->slideVelZ, -m->slideVelX);
+    }
     if (mario_floor_is_steep(m)) {
         set_steep_jump_action(m);
         if ((action == ACT_JUMP || action == ACT_HOLD_JUMP)
@@ -1477,6 +1576,7 @@ s32 drop_and_set_mario_action(struct MarioState *m, u32 action, u32 actionArg) {
  */
 s32 hurt_and_set_mario_action(struct MarioState *m, u32 action, u32 actionArg, s16 hurtCounter) {
     m->hurtCounter = hurtCounter;
+    m->wallBlastHurtTicks = 0;
 
     return set_mario_action(m, action, actionArg);
 }
@@ -1507,15 +1607,23 @@ s32 check_common_action_exits(struct MarioState *m) {
  * object holding actions. A holding variant of the above function.
  */
 s32 check_common_hold_action_exits(struct MarioState *m) {
-    if (m->input & INPUT_A_PRESSED     ) return set_mario_action(m, ACT_HOLD_JUMP,          0);
-    if (m->input & INPUT_OFF_FLOOR     ) return set_mario_action(m, ACT_HOLD_FREEFALL,      0);
-    if (m->input & INPUT_NONZERO_ANALOG) return set_mario_action(m, ACT_HOLD_WALKING,       0);
-    if (m->input & INPUT_ABOVE_SLIDE   ) return set_mario_action(m, ACT_HOLD_BEGIN_SLIDING, 0);
+    if (m->input & INPUT_A_PRESSED) {
+        return set_mario_action(m, ACT_HOLD_JUMP, 0);
+    }
+    if (m->input & INPUT_OFF_FLOOR) {
+        return set_mario_action(m, ACT_HOLD_FREEFALL, 0);
+    }
+    if (m->input & INPUT_NONZERO_ANALOG) {
+        return set_mario_action(m, ACT_HOLD_WALKING, 0);
+    }
+    if (m->input & INPUT_ABOVE_SLIDE) {
+        return set_mario_action(m, ACT_HOLD_BEGIN_SLIDING, 0);
+    }
     return FALSE;
 }
 
 /**
- * Transitions Mario from a submerged action to a walking action.
+ * Selects a landing jump from held Z, stick strength and object ownership.
  */
 u32 landing_jump_action(struct MarioState *m, u32 ordinaryAction) {
     if (m->action == ACT_LAVA_BOOST_LAND) {
@@ -1527,7 +1635,10 @@ u32 landing_jump_action(struct MarioState *m, u32 ordinaryAction) {
         if (ordinaryAction == ACT_LONG_JUMP && m->forwardVel < 0.0f && m->controller->stickMag > 0.0f) {
             return ACT_LONG_JUMP;
         }
-        return (m->controller->stickMag >= MARIO_STRONG_STICK_THRESHOLD) ? ACT_LONG_JUMP : ACT_BACKFLIP;
+        if (m->controller->stickMag >= MARIO_STRONG_STICK_THRESHOLD) {
+            return ACT_LONG_JUMP;
+        }
+        return MARIO_ALLOWS_BACKWARD_MOVE(m) ? ACT_BACKFLIP : ACT_JUMP;
     }
     return ordinaryAction == ACT_LONG_JUMP || ordinaryAction == ACT_BACKFLIP ? ACT_JUMP
                                                                              : ordinaryAction;
@@ -1541,18 +1652,14 @@ s32 check_landing_attack_or_crouch(struct MarioState *m) {
         if (m->heldObj != NULL) {
             return set_mario_action(m, ACT_THROWING, 0);
         }
+        s32 moving = absf(m->forwardVel) >= 1.0f || (m->input & INPUT_NONZERO_ANALOG);
         if (m->input & INPUT_Z_DOWN) {
-            // Restore B if simultaneous Z masked it, so the crouch handler
-            // receives the remembered attack on this update's redispatch.
-            m->input |= INPUT_B_PRESSED;
-            return set_mario_action(m, absf(m->forwardVel) >= 1.0f ? ACT_CROUCH_SLIDE : ACT_CROUCHING,
-                                    0);
+            return start_ground_crouch_attack(m, moving ? ACT_MOVE_PUNCHING : ACT_PUNCHING);
         }
-        return set_mario_action(m,
-                                absf(m->forwardVel) >= 1.0f || (m->input & INPUT_NONZERO_ANALOG)
-                                    ? ACT_MOVE_PUNCHING
-                                    : ACT_PUNCHING,
-                                0);
+        if (moving && check_ground_dive_or_punch(m)) {
+            return TRUE;
+        }
+        return set_mario_action(m, ACT_PUNCHING, 0);
     }
     if (m->input & INPUT_Z_DOWN) {
         m->zCrouchBuffered = FALSE;
@@ -1606,7 +1713,7 @@ s32 transition_submerged_to_walking(struct MarioState *m) {
 
 /**
  * Transitions Mario from a submerged action to an airborne action.
- * You may want to change these actions to fit your hack
+ * Held objects retain their jump/freefall choices; empty hands may dive.
  */
 s32 transition_submerged_to_airborne(struct MarioState *m) {
     mario_stop_underwater_shell(m);
@@ -1624,8 +1731,11 @@ s32 transition_submerged_to_airborne(struct MarioState *m) {
         }
         return set_mario_action(m, ACT_FREEFALL, 0);
     } else {
-        if (m->input & INPUT_A_DOWN) return set_mario_action(m, ACT_HOLD_JUMP, 0);
-        else return set_mario_action(m, ACT_HOLD_FREEFALL, 0);
+        if (m->input & INPUT_A_DOWN) {
+            return set_mario_action(m, ACT_HOLD_JUMP, 0);
+        } else {
+            return set_mario_action(m, ACT_HOLD_FREEFALL, 0);
+        }
     }
 }
 
@@ -1672,7 +1782,7 @@ s32 mario_transition_underwater_shell_to_riding(struct MarioState *m) {
 
     if (m->action != ACT_WATER_SHELL_SWIMMING || m->heldObj == NULL
         || m->heldObj->behavior != segmented_to_virtual(bhvKoopaShellUnderwater)
-        || !mario_has_land_movement_underwater(m) || m->health < 0x100) {
+        || !mario_has_land_movement_underwater(m) || m->health == 0) {
         return FALSE;
     }
 
@@ -1681,7 +1791,7 @@ s32 mario_transition_underwater_shell_to_riding(struct MarioState *m) {
     m->riddenObj = shell;
     m->usedObj = shell;
     shell->oHeldState = HELD_FREE;
-    shell->oAction = 1;
+    shell->oAction = KOOPA_SHELL_UNDERWATER_ACT_MARIO_RIDING;
     shell->oInteractStatus = INT_STATUS_NONE;
     shell->oIntangibleTimer = -1;
     shell->header.gfx.node.flags |= GRAPH_RENDER_ACTIVE;
@@ -1703,7 +1813,7 @@ s32 mario_transition_underwater_shell_to_swimming(struct MarioState *m) {
     f32 waterHeight = m->waterLevel - 80.0f;
 
     if (!mario_is_riding_underwater_shell(m) || mario_has_land_movement_underwater(m)
-        || m->waterLevel == FLOOR_LOWER_LIMIT || m->pos[1] > m->waterLevel || m->health < 0x100) {
+        || m->waterLevel == FLOOR_LOWER_LIMIT || m->pos[1] > m->waterLevel || m->health == 0) {
         return FALSE;
     }
 
@@ -1742,11 +1852,14 @@ s32 mario_is_low_land_pose(struct MarioState *m) {
                && m->actionArg == ACT_ARG_PUNCH_SEQUENCE_BREAKDANCE);
 }
 
+// The breathing point is 50 world units above low land poses, 140 otherwise.
+// Touching the water plane does not count as submersion.
 s32 mario_is_head_underwater(struct MarioState *m) {
     return m->pos[1] + (mario_is_low_land_pose(m) ? 50.0f : 140.0f) < m->waterLevel;
 }
 
-#define MARIO_SOAKED_TAIL_FRAMES (5 * 30)
+// Count dry gameplay updates rather than elapsed real time.
+#define MARIO_SOAKED_TAIL_FRAMES 150
 
 s32 mario_has_water_contact(struct MarioState *m, f32 waterLevel) {
     return waterLevel > FLOOR_LOWER_LIMIT && m->pos[1] <= waterLevel;
@@ -1787,6 +1900,14 @@ u32 mario_natural_cap_powers(struct MarioState *m) {
 void mario_clear_cap_flags(struct MarioState *m) {
     m->naturalCapFlags = 0;
     m->flags = (m->flags & ~MARIO_SPECIAL_CAPS) | m->forcedCapFlags;
+}
+
+s32 mario_is_collecting_star(const struct MarioState *m) {
+    // A no-exit star can open a milestone message before control returns.
+    u32 action = m->action == ACT_READING_AUTOMATIC_DIALOG ? m->prevAction : m->action;
+    return action == ACT_FALL_AFTER_STAR_GRAB || action == ACT_STAR_DANCE_EXIT
+           || action == ACT_STAR_DANCE_NO_EXIT || action == ACT_STAR_DANCE_WATER
+           || action == ACT_JUMBO_STAR_CUTSCENE;
 }
 
 s32 mario_is_soaked(struct MarioState *m) {
@@ -1906,6 +2027,11 @@ static void mario_refresh_soaked_after_movement(struct MarioState *m) {
     mario_extinguish_soaked_burning(m);
 }
 
+#define MARIO_SOAKED_HALF_DRIP_FRAME 5
+#define MARIO_SOAKED_DRIP_INTERVAL 10
+#define MARIO_SOAKED_HALF_DRIP_SCALE 1.2f
+#define MARIO_SOAKED_DRIP_SCALE 2.4f
+
 static void mario_emit_soaked_drips(struct MarioState *m) {
     struct Object *drop;
     f32 scale;
@@ -1913,15 +2039,17 @@ static void mario_emit_soaked_drips(struct MarioState *m) {
     s16 cameraYaw;
 
     if (!mario_is_soaked(m) || m->soakedWaterContact || (m->action & ACT_FLAG_INTANGIBLE)
-        || m->health < 0x100) {
+        || m->health == 0) {
         m->soakedDripFrames = 0;
         return;
     }
-    if (++m->soakedDripFrames != 5 && m->soakedDripFrames != 10) {
+    if (++m->soakedDripFrames != MARIO_SOAKED_HALF_DRIP_FRAME
+        && m->soakedDripFrames != MARIO_SOAKED_DRIP_INTERVAL) {
         return;
     }
-    scale = m->soakedDripFrames == 5 ? 1.2f : 2.4f;
-    if (m->soakedDripFrames == 10) {
+    scale = m->soakedDripFrames == MARIO_SOAKED_HALF_DRIP_FRAME ? MARIO_SOAKED_HALF_DRIP_SCALE
+                                                                : MARIO_SOAKED_DRIP_SCALE;
+    if (m->soakedDripFrames == MARIO_SOAKED_DRIP_INTERVAL) {
         m->soakedDripFrames = 0;
     }
     drop = spawn_object_with_scale(m->marioObj, MODEL_WHITE_PARTICLE_SMALL, bhvWaterDroplet, scale);
@@ -1946,8 +2074,9 @@ static void mario_emit_soaked_drips(struct MarioState *m) {
 static s32 mario_should_drown_on_land(struct MarioState *m) {
     return !mario_has_water_damage_protection(m)
            && ((mario_has_land_movement_underwater(m) && m->pos[1] < m->waterLevel - 100)
-               || (mario_is_low_land_pose(m) && mario_is_head_underwater(m)))
-           && m->health < 0x100 && !(m->action & (ACT_FLAG_INTANGIBLE | ACT_FLAG_INVULNERABLE))
+               || (mario_is_low_land_pose(m) && mario_is_head_underwater(m)
+                   && (m->pos[1] < m->waterLevel - 100 || game_options_get(GO_SHALLOW_WATER_DROWNING))))
+           && m->health == 0 && !(m->action & (ACT_FLAG_INTANGIBLE | ACT_FLAG_INVULNERABLE))
            && (m->action & ACT_GROUP_MASK) != ACT_GROUP_SUBMERGED
            && (m->action & ACT_GROUP_MASK) != ACT_GROUP_CUTSCENE;
 }
@@ -2055,15 +2184,12 @@ void debug_print_speed_action_normal(struct MarioState *m) {
 }
 #endif
 
-/**
- * Update the button inputs for Mario.
- */
 s32 mario_move_buffer_family(u32 action) {
     if (action & ACT_FLAG_ON_POLE) {
-        return 1;
+        return MARIO_MOVE_BUFFER_POLE;
     }
     if (action & ACT_FLAG_HANGING) {
-        return 2;
+        return MARIO_MOVE_BUFFER_HANGING;
     }
     switch (action) {
         case ACT_LEDGE_GRAB:
@@ -2071,19 +2197,24 @@ s32 mario_move_buffer_family(u32 action) {
         case ACT_LEDGE_CLIMB_SLOW_2:
         case ACT_LEDGE_CLIMB_DOWN:
         case ACT_LEDGE_CLIMB_FAST:
-            return 3;
+            return MARIO_MOVE_BUFFER_LEDGE;
         case ACT_DIVE_PICKING_UP:
         case ACT_THROWING:
         case ACT_HEAVY_THROW:
-            return 4;
+            return MARIO_MOVE_BUFFER_OBJECT_RECOVERY;
         case ACT_L_AIR_TWIRL:
         case ACT_TWIRLING:
         case ACT_TWIRL_LAND:
-            return 5;
+            return MARIO_MOVE_BUFFER_TWIRL;
         case ACT_RELEASING_BOWSER:
-            return 6;
+            return MARIO_MOVE_BUFFER_BOWSER_RELEASE;
+        case ACT_GROUND_POUND_LAND:
+            return MARIO_MOVE_BUFFER_GROUND_POUND_LAND;
+        case ACT_PUTTING_ON_CAP:
+        case ACT_PUTTING_ON_CAP_AIR:
+            return MARIO_MOVE_BUFFER_CAP_PICKUP;
     }
-    return 0;
+    return MARIO_MOVE_BUFFER_NONE;
 }
 
 s32 mario_is_buffered_landing(u32 action) {
@@ -2112,7 +2243,13 @@ s32 mario_is_buffered_landing(u32 action) {
 void mario_update_move_buffers(struct MarioState *m) {
     s32 family = mario_move_buffer_family(m->action);
     if (m->action == ACT_FREEFALL_LAND && m->prevAction == ACT_L_AIR_TWIRL) {
-        family = 5;
+        family = MARIO_MOVE_BUFFER_TWIRL;
+    }
+    if ((m->action == ACT_PICKING_UP || m->action == ACT_DIVE_PICKING_UP)
+        && (m->input & INPUT_B_PRESSED)) {
+        m->objectThrowInputFrames = 6;
+    } else if (m->objectThrowInputFrames > 0) {
+        m->objectThrowInputFrames--;
     }
     if (m->objectRecoveryAFrames > 0) {
         m->objectRecoveryAFrames--;
@@ -2132,7 +2269,7 @@ void mario_update_move_buffers(struct MarioState *m) {
     if (m->groundPoundInputFrames > 0) {
         m->groundPoundInputFrames--;
     }
-    if (family == 4) {
+    if (family == MARIO_MOVE_BUFFER_OBJECT_RECOVERY) {
         if (m->input & INPUT_A_PRESSED) {
             m->objectRecoveryAFrames = 6;
         }
@@ -2143,18 +2280,25 @@ void mario_update_move_buffers(struct MarioState *m) {
         m->objectRecoveryBFrames = 0;
         m->objectRecoveryAFrames = 0;
     }
-    if ((family >= 1 && family <= 3) || family == 5 || family == 6) {
-        u8 bufferFrames = (family >= 5 || m->action == ACT_LEDGE_CLIMB_FAST) ? 6 : 3;
-        if (m->input & INPUT_A_PRESSED) {
+    if ((family >= MARIO_MOVE_BUFFER_POLE && family <= MARIO_MOVE_BUFFER_LEDGE)
+        || family == MARIO_MOVE_BUFFER_TWIRL || family == MARIO_MOVE_BUFFER_BOWSER_RELEASE
+        || family == MARIO_MOVE_BUFFER_GROUND_POUND_LAND || family == MARIO_MOVE_BUFFER_CAP_PICKUP) {
+        u8 bufferFrames =
+            (family >= MARIO_MOVE_BUFFER_TWIRL || m->action == ACT_LEDGE_CLIMB_FAST) ? 6 : 3;
+        if ((m->input & INPUT_A_PRESSED) && m->action != ACT_LEDGE_GRAB) {
             m->automaticAFrames = bufferFrames;
         }
-        if (m->input & INPUT_B_PRESSED) {
+        if ((m->input & INPUT_B_PRESSED)
+            || ((family == MARIO_MOVE_BUFFER_GROUND_POUND_LAND
+                 || family == MARIO_MOVE_BUFFER_CAP_PICKUP)
+                && m->zBPressed)) {
             m->automaticBFrames = bufferFrames;
         }
         if (m->input & INPUT_Z_PRESSED) {
-            m->automaticZFrames = family >= 5 ? 6 : 3;
+            m->automaticZFrames = family >= MARIO_MOVE_BUFFER_TWIRL ? 6 : 3;
         }
-    } else {
+    } else if ((m->action != ACT_BUTT_SLIDE_STOP || m->prevAction != ACT_GROUND_POUND_LAND)
+               && !mario_cap_recovery_handoff(m->prevAction, m->action)) {
         m->automaticZFrames = 0;
         m->automaticBFrames = 0;
         m->automaticAFrames = 0;
@@ -2171,18 +2315,33 @@ void mario_update_move_buffers(struct MarioState *m) {
     }
 }
 
+/**
+ * Update the button inputs for Mario.
+ */
 void update_mario_button_inputs(struct MarioState *m) {
     s32 groundPoundLocked = m->groundPoundBounceCooldown > 0;
     m->landingJumpBufferedEdge = FALSE;
-    if (m->controller->buttonPressed & A_BUTTON) m->input |= INPUT_A_PRESSED;
-    if (m->controller->buttonDown    & A_BUTTON) m->input |= INPUT_A_DOWN;
+    if (m->controller->buttonPressed & A_BUTTON) {
+        m->input |= INPUT_A_PRESSED;
+    }
+    if (m->controller->buttonDown & A_BUTTON) {
+        m->input |= INPUT_A_DOWN;
+    }
 
     // Don't update for these buttons if squished.
     if (m->squishTimer == 0) {
-        if (m->controller->buttonDown    & B_BUTTON) m->input |= INPUT_B_DOWN;
-        if (m->controller->buttonPressed & B_BUTTON) m->input |= INPUT_B_PRESSED;
-        if (m->controller->buttonDown    & Z_TRIG  ) m->input |= INPUT_Z_DOWN;
-        if (m->controller->buttonPressed & Z_TRIG  ) m->input |= INPUT_Z_PRESSED;
+        if (m->controller->buttonDown & B_BUTTON) {
+            m->input |= INPUT_B_DOWN;
+        }
+        if (m->controller->buttonPressed & B_BUTTON) {
+            m->input |= INPUT_B_PRESSED;
+        }
+        if (m->controller->buttonDown & Z_TRIG) {
+            m->input |= INPUT_Z_DOWN;
+        }
+        if (m->controller->buttonPressed & Z_TRIG) {
+            m->input |= INPUT_Z_PRESSED;
+        }
     }
 
     if (m->groundPoundBounceCooldown > 0) {
@@ -2260,6 +2419,8 @@ void update_mario_button_inputs(struct MarioState *m) {
     }
 }
 
+#define MARIO_STICK_ANGLE_UNITS_PER_RADIAN 10430.37835f
+
 /**
  * Table-free stick direction using libdragon's octant reduction and a higher
  * accuracy degree-11 arctangent polynomial. Finite controller inputs only.
@@ -2284,7 +2445,7 @@ static s16 mario_stick_angle(f32 forward, f32 sideways) {
     polynomial = polynomial * square + 0.19354346f;
     polynomial = polynomial * square - 0.33262347f;
     polynomial = polynomial * square + 0.99997726f;
-    u32 angle = (u32) (ratio * polynomial * 10430.37835f + 0.5f);
+    u32 angle = (u32) (ratio * polynomial * MARIO_STICK_ANGLE_UNITS_PER_RADIAN + 0.5f);
     if (as > af) {
         angle = 0x4000 - angle;
     }
@@ -2377,6 +2538,15 @@ static s32 mario_idle_geometry_is_static(struct MarioState *m) {
 }
 
 static void resolve_mario_geometry_walls(struct MarioState *m) {
+#ifdef ENABLE_VANILLA_LEVEL_SPECIFIC_CHECKS
+    if (gCurrLevelNum == LEVEL_CASTLE && gCurrAreaIndex == 2) {
+        Vec3f nextPos;
+        vec3f_sum(nextPos, m->pos, m->vel);
+        if (castle_stairs_painting_step(m, nextPos)) {
+            return;
+        }
+    }
+#endif
     if (m->action & ACT_FLAG_SWIMMING) {
         mario_water_collision_prepare(m);
     } else {
@@ -2500,6 +2670,48 @@ static void mario_update_c_up_input(struct MarioState *m) {
     }
 }
 
+static void mario_apply_cap_recovery_buffer(struct MarioState *m) {
+    if (!(m->automaticAFrames | m->automaticBFrames | m->automaticZFrames)
+        || !mario_cap_recovery_handoff(m->prevAction, m->action)) {
+        return;
+    }
+
+    s32 airborne = (m->action & ACT_FLAG_AIR) != 0;
+    if (!(m->input & (INPUT_STOMPED | INPUT_SQUISHED | INPUT_FIRST_PERSON))
+        && (airborne || !(m->input & INPUT_OFF_FLOOR))) {
+        if (m->automaticAFrames > 0 && !(m->input & INPUT_A_PRESSED)) {
+            m->input = (m->input | INPUT_A_PRESSED) & ~INPUT_IDLE;
+            if (airborne) {
+                m->landingJumpInputFrames = m->automaticAFrames;
+                m->wallKickInputFrames = MIN(m->automaticAFrames, MARIO_WALL_KICK_INPUT_BUFFER_FRAMES);
+            } else {
+                m->landingJumpBufferedEdge = TRUE;
+            }
+        }
+        if (m->squishTimer == 0) {
+            // Equal timers mean a simultaneous Z+B press. Only ground controls use that chord.
+            if (m->automaticBFrames > 0 && (!airborne || m->automaticBFrames != m->automaticZFrames)) {
+                m->input |= INPUT_B_PRESSED;
+            }
+            if (m->automaticZFrames > 0) {
+                if (airborne) {
+                    if (m->groundPoundBounceCooldown == 0) {
+                        m->input |= INPUT_Z_PRESSED;
+                        m->groundPoundInputFrames = m->automaticZFrames;
+                    }
+                } else {
+                    m->input |= INPUT_Z_DOWN;
+                    m->zHeldFrames = 1;
+                    m->zCrouchBuffered = m->action == ACT_IDLE;
+                }
+            }
+        }
+    }
+    m->automaticAFrames = 0;
+    m->automaticBFrames = 0;
+    m->automaticZFrames = 0;
+}
+
 /** Handles Mario's input flags as well as a couple timers. */
 void update_mario_inputs(struct MarioState *m) {
     mario_tick_water_walking_cooldown(m);
@@ -2509,7 +2721,6 @@ void update_mario_inputs(struct MarioState *m) {
     m->zBPressed = FALSE;
     m->collidedObjInteractTypes = m->marioObj->collidedObjInteractTypes;
     m->flags &= 0xFFFFFF;
-
 
     update_mario_button_inputs(m);
     update_mario_joystick_inputs(m);
@@ -2525,11 +2736,15 @@ void update_mario_inputs(struct MarioState *m) {
         m->input |= INPUT_IDLE;
     }
 
-    // These 3 flags are defined by Bowser stomping attacks
-    if (m->marioObj->oInteractStatus
-        & (INT_STATUS_MARIO_STUNNED | INT_STATUS_MARIO_KNOCKBACK_DMG | INT_STATUS_MARIO_SHOCKWAVE)) {
+    // Original Bowser attacks can set these flags directly during recovery.
+    if (m->invincTimer == 0 && !m->bowserKnockbackActive
+        && (m->marioObj->oInteractStatus
+            & (INT_STATUS_MARIO_STUNNED | INT_STATUS_MARIO_KNOCKBACK_DMG
+               | INT_STATUS_MARIO_SHOCKWAVE))) {
         m->input |= INPUT_STOMPED;
     }
+
+    mario_apply_cap_recovery_buffer(m);
 
     // This function is located near other unused trampoline functions,
     // perhaps logically grouped here with the timers.
@@ -2600,9 +2815,8 @@ static void update_mario_submerged_effects(struct MarioState *m) {
 // Every reset starts a full wedge interval without restoring health.
 #define WATER_HEALTH_DRAIN_PERIOD 3
 #define WATER_HEALTH_DRAIN_TICKS 2
-#define WATER_HEALTH_WEDGE 0x100
-#define WATER_HEALTH_WEDGE_INTERVAL (WATER_HEALTH_WEDGE * WATER_HEALTH_DRAIN_PERIOD)
-#define POISON_HEALTH_DRAIN_TICKS 4
+#define WATER_HEALTH_WEDGE_INTERVAL (256 * WATER_HEALTH_DRAIN_PERIOD)
+#define POISON_HEALTH_WEDGE_INTERVAL 64
 #define POISON_HEALTH_REENTRY_RESET_FRAMES (10 * 30)
 #define WATER_HEALTH_REENTRY_RESET_FRAMES 30 // One second at 30 updates/sec.
 #define WATER_BREATH_DIVE_FRAMES 150         // Must spend more than five seconds underwater.
@@ -2620,11 +2834,11 @@ static struct {
 } sSurfaceBreath;
 
 static struct {
-    s16 previousHealth;
+    u8 previousHealth;
     u16 drainProgress;
     u8 outOfWaterFrames;
     u8 shallowDeathPending;
-} sWaterHealth = { .previousHealth = 0x880 };
+} sWaterHealth = { .previousHealth = MARIO_HEALTH_MAX };
 
 static struct {
     u16 drainProgress;
@@ -2633,8 +2847,8 @@ static struct {
 } sPoisonHealth;
 
 static s32 mario_has_shallow_water_death_pending(struct MarioState *m) {
-    return sWaterHealth.shallowDeathPending && !game_options_secrets_blocked()
-           && mario_is_shallow_water_drowning(m);
+    return sWaterHealth.shallowDeathPending && game_options_get(GO_SHALLOW_WATER_DROWNING)
+           && !game_options_secrets_blocked() && mario_is_shallow_water_drowning(m);
 }
 
 static void reset_environmental_health_progress(void) {
@@ -2647,9 +2861,11 @@ static u16 sHealthRegenFrames;
 static u16 sHealthRegenInactiveFrames;
 static u8 sShallowRegenExposureFrames;
 
-s32 mario_has_cap_for_damage(struct MarioState *m) {
-    return (m->flags & MARIO_CAP_ON_HEAD) || m->action == ACT_PUTTING_ON_CAP
-           || m->action == ACT_PUTTING_ON_CAP_AIR;
+s32 mario_has_equipped_cap(struct MarioState *m) {
+    // The hand pose only delays the visual transfer. A lost cap clears both flags.
+    return (m->flags & MARIO_CAP_ON_HEAD)
+           || ((m->flags & MARIO_CAP_IN_HAND)
+               && (m->action == ACT_PUTTING_ON_CAP || m->action == ACT_PUTTING_ON_CAP_AIR));
 }
 
 void mario_reset_health_regeneration(struct MarioState *m) {
@@ -2668,8 +2884,9 @@ static s32 mario_update_infinite_health(struct MarioState *m) {
     if (m->hurtCounter != 0) {
         m->invincTimer = MAX(m->invincTimer, 30);
     }
-    m->health = 0x880;
+    m->health = MARIO_HEALTH_MAX;
     m->hurtCounter = 0;
+    m->wallBlastHurtTicks = 0;
     m->healCounter = 0;
     m->respawnHealCounter = 0;
     m->yoshiCoinDeathPending = FALSE;
@@ -2690,12 +2907,11 @@ void mario_apply_burning_damage(struct MarioState *m, s32 timerStep) {
     s32 current = CLAMP(timer, 0, MARIO_BURN_TIMER_LIMIT);
 
     // The timer retains progress, but health changes only at whole-wedge boundaries.
-    s32 wedges = MARIO_BURN_DAMAGE_TOTAL / 0x100;
-    s32 damage =
-        (current * wedges / MARIO_BURN_TIMER_LIMIT - previous * wedges / MARIO_BURN_TIMER_LIMIT)
-        * 0x100;
-    player_stats_health(m->health, m->health - damage);
-    m->health -= damage;
+    s32 damage = current * MARIO_BURN_DAMAGE_TOTAL / MARIO_BURN_TIMER_LIMIT
+                 - previous * MARIO_BURN_DAMAGE_TOTAL / MARIO_BURN_TIMER_LIMIT;
+    s32 remaining = MAX(0, m->health - damage);
+    player_stats_health(m->health, remaining);
+    m->health = remaining;
 }
 
 static void reset_water_health_and_breath(void) {
@@ -2703,7 +2919,7 @@ static void reset_water_health_and_breath(void) {
     sSurfaceBreath.voiceFrames = 0;
     sSurfaceBreath.surfaceVoice = 0;
     sSurfaceBreath.playingVoice = 0;
-    sWaterHealth.previousHealth = 0x880;
+    sWaterHealth.previousHealth = MARIO_HEALTH_MAX;
     sWaterHealth.drainProgress = 0;
     sWaterHealth.outOfWaterFrames = 0;
     sWaterHealth.shallowDeathPending = FALSE;
@@ -2717,6 +2933,8 @@ static void update_surface_breath_sound(struct MarioState *m) {
     s32 lastFrame;
     s32 lowPose = mario_is_low_land_pose(m);
     s32 underwater = m->pos[1] < m->waterLevel - (lowPose ? 50 : WATER_BREATH_SURFACE_DEPTH);
+    s32 shallowDrowningDisabled = lowPose && underwater && m->pos[1] >= m->waterLevel - 100
+                                  && !game_options_get(GO_SHALLOW_WATER_DROWNING);
 
     // Retain the last clip after the sequence ends so diving can also stop
     // the final cough or pant while it is still audible.
@@ -2728,9 +2946,9 @@ static void update_surface_breath_sound(struct MarioState *m) {
     if ((!(m->action & ACT_FLAG_SWIMMING)
          && !(mario_has_land_movement_underwater(m) && (m->input & INPUT_IN_WATER)) && !lowPose
          && sSurfaceBreath.underwaterFrames == 0 && sSurfaceBreath.surfaceVoice == 0)
-        || (m->action & ACT_FLAG_INTANGIBLE)
+        || (m->action & ACT_FLAG_INTANGIBLE) || shallowDrowningDisabled
         || (m->action == ACT_COUGHING && m->actionArg == ACT_ARG_COUGHING_SHALLOW_WATER)
-        || mario_has_current_vanish_cap(m) || m->health < 0x100) {
+        || mario_has_current_vanish_cap(m) || m->health == 0) {
         if (sSurfaceBreath.playingVoice != 0) {
             stop_sound(sSurfaceBreath.playingVoice, m->marioObj->header.gfx.cameraToObject);
             sSurfaceBreath.playingVoice = 0;
@@ -2751,7 +2969,7 @@ static void update_surface_breath_sound(struct MarioState *m) {
     // Choose one sequence on surfacing, even while swimming. Staying at the
     // surface or changing health there must not restart it.
     if (sSurfaceBreath.underwaterFrames > WATER_BREATH_DIVE_FRAMES) {
-        sSurfaceBreath.surfaceVoice = m->health < 0x300 ? SOUND_MARIO_COUGHING1 : SOUND_MARIO_PANTING;
+        sSurfaceBreath.surfaceVoice = m->health < 3 ? SOUND_MARIO_COUGHING1 : SOUND_MARIO_PANTING;
         sSurfaceBreath.voiceFrames = 0;
     }
     sSurfaceBreath.underwaterFrames = 0;
@@ -2779,15 +2997,15 @@ static void update_surface_breath_sound(struct MarioState *m) {
 
 #ifndef BREATH_METER
 static void update_low_health_warning(struct MarioState *m) {
-    static s16 previousHealth = 0x880;
+    static u8 previousHealth = MARIO_HEALTH_MAX;
     static u8 warningWedges = 0;
     static u8 beepsRemaining = 0;
     static u8 gapFrames = 0;
     static u8 beepActive = FALSE;
     static u8 beepObserved = FALSE;
     static u8 requestFrames = 0;
-    u8 wedges = m->health >= 0x100 ? (m->health >> 8) : 0;
-    u8 previousWedges = previousHealth >= 0x100 ? (previousHealth >> 8) : 0;
+    u8 wedges = m->health;
+    u8 previousWedges = previousHealth;
     u8 playing = 0, queued = 0, soundId;
     s32 dying = FALSE;
 
@@ -2814,9 +3032,8 @@ static void update_low_health_warning(struct MarioState *m) {
     }
 
     // Damage drains over several frames. Stay silent if the queued damage
-    // will kill Mario, including any queued healing in the prediction.
-    if (dying || wedges == 0
-        || m->health + 0x40 * (s32) m->healCounter - 0x100 * (((s32) m->hurtCounter + 3) / 4) < 0x100) {
+    // will kill Mario before later healing can arrive.
+    if (dying || wedges == 0 || mario_health_after_pending_damage(m) == 0) {
         stop_sound(SOUND_HEALTH_WARNING_PULSE, gGlobalSoundSource);
         warningWedges = 0;
         beepsRemaining = 0;
@@ -2946,23 +3163,23 @@ static void update_poison_health_reentry(struct MarioState *m, s32 poisonProtect
     }
 }
 
-static void finish_mario_health_update(struct MarioState *m, s16 healthAtStart, s32 waterDrainApplied,
+static void finish_mario_health_update(struct MarioState *m, u8 healthAtStart, s32 waterDrainApplied,
                                        s32 poisonDrainApplied, s32 lowPoseUnderwater) {
     // Remember the final value so our own drain is not mistaken for outside damage.
-    if (m->health != healthAtStart - waterDrainApplied || m->health < 0x100) {
+    if (m->health != healthAtStart - waterDrainApplied || m->health == 0) {
         sWaterHealth.drainProgress = 0;
     }
-    if (m->health != healthAtStart - poisonDrainApplied || m->health < 0x100) {
+    if (m->health != healthAtStart - poisonDrainApplied || m->health == 0) {
         sPoisonHealth.drainProgress = 0;
     }
     sWaterHealth.previousHealth = m->health;
-    sWaterHealth.shallowDeathPending = waterDrainApplied != 0 && m->health < 0x100 && lowPoseUnderwater
+    sWaterHealth.shallowDeathPending = waterDrainApplied != 0 && m->health == 0 && lowPoseUnderwater
                                        && m->pos[1] >= m->waterLevel - 100;
     if (sWaterHealth.shallowDeathPending && mario_character_can_unlock(m)) {
         m->quicksandDepth = 0.0f;
-        set_mario_action(m, ACT_QUICKSAND_DEATH, ACT_ARG_QUICKSAND_DEATH_HE_THICC_UNLOCK);
+        set_mario_action(m, ACT_QUICKSAND_DEATH, ACT_ARG_QUICKSAND_DEATH_NEW_BROTHER_UNLOCK);
     }
-    if (waterDrainApplied != 0 && m->health >= 0x100 && lowPoseUnderwater
+    if (waterDrainApplied != 0 && m->health > 0 && lowPoseUnderwater
         && m->pos[1] >= m->waterLevel - 100) {
         // Lethal shallow-water loss keeps its sink death; survivable loss
         // interrupts the low pose with one complete cough.
@@ -2977,32 +3194,34 @@ static void finish_mario_health_update(struct MarioState *m, s16 healthAtStart, 
 
 s32 mario_health_after_pending_damage(struct MarioState *m) {
     if (game_options_cheat_active(GO_INFINITE_HEALTH)) {
-        return 0x880;
+        return MARIO_HEALTH_MAX;
     }
     s32 health = m->health;
     s32 hurtCounter = m->hurtCounter;
     s32 healCounter = m->healCounter;
 
-    if (health < 0x100) {
-        return 0xFF;
+    if (health == 0) {
+        return 0;
     }
     // Pending healing must keep Mario alive until its ticks actually arrive.
     // Mirror the health update's heal-before-debit order and overflow hold.
     while (hurtCounter > 0) {
-        if (healCounter > 0 && (hurtCounter % 4 == 1 || health <= 0x840)) {
-            health += 0x40;
+        if (healCounter > 0 && (hurtCounter % 4 == 1 || health < MARIO_HEALTH_MAX)) {
             healCounter--;
+            if (healCounter % 4 == 0) {
+                health++;
+            }
         }
         hurtCounter--;
         if (hurtCounter % 4 == 0) {
-            health -= 0x100;
+            health--;
         }
-        health = MIN(health, 0x880);
-        if (health < 0x100) {
-            return 0xFF;
+        health = MIN(health, MARIO_HEALTH_MAX);
+        if (health == 0) {
+            return 0;
         }
     }
-    return MIN(health + 0x40 * healCounter, 0x880);
+    return MIN(health + (healCounter + 3) / 4, MARIO_HEALTH_MAX);
 }
 
 void mario_queue_respawn_healing(struct MarioState *m) {
@@ -3010,38 +3229,50 @@ void mario_queue_respawn_healing(struct MarioState *m) {
     m->respawnHealCounter = 31;
 }
 
+static s32 mario_water_is_cold(struct MarioState *m) {
+    return (m->area->terrainType & TERRAIN_MASK) == TERRAIN_SNOW
+           || physics_lab_is_cold_pool(gCurrLevelNum, gCurrAreaIndex, m->pos[0], m->pos[2]);
+}
+
+s32 mario_is_in_cold_water(struct MarioState *m) {
+    return mario_has_water_contact(m, m->waterLevel) && mario_water_is_cold(m);
+}
+
 void update_mario_health(struct MarioState *m) {
     if (mario_update_infinite_health(m)) {
         return;
     }
     if (castle_secret_lobby_active()) {
-        m->health = 0x880;
+        m->health = MARIO_HEALTH_MAX;
         m->hurtCounter = 0;
+        m->wallBlastHurtTicks = 0;
         m->healCounter = 0;
         m->respawnHealCounter = 0;
         mario_reset_health_regeneration(m);
         return;
     }
 
-    s32 terrainIsSnow =
-        (m->area->terrainType & TERRAIN_MASK) == TERRAIN_SNOW
-        || physics_lab_is_cold_pool(gCurrLevelNum, gCurrAreaIndex, m->pos[0], m->pos[2]);
+    s32 terrainIsSnow = mario_water_is_cold(m);
     s32 waterDrainAmount = 0;
     s32 waterDrainApplied = 0;
     s32 poisonDrainAmount = 0;
     s32 poisonDrainApplied = 0;
-    s16 healthAtStart = m->health;
+    u8 healthAtStart = m->health;
     s32 healthChangedExternally = m->health != sWaterHealth.previousHealth;
     s32 damageObserved = m->health < sWaterHealth.previousHealth || m->hurtCounter > 0;
     s32 vanishUnderwater = mario_has_land_movement_underwater(m) && m->pos[1] < m->waterLevel - 100;
     s32 headUnderwater = mario_is_head_underwater(m);
-    s32 lowPoseUnderwater = mario_is_low_land_pose(m) && headUnderwater;
+    s32 lowPoseUnderwater = headUnderwater && mario_is_low_land_pose(m);
+    s32 shallowPose = lowPoseUnderwater && m->pos[1] >= m->waterLevel - 100;
+    if (shallowPose && !game_options_get(GO_SHALLOW_WATER_DROWNING)) {
+        lowPoseUnderwater = FALSE;
+    }
     s32 inWater =
         (m->action & ACT_GROUP_MASK) == ACT_GROUP_SUBMERGED || vanishUnderwater || lowPoseUnderwater;
     s32 vulnerableToExposure =
-        m->health >= 0x100 && !(m->action & ACT_FLAG_INTANGIBLE) && !gDebugLevelSelect;
+        m->health > 0 && !(m->action & ACT_FLAG_INTANGIBLE) && !gDebugLevelSelect;
     s32 shallowExposure = vulnerableToExposure && !mario_has_water_damage_protection(m)
-                          && mario_is_shallow_water_drowning(m);
+                          && lowPoseUnderwater && shallowPose;
     s32 deepExposure =
         vulnerableToExposure && !mario_has_water_damage_protection(m) && inWater && !shallowExposure;
     s32 poisonExposure =
@@ -3053,13 +3284,12 @@ void update_mario_health(struct MarioState *m) {
     update_water_health_reentry(inWater, terrainIsSnow, headUnderwater);
     update_poison_health_reentry(m, poisonProtected);
 
-    if (m->health >= 0x100) {
+    if (m->health > 0) {
         // When already healing or hurting Mario, Mario's HP is not changed any more here.
         if (((u32) m->healCounter | (u32) m->hurtCounter) == 0) {
             if ((m->input & INPUT_IN_POISON_GAS) && !(m->action & ACT_FLAG_INTANGIBLE)) {
                 if (!(m->flags & MARIO_METAL_CAP) && !gDebugLevelSelect) {
-                    poisonDrainAmount =
-                        POISON_HEALTH_DRAIN_TICKS * (mario_has_cap_for_damage(m) ? 1 : 2);
+                    poisonDrainAmount = mario_has_equipped_cap(m) ? 1 : 2;
                 }
             } else {
                 if (((m->action & ACT_FLAG_SWIMMING) || vanishUnderwater || lowPoseUnderwater)
@@ -3090,12 +3320,12 @@ void update_mario_health(struct MarioState *m) {
         if (waterDrainAmount != 0 && !healthChangedExternally && m->health == healthAtStart
             && m->healCounter == 0 && m->hurtCounter == 0) {
             sWaterHealth.drainProgress +=
-                (mario_has_cap_for_damage(m) ? WATER_HEALTH_DRAIN_TICKS : WATER_HEALTH_DRAIN_PERIOD)
+                (mario_has_equipped_cap(m) ? WATER_HEALTH_DRAIN_TICKS : WATER_HEALTH_DRAIN_PERIOD)
                 * waterDrainAmount;
             if (sWaterHealth.drainProgress >= WATER_HEALTH_WEDGE_INTERVAL) {
-                player_stats_health(m->health, m->health - WATER_HEALTH_WEDGE);
-                m->health -= WATER_HEALTH_WEDGE;
-                waterDrainApplied = WATER_HEALTH_WEDGE;
+                player_stats_noncombat_health_loss(m->health, m->health - 1);
+                m->health--;
+                waterDrainApplied = 1;
                 sWaterHealth.drainProgress -= WATER_HEALTH_WEDGE_INTERVAL;
             }
         } else if (healthChangedExternally || m->health != healthAtStart || m->healCounter != 0
@@ -3103,46 +3333,53 @@ void update_mario_health(struct MarioState *m) {
             reset_environmental_health_progress();
         }
 
-        // Poison has its own interval: four health units/update, doubled without the hat.
+        // Poison drains one wedge every 64 updates, twice as fast without the hat.
         if (poisonDrainAmount != 0 && !healthChangedExternally && m->health == healthAtStart
             && m->healCounter == 0 && m->hurtCounter == 0) {
             sPoisonHealth.drainProgress += poisonDrainAmount;
-            if (sPoisonHealth.drainProgress >= WATER_HEALTH_WEDGE) {
-                player_stats_health(m->health, m->health - WATER_HEALTH_WEDGE);
-                m->health -= WATER_HEALTH_WEDGE;
-                poisonDrainApplied = WATER_HEALTH_WEDGE;
-                sPoisonHealth.drainProgress -= WATER_HEALTH_WEDGE;
+            if (sPoisonHealth.drainProgress >= POISON_HEALTH_WEDGE_INTERVAL) {
+                player_stats_noncombat_health_loss(m->health, m->health - 1);
+                m->health--;
+                poisonDrainApplied = 1;
+                sPoisonHealth.drainProgress -= POISON_HEALTH_WEDGE_INTERVAL;
             }
         }
 
-        // Keep overflow healing queued until a pending whole-wedge debit makes room.
-        // Healing on the debit update still precedes damage, allowing a living rescue.
+        // Spend the queued time at the original rate, applying health only in whole wedges.
+        // Keep overflow queued until a pending debit makes room, and heal before that debit.
+        s32 queuedHealth = m->health;
         if (m->healCounter > 0
-            && (m->hurtCounter == 0 || m->hurtCounter % 4 == 1 || m->health <= 0x840)) {
-            if (m->respawnHealCounter != 0) {
-                player_stats_health_non_restoring(m->health, m->health + 0x40);
-                m->respawnHealCounter--;
-            } else {
-                player_stats_health(m->health, m->health + 0x40);
-            }
-            m->health += 0x40;
+            && (m->hurtCounter == 0 || m->hurtCounter % 4 == 1 || queuedHealth < MARIO_HEALTH_MAX)) {
             m->healCounter--;
+            if (m->healCounter % 4 == 0) {
+                if (m->respawnHealCounter != 0) {
+                    player_stats_health_non_restoring(queuedHealth, queuedHealth + 1);
+                } else {
+                    player_stats_health(queuedHealth, queuedHealth + 1);
+                }
+                queuedHealth++;
+            }
+            if (m->respawnHealCounter != 0) {
+                m->respawnHealCounter--;
+            }
         }
         if (m->hurtCounter > 0) {
+            // Apply combat damage first so a wall blast cannot mask a separate hit.
+            s32 wallBlastTick = m->hurtCounter == m->wallBlastHurtTicks;
             m->hurtCounter--;
+            m->wallBlastHurtTicks -= wallBlastTick;
             // Keep the four-update drain cadence; each completed interval costs one wedge.
             if (m->hurtCounter % 4 == 0) {
-                player_stats_health(m->health, m->health - 0x100);
-                m->health -= 0x100;
+                if (wallBlastTick) {
+                    player_stats_noncombat_health_loss(queuedHealth, queuedHealth - 1);
+                } else {
+                    player_stats_health(queuedHealth, queuedHealth - 1);
+                }
+                queuedHealth--;
             }
         }
 
-        if (m->health > 0x880) {
-            m->health = 0x880;
-        }
-        if (m->health < 0x100) {
-            m->health = 0xFF;
-        }
+        m->health = MIN(queuedHealth, MARIO_HEALTH_MAX);
     }
 
     damageObserved |= m->health < healthAtStart;
@@ -3154,12 +3391,12 @@ void update_mario_health(struct MarioState *m) {
         sShallowRegenExposureFrames = 0;
     }
     // Actual or equivalent sleep resets only automatic healing, preserving hazard drain.
-    if (!game_options_get(GO_PASSIVE_HEAL) || damageObserved || m->health < 0x100 || deepExposure
+    if (!game_options_get(GO_PASSIVE_HEAL) || damageObserved || m->health == 0 || deepExposure
         || poisonExposure || sleepDue || m->action == ACT_BURNING_GROUND
         || m->action == ACT_BURNING_JUMP || m->action == ACT_BURNING_FALL
         || sShallowRegenExposureFrames >= HEALTH_REGEN_SHALLOW_RESET_FRAMES) {
         sHealthRegenFrames = 0;
-    } else if (m->health < 0x880 && !(m->action & ACT_FLAG_INTANGIBLE)
+    } else if (m->health < MARIO_HEALTH_MAX && !(m->action & ACT_FLAG_INTANGIBLE)
                && (!(m->input & INPUT_IN_POISON_GAS) || (m->flags & MARIO_METAL_CAP)
                    || gDebugLevelSelect)
                && !(inWater && (terrainIsSnow || headUnderwater)
@@ -3168,15 +3405,12 @@ void update_mario_health(struct MarioState *m) {
         if (sHealthRegenFrames == HEALTH_REGEN_START_FRAMES
             || (sHealthRegenFrames > HEALTH_REGEN_START_FRAMES
                 && (sHealthRegenFrames - HEALTH_REGEN_START_FRAMES) % HEALTH_REGEN_WEDGE_FRAMES == 0)) {
-            player_stats_health(m->health, m->health + WATER_HEALTH_WEDGE);
-            m->health += WATER_HEALTH_WEDGE;
-            if (m->health > 0x880) {
-                m->health = 0x880;
-            }
+            player_stats_health(m->health, m->health + 1);
+            m->health++;
         }
     }
 
-    if (m->health < 0x100) {
+    if (m->health == 0) {
         // Death discards healing collected or queued before the fatal update.
         m->healCounter = 0;
     }
@@ -3185,7 +3419,7 @@ void update_mario_health(struct MarioState *m) {
     }
     finish_mario_health_update(m, healthAtStart, waterDrainApplied, poisonDrainApplied,
                                lowPoseUnderwater);
-    if (mario_health_after_pending_damage(m) >= 0x100) {
+    if (mario_health_after_pending_damage(m) > 0) {
         m->yoshiCoinDeathPending = FALSE;
     }
 }
@@ -3197,9 +3431,10 @@ void update_mario_breath(struct MarioState *m) {
         m->breathCounter = 0;
         return;
     }
-    if (m->breath >= 0x100 && m->health >= 0x100) {
+    if (m->breath >= 0x100 && m->health > 0) {
         if (mario_is_head_underwater(m) && !mario_has_water_damage_protection(m)
-            && !(m->action & ACT_FLAG_INTANGIBLE)) {
+            && !(m->action & ACT_FLAG_INTANGIBLE)
+            && (game_options_get(GO_SHALLOW_WATER_DROWNING) || !mario_is_shallow_water_drowning(m))) {
             m->breath--;
             if (m->breath < 0x300) {
                 // Play a noise to alert the player when Mario is close to drowning.
@@ -3222,12 +3457,14 @@ void update_mario_breath(struct MarioState *m) {
             m->breath += 0x40;
             m->breathCounter--;
         }
-        if (m->breath > 0x880) m->breath = 0x880;
+        if (m->breath > 0x880) {
+            m->breath = 0x880;
+        }
         if (m->breath < 0x100) {
             // If breath is "zero", set health to "zero"
-            m->breath =  0xFF;
-            player_stats_health(m->health, 0xFF);
-            m->health =  0xFF;
+            m->breath = 0xFF;
+            player_stats_noncombat_health_loss(m->health, 0);
+            m->health = 0;
         }
     }
 }
@@ -3302,15 +3539,13 @@ u32 update_and_return_cap_flags(struct MarioState *m) {
         m->flags |= MARIO_CAP_ON_HEAD;
     }
     u32 flags = m->flags;
-    u32 action;
 
     if (m->capTimer > 0) {
-        action = m->action;
-
-        if ((m->capTimer <= 60)
-            || ((action != ACT_READING_AUTOMATIC_DIALOG) && (action != ACT_READING_NPC_DIALOG)
-                && (action != ACT_READING_SIGN) && (action != ACT_IN_CANNON))) {
+        if (game_timing_runtime_cap_clock_running()) {
             m->capTimer -= 1;
+            if (m->capTimer == 60) {
+                fadeout_cap_music();
+            }
         }
 
         if (m->capTimer == 0) {
@@ -3323,17 +3558,10 @@ u32 update_and_return_cap_flags(struct MarioState *m) {
             flags = m->flags;
         }
 
-        if (m->capTimer == 60) {
-            fadeout_cap_music();
-        }
-
-        if (!game_options_get(GO_FLASHING) && m->capTimer < CAP_FLICKER_FRAMES) {
-            u32 flickerPhase = m->capTimer * CAP_FLICKER_PHASES / CAP_FLICKER_FRAMES;
-            if ((1ULL << flickerPhase) & sCapFlickerFrames) {
-                flags &= ~(MARIO_SPECIAL_CAPS & ~m->forcedCapFlags);
-                if (!(flags & MARIO_CAPS)) {
-                    flags &= ~MARIO_CAP_ON_HEAD;
-                }
+        if (mario_cap_flicker_is_dim(m->capTimer)) {
+            flags &= ~(MARIO_SPECIAL_CAPS & ~m->forcedCapFlags);
+            if (!(flags & MARIO_CAPS)) {
+                flags &= ~MARIO_CAP_ON_HEAD;
             }
         }
     }
@@ -3478,35 +3706,16 @@ static void queue_rumble_particles(struct MarioState *m) {
 #define queue_rumble_particles(m)
 #endif
 
-s32 mario_has_rumble_contact(struct MarioState *m) {
-    if (mario_is_on_floor(m) || (m->action & (ACT_FLAG_ON_POLE | ACT_FLAG_HANGING))) {
-        return TRUE;
+void mario_new_brother_contact_shake(UNUSED struct MarioState *m) {
+    if (mario_character_palette() == MARIO_PALETTE_NEW_BROTHER) {
+        set_camera_shake_from_hit(SHAKE_NEW_BROTHER_CONTACT);
     }
-    // These actions own a real attachment; interactObj can be stale in free air.
-    switch (m->action) {
-        case ACT_RIDING_HOOT:
-        case ACT_GRABBED:
-        case ACT_IN_CANNON:
-        case ACT_TORNADO_TWIRLING:
-        case ACT_CAUGHT_IN_WHIRLPOOL:
-        case ACT_LEDGE_GRAB:
-        case ACT_LEDGE_CLIMB_SLOW_1:
-        case ACT_LEDGE_CLIMB_SLOW_2:
-        case ACT_LEDGE_CLIMB_DOWN:
-        case ACT_LEDGE_CLIMB_FAST:
-            return TRUE;
-    }
-    return m->heldObj != NULL && m->heldObj->behavior == segmented_to_virtual(bhvBobomb);
 }
 
-void mario_he_thicc_contact_shake(UNUSED struct MarioState *m) {
-    if (mario_character_palette() == MARIO_PALETTE_HE_THICC) {
-        set_camera_shake_from_hit(SHAKE_HE_THICC_CONTACT);
-    }
-}
+#define CHARACTER_RUMBLE_RUN_SPEED 24.0f
 
 static void mario_update_character_rumble(struct MarioState *m) {
-    s32 active = mario_character_palette() == MARIO_PALETTE_HE_THICC && gCurrDemoInput == NULL
+    s32 active = mario_character_palette() == MARIO_PALETTE_NEW_BROTHER && gCurrDemoInput == NULL
                  && gCurrCreditsEntry == NULL && m->action != ACT_UNINITIALIZED
                  && !(m->action & ACT_FLAG_IDLE) && (m->action & ACT_GROUP_MASK) != ACT_GROUP_CUTSCENE;
     s32 level = CHARACTER_RUMBLE_LIGHT;
@@ -3550,7 +3759,8 @@ static void mario_update_character_rumble(struct MarioState *m) {
             break;
         case ACT_DAB:
             // Entering the pose has a beat; holding, settling and recovery soften it.
-            level = m->actionState == 0 ? CHARACTER_RUMBLE_MEDIUM : CHARACTER_RUMBLE_FAINT;
+            level =
+                m->actionState == DAB_STATE_ENTER ? CHARACTER_RUMBLE_MEDIUM : CHARACTER_RUMBLE_FAINT;
             break;
         case ACT_GROUND_TWIRL:
             level =
@@ -3567,17 +3777,20 @@ static void mario_update_character_rumble(struct MarioState *m) {
         case ACT_HOLD_DECELERATING:
         case ACT_METAL_WATER_WALKING:
         case ACT_HOLD_METAL_WATER_WALKING:
-            level = (m->forwardVel >= 24.0f || m->forwardVel <= -24.0f) ? CHARACTER_RUMBLE_MEDIUM_LIGHT
-                                                                        : CHARACTER_RUMBLE_LIGHT;
+            level = (m->forwardVel >= CHARACTER_RUMBLE_RUN_SPEED
+                     || m->forwardVel <= -CHARACTER_RUMBLE_RUN_SPEED)
+                        ? CHARACTER_RUMBLE_MEDIUM_LIGHT
+                        : CHARACTER_RUMBLE_LIGHT;
             break;
         case ACT_DIVE:
         case ACT_SLIDE_KICK:
-        case ACT_HE_THICC_WAVEDASH:
+        case ACT_NEW_BROTHER_WAVEDASH:
         case ACT_HEAVY_THROW:
             level = CHARACTER_RUMBLE_STRONG;
             break;
         case ACT_GROUND_POUND:
-            level = m->actionState == 0 ? CHARACTER_RUMBLE_MEDIUM : CHARACTER_RUMBLE_VERY_STRONG;
+            level = m->actionState == ACT_STATE_GROUND_POUND_SPIN ? CHARACTER_RUMBLE_MEDIUM
+                                                                  : CHARACTER_RUMBLE_VERY_STRONG;
             break;
         case ACT_JUMP_LAND:
         case ACT_DOUBLE_JUMP_LAND:
@@ -3660,10 +3873,92 @@ static void mario_tick_cap_pickup_lock(struct MarioState *m) {
     }
 }
 
+#define FORCED_PAUSE_MOVEMENT_BUTTONS (A_BUTTON | B_BUTTON | Z_TRIG | L_TRIG)
+#define FORCED_PAUSE_BUFFER_FRAMES 6
+
+static void mario_expire_forced_pause_input(struct MarioState *m) {
+    // Count the press frame even when Mario's updates are suspended.
+    if (m->forcedPauseButtons
+        && gGlobalTimer - m->forcedPausePressFrame >= FORCED_PAUSE_BUFFER_FRAMES) {
+        m->forcedPauseButtons = 0;
+    }
+}
+
+static s32 mario_is_forced_pause_action(struct MarioState *m) {
+    return mario_action_locks_camera(m->action) || m->action == ACT_STAR_DANCE_NO_EXIT
+           || ((m->action == ACT_STAR_DANCE_WATER || m->action == ACT_FALL_AFTER_STAR_GRAB)
+               && (m->actionArg & 1))
+           || m->action == ACT_UNLOCKING_KEY_DOOR || m->action == ACT_UNLOCKING_STAR_DOOR
+           || m->action == ACT_ENTERING_STAR_DOOR
+           || ((m->action == ACT_PULLING_DOOR || m->action == ACT_PUSHING_DOOR)
+               && !(m->actionArg & WARP_FLAG_DOOR_IS_WARP));
+}
+
+static s32 mario_can_buffer_forced_pause_input(struct MarioState *m) {
+    return m->health > 0 && m->controller != NULL && m->controller->port >= 0 && gCurrDemoInput == NULL
+           && gCurrCreditsEntry == NULL && m->action != ACT_UNINITIALIZED && m->action != ACT_IN_CANNON
+           && m->action != ACT_PICKING_UP_BOWSER && m->action != ACT_HOLDING_BOWSER
+           && m->action != ACT_RELEASING_BOWSER
+           && ((m->action & ACT_GROUP_MASK) != ACT_GROUP_CUTSCENE || mario_is_forced_pause_action(m));
+}
+
+void mario_buffer_forced_pause_input(void) {
+    struct MarioState *m = gMarioState;
+    mario_expire_forced_pause_input(m);
+    if (!mario_can_buffer_forced_pause_input(m)) {
+        m->forcedPauseButtons = 0;
+        return;
+    }
+    if (m->forcedPauseInputPort != m->controller->port) {
+        m->forcedPauseButtons = 0;
+        m->forcedPauseInputPort = m->controller->port;
+    }
+    u16 pressed = m->controller->buttonPressed & FORCED_PAUSE_MOVEMENT_BUTTONS;
+    if (get_dialog_id() != DIALOG_NONE) {
+        pressed &= ~(A_BUTTON | B_BUTTON);
+    }
+    if (pressed) {
+        // Keep the latest press or chord together without merging unrelated inputs.
+        m->forcedPausePressFrame = gGlobalTimer;
+        m->forcedPauseButtons = pressed;
+        m->forcedPauseHeldZ = (pressed & (A_BUTTON | B_BUTTON)) && (m->controller->buttonDown & Z_TRIG);
+    }
+}
+
+static void mario_apply_forced_pause_input(struct MarioState *m, struct Controller *replay) {
+    if ((m->action & ACT_GROUP_MASK) == ACT_GROUP_CUTSCENE && mario_is_forced_pause_action(m)) {
+        mario_buffer_forced_pause_input();
+        return;
+    }
+    mario_expire_forced_pause_input(m);
+    if (m->forcedPauseButtons == 0) {
+        return;
+    }
+    if (!mario_can_buffer_forced_pause_input(m) || m->forcedPauseInputPort != m->controller->port) {
+        m->forcedPauseButtons = 0;
+        return;
+    }
+    if (get_dialog_id() != DIALOG_NONE) {
+        return;
+    }
+    u16 pressed = m->forcedPauseButtons;
+    m->forcedPauseButtons = 0;
+    if (m->controller->buttonPressed & FORCED_PAUSE_MOVEMENT_BUTTONS) {
+        return;
+    }
+    // Replay to Mario alone so menus, scripts and the camera see live input.
+    u16 held = m->forcedPauseHeldZ ? pressed | Z_TRIG : pressed;
+    *replay = *m->controller;
+    replay->buttonPressed |= pressed;
+    replay->buttonDown |= held;
+    replay->buttonReleased &= ~held;
+    m->controller = replay;
+}
+
 // Keep physics and forced reactions running, but discard fresh and buffered voluntary inputs.
 static void mario_block_actions_at_zero_health(struct MarioState *m,
                                                struct Controller *neutralController) {
-    if (m->health >= 0x100) {
+    if (m->health > 0) {
         return;
     }
     // Only Mario sees neutral controls; the real controller remains available to pause and menus.
@@ -3681,6 +3976,7 @@ static void mario_block_actions_at_zero_health(struct MarioState *m,
     m->crouchSlideBackflip = FALSE;
     m->backwardLongJumpChain = FALSE;
     m->backwardLongJumpCrouchFrames = 0;
+    m->objectThrowInputFrames = 0;
     m->objectRecoveryBFrames = 0;
     m->objectRecoveryAFrames = 0;
     m->automaticZFrames = 0;
@@ -3690,6 +3986,7 @@ static void mario_block_actions_at_zero_health(struct MarioState *m,
     m->groundPoundInputFrames = 0;
     m->landingJumpBufferedEdge = FALSE;
     m->landingJumpInputFrames = 0;
+    m->forcedPauseButtons = 0;
     m->wallKickInputFrames = 0;
     m->wallKickForwardStickFrames = 0;
     m->wallKickBackwardStickFrames = 0;
@@ -3717,12 +4014,12 @@ static void mario_update_environment_cheats(struct MarioState *m) {
             owner->oInteractStatus &= ~INT_STATUS_GRABBED_MARIO;
             if (owner->behavior == segmented_to_virtual(bhvHeaveHo)) {
                 owner->oHeaveHoThrowState = 0;
-                owner->oAction = 1;
+                owner->oAction = HEAVE_HO_ACT_WINDING_UP;
             } else if (owner->behavior == segmented_to_virtual(bhvChuckya)) {
-                owner->oCommonAnchorAction = 0;
-                owner->oAction = 3;
+                owner->oCommonAnchorAction = COMMON_ANCHOR_ACT_INACTIVE;
+                owner->oAction = CHUCKYA_ACT_RELEASE_MARIO;
             } else if (owner->behavior == segmented_to_virtual(bhvKingBobomb)) {
-                owner->oCommonAnchorAction = 0;
+                owner->oCommonAnchorAction = COMMON_ANCHOR_ACT_INACTIVE;
                 owner->oAction = KING_BOBOMB_ACT_ACTIVE;
                 owner->oKingBobombPlayerGrabEscapeCooldown = 35;
             }
@@ -3759,7 +4056,7 @@ static void mario_update_environment_cheats(struct MarioState *m) {
             set_mario_action(m, ACT_IDLE, 0);
         }
         // Shallow-water and unlock deaths share this action but are not sand.
-        if (m->action == ACT_QUICKSAND_DEATH && m->actionArg == 0 && m->health >= 0x100) {
+        if (m->action == ACT_QUICKSAND_DEATH && m->actionArg == 0 && m->health > 0) {
             m->vel[1] = 0.0f;
             m->peakHeight = m->pos[1];
             set_mario_action(m, ACT_FREEFALL, 0);
@@ -3830,13 +4127,15 @@ s32 execute_mario_action(UNUSED struct Object *obj) {
     s32 inLoop = TRUE;
     struct Controller *controller = gMarioState->controller;
     struct Controller neutralController = { 0 };
+    struct Controller replayController;
 
     player_stats_mario_begin(gMarioState);
 
     // Updates once per frame:
     jrb_simpleflips_confine_mario(gMarioState);
     mario_tick_cap_pickup_lock(gMarioState);
-    vec3f_get_dist_and_angle(gMarioState->prevPos, gMarioState->pos, &gMarioState->moveSpeed, &gMarioState->movePitch, &gMarioState->moveYaw);
+    vec3f_get_dist_and_angle(gMarioState->prevPos, gMarioState->pos, &gMarioState->moveSpeed,
+                             &gMarioState->movePitch, &gMarioState->moveYaw);
     vec3f_get_lateral_dist(gMarioState->prevPos, gMarioState->pos, &gMarioState->lateralSpeed);
     vec3f_copy(gMarioState->prevPos, gMarioState->pos);
 
@@ -3871,6 +4170,7 @@ s32 execute_mario_action(UNUSED struct Object *obj) {
         mario_reset_bodystate(gMarioState);
         mario_update_forced_caps(gMarioState);
         mario_update_environment_cheats(gMarioState);
+        mario_apply_forced_pause_input(gMarioState, &replayController);
         update_mario_inputs(gMarioState);
         mario_update_gameplay_options(gMarioState);
         mario_update_wind_death_grace(gMarioState);
@@ -3886,7 +4186,7 @@ s32 execute_mario_action(UNUSED struct Object *obj) {
             }
         }
 
-            mario_handle_special_floors(gMarioState);
+        mario_handle_special_floors(gMarioState);
         // Sample contact and shortcut state once, before action redispatch.
         if (mario_try_air_twirl(gMarioState)) {
             mario_ground_twirl_update_cooldown();
@@ -3922,16 +4222,37 @@ s32 execute_mario_action(UNUSED struct Object *obj) {
             mario_block_actions_at_zero_health(gMarioState, &neutralController);
             mario_limit_velocity(gMarioState);
             switch (gMarioState->action & ACT_GROUP_MASK) {
-                case ACT_GROUP_STATIONARY: inLoop = mario_execute_stationary_action(gMarioState); break;
-                case ACT_GROUP_MOVING:     inLoop = mario_execute_moving_action(gMarioState);     break;
-                case ACT_GROUP_AIRBORNE:   inLoop = mario_execute_airborne_action(gMarioState);   break;
-                case ACT_GROUP_SUBMERGED:  inLoop = mario_execute_submerged_action(gMarioState);  break;
-                case ACT_GROUP_CUTSCENE:   inLoop = mario_execute_cutscene_action(gMarioState);   break;
-                case ACT_GROUP_AUTOMATIC:  inLoop = mario_execute_automatic_action(gMarioState);  break;
-                case ACT_GROUP_OBJECT:     inLoop = mario_execute_object_action(gMarioState);     break;
+                case ACT_GROUP_STATIONARY:
+                    inLoop = mario_execute_stationary_action(gMarioState);
+                    break;
+                case ACT_GROUP_MOVING:
+                    inLoop = mario_execute_moving_action(gMarioState);
+                    break;
+                case ACT_GROUP_AIRBORNE:
+                    inLoop = mario_execute_airborne_action(gMarioState);
+                    break;
+                case ACT_GROUP_SUBMERGED:
+                    inLoop = mario_execute_submerged_action(gMarioState);
+                    break;
+                case ACT_GROUP_CUTSCENE:
+                    inLoop = mario_execute_cutscene_action(gMarioState);
+                    break;
+                case ACT_GROUP_AUTOMATIC:
+                    inLoop = mario_execute_automatic_action(gMarioState);
+                    break;
+                case ACT_GROUP_OBJECT:
+                    inLoop = mario_execute_object_action(gMarioState);
+                    break;
             }
         }
         mario_limit_velocity(gMarioState);
+
+        if (gMarioState->action == ACT_PICKING_UP_BOWSER || gMarioState->action == ACT_HOLDING_BOWSER) {
+            // Count the release update as the first of the 60 dimmed updates.
+            gMarioState->bowserPowerMeterFadeFrames = 61;
+        } else if (gMarioState->bowserPowerMeterFadeFrames > 0) {
+            gMarioState->bowserPowerMeterFadeFrames--;
+        }
 
         // Keep the entry fall safe through the landing check, then end protection.
         // A buffered jump can leave the floor again in this same update.
@@ -3946,13 +4267,13 @@ s32 execute_mario_action(UNUSED struct Object *obj) {
         mario_transition_pose_update_gfx(gMarioState);
         sink_mario_in_quicksand(gMarioState);
         squish_mario_model(gMarioState);
-        mario_he_thicc_update(gMarioState);
+        mario_new_brother_update(gMarioState);
         mario_refresh_soaked_after_movement(gMarioState);
         mario_emit_soaked_drips(gMarioState);
         update_mario_submerged_effects(gMarioState);
         update_submerged_camera(gMarioState);
         if (!jrb_simpleflips_room_active() || jrb_simpleflips_is_game_over()) {
-            s16 healthBefore = gMarioState->health;
+            u8 healthBefore = gMarioState->health;
             s32 capVulnerable = mario_pose_exposes_cap_to_damage(gMarioState);
             update_mario_health(gMarioState);
             if (capVulnerable && gMarioState->health < healthBefore) {
@@ -3965,10 +4286,8 @@ s32 execute_mario_action(UNUSED struct Object *obj) {
         update_mario_info_for_cam(gMarioState);
         mario_update_hitbox_and_cap_model(gMarioState);
 
-        // Both of the wind handling portions play wind audio only in
-        // non-Japanese releases.
         if (gMarioState->floor->type == SURFACE_HORIZONTAL_WIND) {
-            spawn_wind_particles(0, (gMarioState->floor->force << 8));
+            spawn_wind_particles(0, (gMarioState->floor->force & 0xFF) << 8);
             play_sound(SOUND_ENV_WIND2, gMarioState->marioObj->header.gfx.cameraToObject);
         }
 
@@ -4016,6 +4335,29 @@ static s32 mario_has_normal_cap_in_current_area(void) {
     return FALSE;
 }
 
+void mario_restore_normal_cap_in_current_area(void) {
+    // The SimpleFlips entry puts Mario's cap back on and clears the saved loss.
+    if (jrb_simpleflips_room_active()) {
+        return;
+    }
+
+    Vec3s capPos;
+    s32 restoreCap = save_file_get_cap_pos(capPos);
+    if ((restoreCap || save_file_cap_needs_course_spawn()) && !mario_has_normal_cap_in_current_area()) {
+        struct Object *capObject = spawn_object(gMarioState->marioObj, MODEL_MARIOS_CAP, bhvNormalCap);
+        if (capObject != NULL) {
+            if (restoreCap) {
+                vec3s_to_vec3f(&capObject->oPosVec, capPos);
+                capObject->oAction = CAP_ACT_RESTORE_SAVED;
+            } else {
+                capObject->oAction = CAP_ACT_RECOVER_AT_SPAWN;
+            }
+            capObject->oForwardVel = 0;
+            capObject->oMoveAngleYaw = 0;
+        }
+    }
+}
+
 void init_mario(void) {
     player_stats_level_entered();
     game_timing_runtime_entered();
@@ -4027,7 +4369,7 @@ void init_mario(void) {
     mario_air_twirl_init(gMarioState);
     mario_spin_dizzy_reset();
     mario_dab_reset();
-    mario_he_thicc_reset();
+    mario_new_brother_reset();
     mario_swimming_reset();
     reset_water_health_and_breath();
     mario_reset_health_regeneration(gMarioState);
@@ -4055,6 +4397,7 @@ void init_mario(void) {
     gMarioState->waterGroundPoundImpact = FALSE;
     gMarioState->waterGroundPoundFloorObject = NULL;
     gMarioState->groundTakeoffThisFrame = FALSE;
+    gMarioState->objectThrowInputFrames = 0;
     gMarioState->objectRecoveryBFrames = 0;
     gMarioState->objectRecoveryAFrames = 0;
     gMarioState->automaticZFrames = 0;
@@ -4064,12 +4407,15 @@ void init_mario(void) {
     gMarioState->groundPoundInputFrames = 0;
     gMarioState->landingJumpBufferedEdge = FALSE;
     gMarioState->landingJumpInputFrames = 0;
+    gMarioState->forcedPauseButtons = 0;
     gMarioState->wallKickInputFrames = 0;
     gMarioState->wallKickForwardStickFrames = 0;
     gMarioState->wallKickBackwardStickFrames = 0;
     gMarioState->burnCoinJumpPending = FALSE;
     gMarioState->spawnFallProtection = MARIO_SPAWN_FALL_PROTECTION_NONE;
     gMarioState->fastMetalFallSquish = FALSE;
+    gMarioState->bowserKnockbackActive = FALSE;
+    gMarioState->bowserRecoveryFrames = 0;
     gMarioState->bullyKnockbackActive = FALSE;
     gMarioState->bullyKnockbackBuffer = 0;
     gMarioState->bullyKnockbackImmunityFrames = 0;
@@ -4085,6 +4431,8 @@ void init_mario(void) {
     gMarioState->soakedFlameProtection = FALSE;
 
     gMarioState->invincTimer = 0;
+    gMarioState->invincibilityContactFrames = 0;
+    gMarioState->bowserPowerMeterFadeFrames = 0;
 
     if (save_file_get_flags()
         & (SAVE_FLAG_CAP_ON_GROUND | SAVE_FLAG_CAP_ON_KLEPTO | SAVE_FLAG_CAP_ON_UKIKI
@@ -4104,6 +4452,7 @@ void init_mario(void) {
     gMarioState->backwardButtSlideJumpCount = 0;
 
     gMarioState->hurtCounter = 0;
+    gMarioState->wallBlastHurtTicks = 0;
     gMarioState->healCounter = 0;
     gMarioState->respawnHealCounter = 0;
     gMarioState->yoshiCoinDeathPending = FALSE;
@@ -4118,7 +4467,8 @@ void init_mario(void) {
     gMarioState->riddenObj = NULL;
     gMarioState->usedObj = NULL;
 
-    gMarioState->waterLevel = find_water_level(gMarioSpawnInfo->startPos[0], gMarioSpawnInfo->startPos[2]);
+    gMarioState->waterLevel =
+        find_water_level(gMarioSpawnInfo->startPos[0], gMarioSpawnInfo->startPos[2]);
 
     gMarioState->area = gCurrentArea;
     gMarioState->marioObj = gMarioObject;
@@ -4153,14 +4503,8 @@ void init_mario(void) {
     vec3f_copy(gMarioState->marioObj->header.gfx.pos, gMarioState->pos);
     vec3s_set(gMarioState->marioObj->header.gfx.angle, 0, gMarioState->faceAngle[1], 0);
 
-    Vec3s capPos;
-    if (save_file_get_cap_pos(capPos) && !mario_has_normal_cap_in_current_area()) {
-        struct Object *capObject = spawn_object(gMarioState->marioObj, MODEL_MARIOS_CAP, bhvNormalCap);
-        vec3s_to_vec3f(&capObject->oPosVec, capPos);
-
-        capObject->oForwardVel = 0;
-        capObject->oMoveAngleYaw = 0;
-    }
+    vec3f_copy(gMarioState->capRecoverySpawn, gMarioState->pos);
+    mario_restore_normal_cap_in_current_area();
 }
 
 void init_mario_from_save_file(void) {
@@ -4177,14 +4521,15 @@ void init_mario_from_save_file(void) {
     gMarioState->animList = &gMarioAnimsBuf;
 
     gMarioState->numCoins = 0;
-    gMarioState->numStars = save_file_get_total_star_count(gCurrSaveFileNum - 1, COURSE_MIN - 1, COURSE_MAX - 1);
+    gMarioState->numStars =
+        save_file_get_total_star_count(gCurrSaveFileNum - 1, COURSE_MIN - 1, COURSE_MAX - 1);
     gMarioState->numKeys = 0;
 #ifdef ENABLE_LIVES
     gMarioState->numLives = ENABLE_LIVES;
 #else
     gMarioState->numLives = 0;
 #endif
-    gMarioState->health = 0x880;
+    gMarioState->health = MARIO_HEALTH_MAX;
 #ifdef BREATH_METER
     gMarioState->breath = 0x880;
     gHudDisplay.breath = 8;

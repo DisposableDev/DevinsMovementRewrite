@@ -151,3 +151,9 @@ const Gfx jrb_seg7_dl_07010548[] = {
     gsSPSetGeometryMode(G_CULL_BACK),
     gsSPEndDisplayList(),
 };
+
+const Gfx jrb_seg7_dl_07010548_room_lights[] = {
+    gsSPLightColor(LIGHT_1, 0xc8ffdcff),
+    gsSPLightColor(LIGHT_2, 0x506658ff),
+    gsSPEndDisplayList(),
+};

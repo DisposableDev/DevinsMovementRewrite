@@ -7,24 +7,29 @@
 #include "macros.h"
 #include "types.h"
 
+#define ENEMY_VISIBILITY_FADE_FRAMES 8
+#define OBJECT_APPEARANCE_FADE_FRAMES 4
+#define OBJECT_APPEARANCE_FADE_PENDING 0xFE
+#define OBJECT_APPEARANCE_FADE_DISABLED 0xFF
+
 /**
  * Flags for gTimeStopState. These control which objects are processed each frame
  * and also track some miscellaneous info.
  */
 enum gTimeStopStateFlags {
-    TIME_STOP_UNKNOWN_0         = (1 << 0),
-    TIME_STOP_ENABLED           = (1 << 1),
-    TIME_STOP_DIALOG            = (1 << 2),
-    TIME_STOP_MARIO_AND_DOORS   = (1 << 3),
-    TIME_STOP_ALL_OBJECTS       = (1 << 4),
+    TIME_STOP_UNKNOWN_0 = (1 << 0),
+    TIME_STOP_ENABLED = (1 << 1),
+    TIME_STOP_DIALOG = (1 << 2),
+    TIME_STOP_MARIO_AND_DOORS = (1 << 3),
+    TIME_STOP_ALL_OBJECTS = (1 << 4),
     TIME_STOP_MARIO_OPENED_DOOR = (1 << 5),
-    TIME_STOP_ACTIVE            = (1 << 6),
+    TIME_STOP_ACTIVE = (1 << 6),
 };
 
 /**
  * The maximum number of objects that can be loaded at once.
  */
-#define OBJECT_POOL_CAPACITY 240
+#define OBJECT_POOL_CAPACITY 250
 
 /**
  * Every object is categorized into an object list, which controls the order
@@ -51,13 +56,10 @@ enum ObjectList {
                           //      "cling" Mario similar to a pole action. (hoot,
                           //      whirlpool, trees/poles, etc)
     OBJ_LIST_SPAWNER,     // (11) spawners
-    OBJ_LIST_UNIMPORTANT, // (12) unimportant objects. objects that will not load
-                          //      if there are not enough object slots: they will also
-                          //      be manually unloaded to make room for slots if the list
-                          //      gets exhausted.
+    OBJ_LIST_UNIMPORTANT, // (12) effects that can update during ordinary time stop.
+                          //      The particle budget determines which effects can be reclaimed.
     NUM_OBJ_LISTS
 };
-
 
 extern struct ObjectNode gObjectListArray[];
 
@@ -84,7 +86,6 @@ extern struct ObjectNode *gObjectLists;
 extern struct ObjectNode gFreeObjectList;
 
 extern struct Object *gMarioObject;
-extern struct Object *gLuigiObject;
 extern struct Object *gCurrentObject;
 #define o gCurrentObject
 
@@ -103,11 +104,12 @@ extern s32 gNumStaticSurfaces;
 extern struct MemoryPool *gObjectMemoryPool;
 
 enum CollisionFlags {
-    COLLISION_FLAGS_NONE              = (0 << 0),
-    COLLISION_FLAG_RETURN_FIRST       = (1 << 1),
-    COLLISION_FLAG_CAMERA             = (1 << 2),
+    COLLISION_FLAGS_NONE = (0 << 0),
+    COLLISION_FLAG_RETURN_FIRST = (1 << 1),
+    COLLISION_FLAG_CAMERA = (1 << 2),
     COLLISION_FLAG_INCLUDE_INTANGIBLE = (1 << 3),
-    COLLISION_FLAG_EXCLUDE_DYNAMIC    = (1 << 4),
+    COLLISION_FLAG_EXCLUDE_DYNAMIC = (1 << 4),
+    COLLISION_FLAG_BBH_CAROUSEL_CAMERA = (1 << 5),
 };
 
 extern s16 gCollisionFlags;
@@ -130,13 +132,22 @@ extern struct TransitionRoomData gDoorAdjacentRooms[MAX_NUM_TRANSITION_ROOMS];
 extern s16 gMarioCurrentRoom;
 extern s16 gTHIWaterDrained;
 extern s16 gTTCSpeedSetting;
+
+// Resident state survives area and file changes, but never goes into SRAM.
+struct CastleClockState {
+    s16 minute, hour, pendulum;
+    s16 broken, blocked;
+};
+extern struct CastleClockState gCastleClock;
+s32 castle_clock_is_pane(const struct Surface *wall);
+void castle_clock_open_case(void);
+s32 ttc_clock_is_broken(void);
 extern s16 gMarioShotFromCannon;
 extern s16 gCCMEnteredSlide;
 extern s16 gNumRoomedObjectsInMarioRoom;
 extern s16 gNumRoomedObjectsNotInMarioRoom;
 extern s16 gWDWWaterLevelChanging;
 extern s16 gMarioOnMerryGoRound;
-
 
 void bhv_mario_update(void);
 void set_object_respawn_info_bits(struct Object *obj, u8 bits);
@@ -145,6 +156,5 @@ void spawn_objects_from_info(UNUSED s32 unused, struct SpawnInfo *spawnInfo);
 void clear_objects(void);
 void clear_dynamic_surface_references(void);
 void update_objects(UNUSED s32 unused);
-
 
 #endif // OBJECT_LIST_PROCESSOR_H

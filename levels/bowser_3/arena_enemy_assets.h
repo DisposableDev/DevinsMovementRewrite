@@ -81,4 +81,6 @@ extern const Gfx bowser_arena_spiny_seg5_dl_050165A8[];
 extern const Gfx bowser_arena_spiny_seg5_dl_05016670[];
 extern const Gfx bowser_arena_spiny_seg5_dl_05016738[];
 extern const Gfx bowser_arena_spiny_seg5_dl_05016A48[];
+extern const Gfx bowser_arena_bully_walk_feet[24][16];
+extern const Gfx bowser_arena_snufit_idle_mask[];
 #endif

@@ -1,9 +1,14 @@
 // fire_spitter.inc.c
 
+#if FIRE_SPITTER_SLEEP_TRIAL
+#include "engine/persistent_surfaces.h"
+#endif
+
 static void fire_spitter_act_idle(void) {
     approach_f32_ptr(&o->header.gfx.scale[0], 0.2f, 0.002f);
 
-    if (o->oTimer > 150 && o->oDistanceToMario < 800.0f && !(o->oMoveFlags & OBJ_MOVE_MASK_IN_WATER)) {
+    if (o->oTimer > 150 && o->oDistanceToMario < 800.0f && !mario_is_using_door()
+        && !(o->oMoveFlags & OBJ_MOVE_MASK_IN_WATER)) {
         o->oAction = FIRE_SPITTER_ACT_SPIT_FIRE;
         o->oFireSpitterScaleVel = 0.05f;
     }
@@ -12,6 +17,10 @@ static void fire_spitter_act_idle(void) {
 static void fire_spitter_act_spit_fire(void) {
     s32 scaleStatus;
 
+    if (mario_is_using_door()) {
+        o->oAction = FIRE_SPITTER_ACT_IDLE;
+        return;
+    }
     o->oMoveAngleYaw = o->oAngleToMario;
 
     // Increase scale by 0.05, 0.04, ..., -0.03. Then wait ~8 frames, then
@@ -24,7 +33,8 @@ static void fire_spitter_act_spit_fire(void) {
             o->oAction = FIRE_SPITTER_ACT_IDLE;
         } else {
             cur_obj_play_sound_2(SOUND_OBJ_FLAME_BLOWN);
-            obj_spit_fire(0, 0, 0, 5.0f, MODEL_RED_FLAME_SHADOW, 20.0f, 15.0f, 0x1000);
+            obj_spit_fire(0, 0, 0, 5.0f, MODEL_RED_FLAME_SHADOW, 30.0f, 20.0f, 0x1000,
+                          MOVING_FLAME_BP_FIRE_SPITTER);
         }
     }
 }
@@ -45,6 +55,10 @@ static s32 fire_spitter_physics_can_sleep(void) {
     f32 dx = o->oPosX - gMarioObject->oPosX;
     f32 dz = o->oPosZ - gMarioObject->oPosZ;
     if (dx * dx + dz * dz <= 2500.0f * 2500.0f && absf(o->oPosY - gMarioObject->oPosY) <= 1000.0f) {
+        return FALSE;
+    }
+    // The cached floor cannot reveal newly arriving dynamic geometry.
+    if (gDynamicSurfacePoolEnd != gDynamicSurfacePool || persistent_surfaces_published_meshes() != 0) {
         return FALSE;
     }
     // Rising water must resume native submersion handling before another attack.

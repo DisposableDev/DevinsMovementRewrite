@@ -34,3 +34,4 @@
 #include "levels/bowser_3/falling_platform_10/collision.inc.c"
 
 #include "levels/bowser_3/arena_enemy_assets.inc.c"
+#include "levels/bowser_3/arena_enemy_detail.inc.c"

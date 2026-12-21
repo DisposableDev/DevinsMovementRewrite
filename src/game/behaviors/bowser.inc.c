@@ -125,8 +125,8 @@ void bhv_bowser_flame_spawn_loop(void) {
 
         s32 fightThree = bowser->oBehParams2ndByte == BOWSER_BP_BITS;
         if (fightThree) {
-            animFrame = bowser->oBowserTimer >= 16 && bowser->oBowserTimer <= 45
-                            ? 46 + bowser->oBowserTimer - 16
+            animFrame = bowser->oBowserTimer >= 14 && bowser->oBowserTimer <= 43
+                            ? 46 + bowser->oBowserTimer - 14
                             : 0;
         }
 
@@ -144,7 +144,7 @@ void bhv_bowser_flame_spawn_loop(void) {
             // Spawns the flames on a non-odd animFrame value
             if ((fightThree || !(animFrame & 1)) && o->oSubAction != animFrame) {
                 o->oSubAction = animFrame;
-                if (fightThree && (bowser->oBowserTimer - 15) % 4 == 0) {
+                if (fightThree && (bowser->oBowserTimer - 13) % 4 == 0) {
                     struct Object *flame = spawn_object(o, MODEL_BLUE_FLAME, bhvBlueBowserFlame);
                     flame->oBehParams2ndByte = 1;
                     flame->oBehParams |= BOWSER_FLAME_NO_SPLIT;
@@ -314,11 +314,48 @@ void bowser_init_camera_actions(void) {
         o->oAction = BOWSER_ACT_WAIT;
     } else if (o->oBowserCamAct == BOWSER_CAM_ACT_WALK) {
         o->oAction = BOWSER_ACT_INTRO_WALK;
-    // Start with a big jump in BitFS to do a platform tilt
+        // Start with a big jump in BitFS to do a platform tilt
     } else if (o->oBehParams2ndByte == BOWSER_BP_BITFS) {
         o->oAction = BOWSER_ACT_BIG_JUMP;
     } else {
         o->oAction = BOWSER_ACT_DEFAULT;
+        if (o->oBowserCamAct == BOWSER_CAM_ACT_END && o->oBehParams2ndByte == BOWSER_BP_BITS
+            && game_options_get(GO_BOWSER_FIGHTS) == 0) {
+            // The camera ends before Mario finishes returning control from the dialog.
+            if (gMarioState->action == ACT_READING_NPC_DIALOG) {
+                o->oAction = BOWSER_ACT_WAIT;
+                return;
+            }
+            u8 chance = player_stats_bowser3_dance_percent();
+            if (chance && rng_bounded(RNG_BOSS, 100) < chance) {
+                o->oAction = BOWSER_ACT_DANCE;
+                player_stats_reset_bowser3_dance();
+            } else {
+                // Three normal openings and one slot for each of the seven attacks.
+                static const s8 openings[] = {
+                    BOWSER_ACT_DEFAULT,     BOWSER_ACT_DEFAULT,
+                    BOWSER_ACT_DEFAULT,     BOWSER_ACT_CHARGE_MARIO,
+                    BOWSER_ACT_QUICK_JUMP,  BOWSER_ACT_BIG_JUMP,
+                    BOWSER_ACT_BREATH_FIRE, BOWSER_ACT_SPIT_FIRE_ONTO_FLOOR,
+                    BOWSER_ACT_TELEPORT,    BOWSER_ACT_SPIT_FIRE_INTO_SKY,
+                };
+                if (o->oBowserStatus & BOWSER_STATUS_LAST_ATTACK_FIRE) {
+                    // Keep 30% normal openings and divide 70% between four non-fire attacks.
+                    static const s8 nonFireOpenings[] = {
+                        BOWSER_ACT_CHARGE_MARIO,
+                        BOWSER_ACT_QUICK_JUMP,
+                        BOWSER_ACT_BIG_JUMP,
+                        BOWSER_ACT_TELEPORT,
+                    };
+                    u32 roll = rng_bounded(RNG_BOSS, 40);
+                    if (roll >= 12) {
+                        o->oAction = nonFireOpenings[(roll - 12) / 7];
+                    }
+                } else {
+                    o->oAction = openings[rng_bounded(RNG_BOSS, ARRAY_COUNT(openings))];
+                }
+            }
+        }
     }
 }
 
@@ -342,12 +379,12 @@ void bowser_act_intro_walk(void) {
         if (bowser_set_anim_look_up_and_walk()) {
             o->oSubAction++;
         }
-    // Then slowly walk
+        // Then slowly walk
     } else if (o->oSubAction == 1) {
         if (bowser_set_anim_slow_gait()) {
             o->oSubAction++;
         }
-    // And finally stop, and set to wait mode
+        // And finally stop, and set to wait mode
     } else if (bowser_set_anim_look_down_stop_walk()) {
         if (o->oBowserCamAct == BOWSER_CAM_ACT_WALK) {
             o->oBowserCamAct = BOWSER_CAM_ACT_IDLE;
@@ -397,15 +434,14 @@ void bowser_bitdw_actions(void) {
         return;
     }
 
-    // Generate random float
-    f32 rand = random_float();
+    u32 rand = rng_bounded(RNG_BOSS, 100);
     // Set attacks when Bowser Reacts
     if (!o->oBowserIsReacting) {
         if (o->oBowserStatus & BOWSER_STATUS_ANGLE_MARIO) {
             if (o->oDistanceToMario < 1500.0f) { // nearby
-                o->oAction = rand < 0.7f ? BOWSER_ACT_BREATH_FIRE : BOWSER_ACT_QUICK_JUMP;
+                o->oAction = rand < 70 ? BOWSER_ACT_BREATH_FIRE : BOWSER_ACT_QUICK_JUMP;
             } else { // far away
-                o->oAction = rand < 0.7f ? BOWSER_ACT_QUICK_JUMP : BOWSER_ACT_TELEPORT;
+                o->oAction = rand < 70 ? BOWSER_ACT_QUICK_JUMP : BOWSER_ACT_TELEPORT;
             }
         } else {
             // Keep walking
@@ -417,9 +453,9 @@ void bowser_bitdw_actions(void) {
         // Set starting Bowser level actions, randomly he can also start
         // dancing after the introduction
         if (!gCurrDemoInput) { // demo check because entry exits post JP
-            if (rand < 0.05f) {
+            if (rand < 5) {
                 o->oAction = BOWSER_ACT_DANCE; // 5% chance
-            } else if (rand < 0.60f) {
+            } else if (rand < 60) {
                 o->oAction = BOWSER_ACT_WALK_TO_MARIO; // 55% chance
             } else {
                 o->oAction = BOWSER_ACT_TELEPORT; // 40% chance
@@ -439,35 +475,35 @@ void bowser_bitfs_actions(void) {
         return;
     }
 
-    f32 rand = random_float();
+    u32 rand = rng_bounded(RNG_BOSS, 100);
     if (!o->oBowserIsReacting) {
         if (o->oBowserStatus & BOWSER_STATUS_ANGLE_MARIO) {
             if (o->oDistanceToMario < 1300.0f) {
-                if (rand < 0.4f) {
+                if (rand < 40) {
                     o->oAction = BOWSER_ACT_TELEPORT;
-                } else if (rand < 0.6f) {
+                } else if (rand < 60) {
                     o->oAction = BOWSER_ACT_BREATH_FIRE;
-                } else if (rand < 0.9f) {
+                } else if (rand < 90) {
                     o->oAction = BOWSER_ACT_QUICK_JUMP;
                 } else {
                     o->oAction = BOWSER_ACT_SPIT_FIRE_ONTO_FLOOR;
                 }
             } else if (500.0f < o->oBowserDistToCenter && o->oBowserDistToCenter < 1500.0f) {
-                if (rand < 0.4f) {
+                if (rand < 40) {
                     o->oAction = BOWSER_ACT_BIG_JUMP;
-                } else if (rand < 0.6f) {
+                } else if (rand < 60) {
                     o->oAction = BOWSER_ACT_CHARGE_MARIO;
-                } else if (rand < 0.7f) {
+                } else if (rand < 70) {
                     o->oAction = BOWSER_ACT_TELEPORT;
-                } else if (rand < 0.8f) {
+                } else if (rand < 80) {
                     o->oAction = BOWSER_ACT_QUICK_JUMP;
                 } else {
                     o->oAction = BOWSER_ACT_SPIT_FIRE_ONTO_FLOOR;
                 }
             } else {
-                if (rand < 0.6f) {
+                if (rand < 60) {
                     o->oAction = BOWSER_ACT_CHARGE_MARIO;
-                } else if (rand < 0.75f) {
+                } else if (rand < 75) {
                     o->oAction = BOWSER_ACT_BIG_JUMP;
                 } else {
                     o->oAction = BOWSER_ACT_SPIT_FIRE_ONTO_FLOOR;
@@ -479,9 +515,9 @@ void bowser_bitfs_actions(void) {
         o->oBowserIsReacting = TRUE;
     } else {
         o->oBowserIsReacting = FALSE;
-        if (rand < 0.55f) {
+        if (rand < 55) {
             o->oAction = BOWSER_ACT_TELEPORT;
-        } else if (rand < 0.95f) {
+        } else if (rand < 95) {
             o->oAction = BOWSER_ACT_WALK_TO_MARIO;
         } else {
             o->oAction = BOWSER_ACT_DANCE;
@@ -492,39 +528,75 @@ void bowser_bitfs_actions(void) {
 /**
  * List of actions (and attacks) for "Bowser in the Sky"
  */
-void bowser_bits_action_list(void) {
-    if (game_options_get(GO_BOWSER_FIGHTS) == 1) {
-        original_bowser_bits_action_list();
-        return;
+static void bowser_bits_choose_attack(s32 allowCharge) {
+    s32 nearMario = o->oDistanceToMario < 1500.0f;
+    s32 lastFire = o->oBowserStatus & BOWSER_STATUS_LAST_ATTACK_FIRE;
+    // Remove the fire slots from the weighted roll, preserving relative non-fire odds.
+    u32 weight = 100;
+    if (lastFire) {
+        weight = nearMario ? 70 : 85;
     }
-
-    f32 rand = random_float();
+    if (!allowCharge) {
+        weight -= nearMario ? 10 : 40;
+    }
+    u32 rand = rng_bounded(RNG_BOSS, weight);
+    if (nearMario) {
+        if (!allowCharge && rand >= 30) {
+            rand += 10;
+        }
+        if (lastFire && rand >= 45) {
+            rand += 5; // Skip breath; the shortened range also excludes both spits.
+        }
+    } else {
+        if (lastFire && rand >= 35) {
+            rand += 5; // Skip sky fire; the shortened range excludes floor spit.
+        }
+        if (!allowCharge && rand >= 40) {
+            rand += 40;
+        }
+    }
     if (o->oBowserStatus & BOWSER_STATUS_ANGLE_MARIO) {
-        if (o->oDistanceToMario < 1000.0f) {
-            if (rand < 0.60f) {
+        if (nearMario) {
+            if (rand < 30) {
                 o->oAction = BOWSER_ACT_TELEPORT;
-            } else if (rand < 0.65f) {
+            } else if (rand < 40) {
+                o->oAction = BOWSER_ACT_CHARGE_MARIO;
+            } else if (rand < 45) {
+                o->oAction = BOWSER_ACT_BIG_JUMP;
+            } else if (rand < 50) {
                 o->oAction = BOWSER_ACT_BREATH_FIRE;
-            } else if (rand < 0.85f) {
+            } else if (rand < 75) {
                 o->oAction = BOWSER_ACT_QUICK_JUMP;
-            } else if (rand < 0.90f) {
+            } else if (rand < 90) {
                 o->oAction = BOWSER_ACT_SPIT_FIRE_ONTO_FLOOR;
             } else {
                 o->oAction = BOWSER_ACT_SPIT_FIRE_INTO_SKY;
             }
-        } else if (rand < 0.35f) {
+        } else if (rand < 30) {
             o->oAction = BOWSER_ACT_TELEPORT;
-        } else if (rand < 0.40f) {
+        } else if (rand < 35) {
             o->oAction = BOWSER_ACT_QUICK_JUMP;
-        } else if (rand < 0.80f) {
+        } else if (rand < 40) {
+            o->oAction = BOWSER_ACT_SPIT_FIRE_INTO_SKY;
+        } else if (rand < 80) {
             o->oAction = BOWSER_ACT_CHARGE_MARIO;
-        } else {
+        } else if (rand < 90) {
             o->oAction = BOWSER_ACT_BIG_JUMP;
+        } else {
+            o->oAction = BOWSER_ACT_SPIT_FIRE_ONTO_FLOOR;
         }
     } else {
         // Keep walking
         o->oAction = BOWSER_ACT_WALK_TO_MARIO;
     }
+}
+
+void bowser_bits_action_list(void) {
+    if (game_options_get(GO_BOWSER_FIGHTS) == 1) {
+        original_bowser_bits_action_list();
+        return;
+    }
+    bowser_bits_choose_attack(TRUE);
 }
 
 /**
@@ -637,18 +709,19 @@ void bowser_act_breath_fire(void) {
         return;
     }
     if (o->oBehParams2ndByte == BOWSER_BP_BITS) {
+        o->oBowserStatus |= BOWSER_STATUS_LAST_ATTACK_FIRE;
         if (o->oTimer == 0) {
             o->oBowserTimer = 0;
         }
         s32 frame = ++o->oBowserTimer;
         cur_obj_init_animation_with_accel_and_sound(BOWSER_ANIM_BREATH, 1.0f);
-        if (frame <= 15) {
-            o->header.gfx.animInfo.animFrame = frame * 45 / 15 - 1;
-        } else if (frame <= 45) {
-            o->header.gfx.animInfo.animFrame = 45 + (frame - 16) * 38 / 29;
+        if (frame <= 13) {
+            o->header.gfx.animInfo.animFrame = frame * 45 / 13 - 1;
+        } else if (frame <= 43) {
+            o->header.gfx.animInfo.animFrame = 45 + (frame - 14) * 38 / 29;
         } else {
-            o->header.gfx.animInfo.animFrame = 84 + (frame - 46) * 3;
-            if (frame >= 48) {
+            o->header.gfx.animInfo.animFrame = 84 + (frame - 44) * 3;
+            if (frame >= 46) {
                 o->oAction = BOWSER_ACT_DEFAULT;
             }
         }
@@ -692,21 +765,67 @@ static s16 bowser_walk_turn_speed(void) {
     return DEGREES(base + MAX(0, initialHealth - o->oHealth) * gain);
 }
 
+// Keep the native transition poses and foot timing, playing only these clips faster.
+static s32 bowser_bits_walk_transition(s32 starting) {
+    s32 animation = starting ? BOWSER_ANIM_LOOK_UP_START_WALK : BOWSER_ANIM_LOOK_DOWN_STOP_WALK;
+    cur_obj_init_animation_with_accel_and_sound(animation, 4.0f / 3.0f);
+    s32 frame = o->header.gfx.animInfo.animFrame;
+    s32 end = o->header.gfx.animInfo.curAnim->loopEnd;
+    // Finish at native speed so the final rendered pose cannot skip or wrap.
+    if (frame >= end - 3) {
+        cur_obj_init_animation_with_accel_and_sound(animation, 1.0f);
+    }
+    // Accelerated playback can skip a frame; apply the movement milestone on crossing it.
+    if (frame >= (starting ? 21 : 20)) {
+        o->oForwardVel = starting ? 3.0f : 0.0f;
+    }
+    return frame >= end - 2;
+}
+
+// Keep turning pressure across walking animation and action transitions. Only
+// walking turns accumulate; facing Mario drains it even during other free actions.
+static s32 bowser_update_turning_attack_timer(void) {
+    if (o->oBehParams2ndByte != BOWSER_BP_BITS || game_options_get(GO_BOWSER_FIGHTS) != 0) {
+        return FALSE;
+    }
+    if (o->oBowserStatus & BOWSER_STATUS_ANGLE_MARIO) {
+        o->oBowserTurningFrames = MAX(0, o->oBowserTurningFrames - 1);
+        return FALSE;
+    }
+    if (o->oAction != BOWSER_ACT_WALK_TO_MARIO) {
+        return FALSE;
+    }
+    s32 eligible = o->oBowserTurningFrames >= 30;
+    o->oBowserTurningFrames = MIN(o->oBowserTurningFrames + 1, 90);
+    return eligible;
+}
+
 void bowser_act_walk_to_mario(void) {
     if (game_options_get(GO_BOWSER_FIGHTS) == 1) {
         original_bowser_act_walk_to_mario();
         return;
     }
 
-    if ((o->oBehParams2ndByte == BOWSER_BP_BITFS && random_float() < 1.0f / 300.0f)
-        || (o->oBehParams2ndByte == BOWSER_BP_BITS && !(o->oBowserStatus & BOWSER_STATUS_ANGLE_MARIO)
-            && random_float() < 1.0f / 600.0f)) {
+    if ((o->oBehParams2ndByte == BOWSER_BP_BITFS && rng_bounded(RNG_BOSS, 300) == 0)
+        || (bowser_update_turning_attack_timer() && rng_bounded(RNG_BOSS, 250) == 0)) {
         o->oForwardVel = 0.0f;
-        o->oAction = o->oBehParams2ndByte == BOWSER_BP_BITFS || random_float() < 0.9f
-                         ? BOWSER_ACT_TELEPORT
-                         : BOWSER_ACT_SPIT_FIRE_ONTO_FLOOR;
+        if (o->oBehParams2ndByte == BOWSER_BP_BITFS) {
+            o->oAction = BOWSER_ACT_TELEPORT;
+        } else {
+            u32 choice =
+                rng_bounded(RNG_BOSS, o->oBowserStatus & BOWSER_STATUS_LAST_ATTACK_FIRE ? 9 : 10);
+            if (choice < 7) {
+                o->oAction = BOWSER_ACT_TELEPORT;
+            } else if (choice < 9) {
+                o->oBowserStatus |= BOWSER_STATUS_TURNING_QUICK_JUMP;
+                o->oAction = BOWSER_ACT_QUICK_JUMP;
+            } else {
+                o->oAction = BOWSER_ACT_SPIT_FIRE_ONTO_FLOOR;
+            }
+        }
         return;
     }
+    s32 fightThree = o->oBehParams2ndByte == BOWSER_BP_BITS;
     s16 turnSpeed = bowser_walk_turn_speed();
     s16 angleFromMario = abs_angle_diff(o->oMoveAngleYaw, o->oAngleToMario);
 
@@ -715,7 +834,7 @@ void bowser_act_walk_to_mario(void) {
     if (o->oSubAction == 0) {
         o->oBowserTimer = 0;
         // Start walking
-        if (bowser_set_anim_look_up_and_walk()) {
+        if (fightThree ? bowser_bits_walk_transition(TRUE) : bowser_set_anim_look_up_and_walk()) {
             o->oSubAction++;
         }
     } else if (o->oSubAction == 1) {
@@ -728,24 +847,23 @@ void bowser_act_walk_to_mario(void) {
                     o->oBowserStatus &= ~BOWSER_STATUS_FIRE_SKY;
                 }
                 // Do subaction below if angles is less than 0x2000
-            } else if (angleFromMario < 0x2000) {
+            } else if (angleFromMario < 0x2000 && (!fightThree || o->oBowserTimer >= 2)) {
                 o->oSubAction++;
             }
         }
         // Stop walking and set to default action
-    } else if (bowser_set_anim_look_down_stop_walk()) {
+    } else if (fightThree ? bowser_bits_walk_transition(FALSE)
+                          : bowser_set_anim_look_down_stop_walk()) {
         o->oAction = BOWSER_ACT_DEFAULT;
     }
     if (o->oForwardVel > 0.0f) {
-        f32 multiplier = 1.0f;
-        if (angleFromMario == 0) {
-            if (o->oBehParams2ndByte == BOWSER_BP_BITS) {
-                multiplier = 3.0f;
-            } else if (o->oBehParams2ndByte == BOWSER_BP_BITFS) {
-                multiplier = 2.0f;
-            }
+        if (fightThree) {
+            o->oForwardVel = angleFromMario == 0 ? 12.0f : 3.0f;
+        } else if (o->oBehParams2ndByte == BOWSER_BP_BITFS && angleFromMario == 0) {
+            o->oForwardVel = 6.0f;
+        } else {
+            o->oForwardVel = 3.0f;
         }
-        o->oForwardVel = 3.0f * multiplier;
     }
 }
 
@@ -753,53 +871,51 @@ void bowser_act_walk_to_mario(void) {
  * Makes Bowser teleport while invisible
  */
 static s32 bowser_teleport_to_mario(void) {
-    f32 choice = random_float();
+    u32 choice = rng_bounded(RNG_BOSS, 100);
     f32 offset;
+    s16 heading = gMarioState->faceAngle[1];
     if (o->oBehParams2ndByte == BOWSER_BP_BITFS) {
         if (ABS(gMarioState->forwardVel) < 25.0f) {
-            if (choice < 0.6f) {
+            if (choice < 60) {
                 offset = 0.0f;
-            } else if (choice < 0.9f) {
+            } else if (choice < 90) {
                 offset = 400.0f;
             } else {
                 offset = -400.0f;
             }
         } else {
-            offset = choice < 0.6f ? 400.0f : -400.0f;
+            offset = choice < 60 ? 400.0f : -400.0f;
         }
     } else if (o->oBehParams2ndByte == BOWSER_BP_BITS) {
-        // Thirteen hidden updates plus three fade updates before the body can damage Mario.
-        f32 distance = MAX(200.0f, ABS(gMarioState->forwardVel) * 16.0f);
-        if (ABS(gMarioState->forwardVel) < 30.0f) {
-            if (choice < 0.6f) {
-                offset = 0.0f;
-            } else if (choice < 0.9f) {
-                offset = distance;
-            } else {
-                offset = -distance;
-            }
+        // Thirteen hidden updates plus two fade updates before the body can damage Mario.
+        f32 speed = ABS(gMarioState->forwardVel);
+        f32 distance = MAX(200.0f, speed * 15.0f);
+        // Sliding and recoil can carry Mario sideways or backwards relative to his facing.
+        if (gMarioState->vel[0] != 0.0f || gMarioState->vel[2] != 0.0f) {
+            heading = atan2s(gMarioState->vel[2], gMarioState->vel[0]);
+        } else if (gMarioState->forwardVel < 0.0f) {
+            heading += 0x8000;
+        }
+        if (choice < (speed > 30.0f ? 15 : 80)) {
+            offset = 0.0f;
+        } else if (choice < 95) {
+            offset = distance;
         } else {
-            if (choice < 0.2f) {
-                offset = 0.0f;
-            } else if (choice < 0.7f) {
-                offset = distance;
-            } else {
-                offset = -distance;
-            }
+            offset = -distance;
         }
     } else if (ABS(gMarioState->forwardVel) < 20.0f) {
-        if (choice < 0.5f) {
+        if (choice < 50) {
             offset = 0.0f;
-        } else if (choice < 0.75f) {
+        } else if (choice < 75) {
             offset = 300.0f;
         } else {
             offset = -300.0f;
         }
     } else {
-        offset = choice < 0.5f ? 300.0f : -300.0f;
+        offset = choice < 50 ? 300.0f : -300.0f;
     }
-    f32 x = gMarioState->pos[0] + sins(gMarioState->faceAngle[1]) * offset;
-    f32 z = gMarioState->pos[2] + coss(gMarioState->faceAngle[1]) * offset;
+    f32 x = gMarioState->pos[0] + sins(heading) * offset;
+    f32 z = gMarioState->pos[2] + coss(heading) * offset;
     struct Surface *floor;
     f32 y = find_floor(x, gMarioState->pos[1] + 1000.0f, z, &floor);
     // Unsafe offsets fall back to Mario's support, rather than a pit or lava.
@@ -854,6 +970,9 @@ void bowser_act_teleport(void) {
             }
             if (o->oOpacity == 0) {
                 if (bowser_teleport_to_mario()) {
+                    if (o->oBehParams2ndByte == BOWSER_BP_BITS) {
+                        o->oBowserStatus &= ~BOWSER_STATUS_LAST_ATTACK_FIRE;
+                    }
                     o->oSubAction = BOWSER_SUB_ACT_TELEPORT_MOVE;
                 } else {
                     o->oAction = BOWSER_ACT_DEFAULT;
@@ -894,21 +1013,22 @@ void bowser_act_spit_fire_into_sky(void) {
         o->oBowserTimer = -1;
     }
     if (o->oBehParams2ndByte == BOWSER_BP_BITS) {
+        o->oBowserStatus |= BOWSER_STATUS_LAST_ATTACK_FIRE;
         s32 frame = o->oTimer + 1;
         cur_obj_init_animation_with_accel_and_sound(BOWSER_ANIM_BREATH_UP, 1.0f);
-        if (frame <= 14) {
-            animFrame = frame * 25 / 14 - 1;
-        } else if (frame <= 69) {
-            s32 shot = (frame - 15) / 6;
+        if (frame <= 12) {
+            animFrame = frame * 25 / 12 - 1;
+        } else if (frame <= 67) {
+            s32 shot = (frame - 13) / 6;
             animFrame = 25 + shot;
-            if ((frame - 15) % 6 == 0 && o->oBowserTimer != shot) {
+            if ((frame - 13) % 6 == 0 && o->oBowserTimer != shot) {
                 o->oBowserTimer = shot;
                 cur_obj_play_sound_1(SOUND_AIR_BOWSER_SPIT_FIRE);
                 spawn_object_relative(shot == 9, 0, 400, 100, o, MODEL_RED_FLAME, bhvBlueBowserFlame);
             }
         } else {
-            animFrame = 36 + (frame - 70) * 22 / 9;
-            if (frame >= 79) {
+            animFrame = 36 + (frame - 68) * 22 / 9;
+            if (frame >= 77) {
                 o->oAction = BOWSER_ACT_DEFAULT;
             }
         }
@@ -958,7 +1078,7 @@ void bowser_act_hit_mine(void) {
         cur_obj_init_animation_with_sound(BOWSER_ANIM_FLIP);
         o->oSubAction++;
         o->oBowserTimer = 0;
-    // Play flip animation again, extend it and play bounce effects
+        // Play flip animation again, extend it and play bounce effects
     } else if (o->oSubAction == BOWSER_SUB_ACT_HIT_MINE_FALL) {
         cur_obj_init_animation_with_sound(BOWSER_ANIM_FLIP);
         cur_obj_extend_animation_if_at_end();
@@ -970,7 +1090,7 @@ void bowser_act_hit_mine(void) {
             o->oForwardVel = 0.0f;
             o->oSubAction++;
         }
-    // Play these actions once he is stand up
+        // Play these actions once he is stand up
     } else if (o->oSubAction == BOWSER_SUB_ACT_HIT_MINE_STOP) {
         if (cur_obj_check_if_near_animation_end()) {
             // Makes Bowser dance at one health (in BitS)
@@ -994,7 +1114,11 @@ s32 bowser_set_anim_jump(void) {
     }
 
     cur_obj_init_animation_with_sound(BOWSER_ANIM_JUMP_START);
-    return cur_obj_check_anim_frame(o->oBehParams2ndByte == BOWSER_BP_BITS ? 8 : 10);
+    s32 launchFrame = 10;
+    if (o->oBehParams2ndByte == BOWSER_BP_BITS) {
+        launchFrame = 8;
+    }
+    return cur_obj_check_anim_frame(launchFrame);
 }
 
 /**
@@ -1014,7 +1138,13 @@ s32 bowser_land(void) {
         o->header.gfx.animInfo.animFrame = 0;
         cur_obj_start_cam_event(o, CAM_EVENT_BOWSER_JUMP);
         // The landing hits immediately; BitS shockwaves carry it outward later.
-        mario_queue_bowser_impact(o);
+        if (o->oAction == BOWSER_ACT_BIG_JUMP && o->oBehParams2ndByte == BOWSER_BP_BITS
+            && o->oSubAction == BOWSER_SUB_ACT_BIG_JUMP_ATTACK_AIR) {
+            // The ordinary big jump shakes the entire arena at heavy strength.
+            mario_queue_bowser_impact_with_strength(o, TRUE);
+        } else {
+            mario_queue_bowser_impact(o);
+        }
         return TRUE;
     } else {
         return FALSE;
@@ -1032,7 +1162,7 @@ void bowser_short_second_hop(void) {
     }
 }
 
-// Steer center-return jumps; ordinary attack jumps keep their native travel.
+// Steer center-return jumps independently of attack lunges.
 static void bowser_center_jump_update(void) {
     // Solve the arc to a safe landing point; Fight 2 avoids the tilt pivot.
     f32 gravity = o->oGravity < 0.0f ? o->oGravity : -4.0f;
@@ -1076,6 +1206,11 @@ static s32 bowser_action_is_attack(s32 action) {
 }
 
 static void bowser_update_post_attack_facing(s32 previousAction, s32 previousSubAction) {
+    // Clear the turning buffer on attack selection and through attack recovery.
+    if (o->oBehParams2ndByte == BOWSER_BP_BITS
+        && (bowser_action_is_attack(previousAction) || bowser_action_is_attack(o->oAction))) {
+        o->oBowserTurningFrames = 0;
+    }
     if (o->oHeldState != HELD_FREE || o->oHealth <= 0) {
         o->oBowserPostAttackFacingTimer = -1;
         return;
@@ -1101,7 +1236,7 @@ static void bowser_update_post_attack_facing(s32 previousAction, s32 previousSub
         o->oBowserPostAttackFacingTimer = 0;
         return;
     }
-    s32 facingTimeout = o->oBehParams2ndByte == BOWSER_BP_BITS ? 120 : 150;
+    s32 facingTimeout = 150;
     if (o->oBowserPostAttackFacingTimer < facingTimeout) {
         o->oBowserPostAttackFacingTimer++;
     }
@@ -1126,6 +1261,37 @@ static void bowser_spawn_center_return_flames(void) {
     }
 }
 
+// Consume the offstage attack opportunity only on the final safe landing.
+static void bowser_return_landing_attack(void) {
+    if (!(o->oBowserStatus & BOWSER_STATUS_RETURN_ATTACK) || o->oBehParams2ndByte != BOWSER_BP_BITS
+        || game_options_get(GO_BOWSER_FIGHTS) != 0 || o->oHealth <= 0
+        || o->oFloorType == SURFACE_BURNING || o->oFloorType == SURFACE_DEATH_PLANE
+        || o->oPosY < o->oHomeY - 300.0f) {
+        return;
+    }
+
+    o->oBowserStatus &= ~BOWSER_STATUS_RETURN_ATTACK;
+    // A normal default decision after recovery must choose walking.
+    o->oBowserIsReacting = TRUE;
+    static const s32 attacks[] = {
+        BOWSER_ACT_SPIT_FIRE_INTO_SKY,
+        BOWSER_ACT_BIG_JUMP,
+        BOWSER_ACT_QUICK_JUMP,
+        BOWSER_ACT_CHARGE_MARIO,
+    };
+    // Retain the 80% attack chance; divide it equally among three attacks if sky fire is blocked.
+    u32 choice = o->oBowserStatus & BOWSER_STATUS_LAST_ATTACK_FIRE ? 1 + rng_bounded(RNG_BOSS, 15) / 4
+                                                                   : rng_bounded(RNG_BOSS, 5);
+    if (choice < ARRAY_COUNT(attacks)) {
+        o->oBowserStatus &= ~BOWSER_STATUS_BIG_JUMP;
+        o->oBowserStatus |= BOWSER_STATUS_ANGLE_MARIO;
+        o->oMoveAngleYaw = o->oAngleToMario;
+        // Reset the entry timer even if the second hop selects another big jump.
+        cur_obj_change_action(attacks[choice]);
+        o->oPrevAction = -1;
+    }
+}
+
 void bowser_act_big_jump(void) {
     if (game_options_get(GO_BOWSER_FIGHTS) == 1) {
         original_bowser_act_big_jump();
@@ -1133,17 +1299,67 @@ void bowser_act_big_jump(void) {
     }
 
     if (o->oSubAction == 0) {
-        // Set jump animation
-        if (bowser_set_anim_jump()) {
-            // Set vel depending of the stage and status
-            if (o->oBehParams2ndByte == BOWSER_BP_BITS && o->oBowserStatus & BOWSER_STATUS_BIG_JUMP) {
-                o->oVelY = 60.0f;
-            } else {
-                o->oVelY = o->oBehParams2ndByte == BOWSER_BP_BITS ? 60.0f : 80.0f;
+        if (o->oBehParams2ndByte == BOWSER_BP_BITS && !(o->oBowserStatus & BOWSER_STATUS_BIG_JUMP)) {
+            o->oBowserStatus &= ~BOWSER_STATUS_LAST_ATTACK_FIRE;
+            if (o->oTimer == 0) {
+                o->oBowserTimer = 0;
             }
+            cur_obj_init_animation_with_sound(BOWSER_ANIM_JUMP_START);
+            if (++o->oBowserTimer >= 8) {
+                // Equal odds for 30, 60 or 90 movement updates on level ground.
+                static const f32 launchSpeeds[] = { 51.0f, 100.0f, 140.0f };
+                o->oVelY = launchSpeeds[rng_bounded(RNG_BOSS, ARRAY_COUNT(launchSpeeds))];
+                o->oMoveAngleYaw = o->oAngleToMario;
+                o->oForwardVel = 40.0f;
+                o->oBowserTimer = 0;
+                o->oSubAction = BOWSER_SUB_ACT_BIG_JUMP_ATTACK_AIR;
+            }
+            return;
+        }
+        // Return hops and earlier fights retain their animation-driven launch.
+        if (bowser_set_anim_jump()) {
+            o->oVelY = o->oBehParams2ndByte == BOWSER_BP_BITS ? 60.0f : 80.0f;
             o->oBowserTimer = 0;
-            bowser_short_second_hop();
+            if (o->oBowserStatus & BOWSER_STATUS_BIG_JUMP) {
+                bowser_short_second_hop();
+            } else {
+                o->oMoveAngleYaw = o->oAngleToMario;
+                o->oForwardVel = 40.0f;
+            }
             o->oSubAction++;
+        }
+    } else if (o->oSubAction == BOWSER_SUB_ACT_BIG_JUMP_ATTACK_AIR) {
+        if (bowser_land()) {
+            bowser_spawn_shockwave();
+            cur_obj_init_animation_with_accel_and_sound(BOWSER_ANIM_JUMP_STOP, 19.0f / 20.0f);
+            o->oBowserTimer = 0;
+            o->oSubAction = BOWSER_SUB_ACT_BIG_JUMP_ATTACK_RECOVERY;
+        }
+    } else if (o->oSubAction == BOWSER_SUB_ACT_BIG_JUMP_ATTACK_RECOVERY) {
+        if (++o->oBowserTimer >= 20) {
+            u32 roll = rng_bounded(RNG_BOSS, 20);
+            // Direct follow-ups skip the usual transition to default that unlocks grabs.
+            o->oBowserGrabCooldown = 0;
+            // The fallback must walk, rather than roll another attack immediately.
+            o->oBowserIsReacting = TRUE;
+            if (roll < 6) {
+                o->oAction = BOWSER_ACT_CHARGE_MARIO;
+            } else if (roll < 10) {
+                o->oAction = BOWSER_ACT_TELEPORT;
+            } else if (roll < 12) {
+                o->oAction = BOWSER_ACT_QUICK_JUMP;
+            } else if (roll == 12) {
+                o->oAction = BOWSER_ACT_SPIT_FIRE_INTO_SKY;
+            } else if (roll == 13) {
+                o->oAction = BOWSER_ACT_BREATH_FIRE;
+            } else {
+                o->oAction = BOWSER_ACT_DEFAULT;
+            }
+            if (o->oAction != BOWSER_ACT_DEFAULT) {
+                // Aim the follow-up at Mario's current position.
+                o->oMoveAngleYaw = o->oAngleToMario;
+                o->oBowserStatus |= BOWSER_STATUS_ANGLE_MARIO;
+            }
         }
     } else if (o->oSubAction == 1 || o->oSubAction == 3) {
         if (o->oSubAction == 3) {
@@ -1164,7 +1380,15 @@ void bowser_act_big_jump(void) {
             o->oSubAction++;
             // Spawn shockwave (BitS only) if is not on a platform
             bowser_spawn_shockwave();
+            if (o->oBehParams2ndByte == BOWSER_BP_BITS && (o->oBowserStatus & BOWSER_STATUS_BIG_JUMP)
+                && (o->oFloorType == SURFACE_BURNING || o->oFloorType == SURFACE_DEATH_PLANE
+                    || o->oPosY < o->oHomeY - 300.0f)) {
+                return;
+            }
             o->oBowserStatus &= ~BOWSER_STATUS_BIG_JUMP;
+            if (o->oBehParams2ndByte == BOWSER_BP_BITS) {
+                bowser_return_landing_attack();
+            }
             // Tilt platform in BitFS
             if (o->oBehParams2ndByte == BOWSER_BP_BITFS) {
                 o->oAction = BOWSER_ACT_TILT_LAVA_PLATFORM;
@@ -1185,6 +1409,9 @@ void bowser_act_quick_jump(void) {
         return;
     }
 
+    if (o->oBehParams2ndByte == BOWSER_BP_BITS) {
+        o->oBowserStatus &= ~BOWSER_STATUS_LAST_ATTACK_FIRE;
+    }
     if (o->oSubAction == 0) {
         if (o->oTimer == 0) {
             o->oBowserTimer = 0;
@@ -1193,7 +1420,7 @@ void bowser_act_quick_jump(void) {
         if (o->oBehParams2ndByte == BOWSER_BP_BITFS) {
             startup = 8;
         } else if (o->oBehParams2ndByte == BOWSER_BP_BITS) {
-            startup = 6;
+            startup = 4;
         } else {
             startup = 10;
         }
@@ -1207,7 +1434,11 @@ void bowser_act_quick_jump(void) {
             } else {
                 o->oVelY = 50.0f;
             }
-            o->oForwardVel = 50.0f;
+            if (!(o->oBowserStatus & BOWSER_STATUS_TURNING_QUICK_JUMP)) {
+                o->oMoveAngleYaw = o->oAngleToMario;
+            }
+            o->oBowserStatus &= ~BOWSER_STATUS_TURNING_QUICK_JUMP;
+            o->oForwardVel = o->oBehParams2ndByte == BOWSER_BP_BITS ? 100.0f : 60.0f;
             o->oBowserTimer = 0;
             o->oSubAction++;
         }
@@ -1291,10 +1522,14 @@ void bowser_act_spit_fire_onto_floor(void) {
         return;
     }
 
-    s32 shotFrame = o->oBehParams2ndByte == BOWSER_BP_BITS ? 2 : 4;
-    s32 cycleFrames = o->oBehParams2ndByte == BOWSER_BP_BITS ? 10 : 15;
+    if (o->oBehParams2ndByte == BOWSER_BP_BITS) {
+        o->oBowserStatus |= BOWSER_STATUS_LAST_ATTACK_FIRE;
+    }
+    s32 shotFrame = o->oBehParams2ndByte == BOWSER_BP_BITS ? 1 : 4;
+    s32 cycleFrames = o->oBehParams2ndByte == BOWSER_BP_BITS ? 9 : 15;
     if (o->oTimer == 0) {
-        o->oBowserRandSplitFloor = 3 + (s32) (random_float() * 7.0f);
+        o->oBowserRandSplitFloor =
+            o->oBehParams2ndByte == BOWSER_BP_BITS ? 1 : 3 + rng_bounded(RNG_BOSS, 7);
         o->oBowserTimer = 0;
         o->oSubAction = 0;
     }
@@ -1309,6 +1544,9 @@ void bowser_act_spit_fire_onto_floor(void) {
         struct Object *flame = spawn_object_relative_with_scale(1, 0, 200, 180, 3.0f, o,
                                                                 MODEL_BLUE_FLAME, bhvBlueBowserFlame);
         flame->oBehParams |= BOWSER_FLAME_NO_SPLIT;
+        if (o->oBehParams2ndByte == BOWSER_BP_BITS) {
+            flame->oBehParams |= BOWSER_FLAME_FLOOR_SPIT;
+        }
         cur_obj_play_sound_1(SOUND_AIR_BOWSER_SPIT_FIRE);
     }
     if (o->oBowserTimer >= shotFrame) {
@@ -1382,6 +1620,81 @@ void bowser_act_turn_from_edge(void) {
     }
 }
 
+static s32 bowser_charge_floor_safe(f32 x, f32 z) {
+    struct Surface *floor;
+    f32 height = find_floor(x, o->oPosY + 100.0f, z, &floor);
+    return floor != NULL && height >= o->oFloorHeight - 50.0f && floor->type != SURFACE_BURNING
+           && floor->type != SURFACE_DEATH_PLANE;
+}
+
+static s32 bowser_charge_has_support(s16 yaw, f32 distance) {
+    f32 dx = sins(yaw);
+    f32 dz = coss(yaw);
+    for (f32 step = MIN(65.0f, distance);; step = MIN(step + 65.0f, distance)) {
+        if (!bowser_charge_floor_safe(o->oPosX + dx * step, o->oPosZ + dz * step)) {
+            return FALSE;
+        }
+        if (step >= distance) {
+            return TRUE;
+        }
+    }
+}
+
+// Project the curved run against Mario's current position. A long straight clearance
+// requirement would reject safe charges that curve back into the arena after passing him.
+static s32 bowser_charge_path_safe(void) {
+    f32 x = o->oPosX;
+    f32 z = o->oPosZ;
+    s16 yaw = o->oMoveAngleYaw;
+    f32 drag = o->oDragStrength * 0.0001f;
+    f32 speed = 0.0f;
+    s32 braking = FALSE;
+    const s32 runCycle = 19;
+    for (s32 frame = 1;; frame++) {
+        if (braking) {
+            speed -= 3.5f;
+            if (speed <= 0.0f) {
+                return bowser_charge_floor_safe(x + 100.0f * sins(yaw), z + 100.0f * coss(yaw));
+            }
+        } else {
+            s16 target = atan2s(gMarioObject->oPosZ - z, gMarioObject->oPosX - x);
+            // Run starts at frame -1 and checks loopEnd - 2 once every 19 updates.
+            if (frame % runCycle == 0 && frame >= 2 * runCycle) {
+                braking = frame == 6 * runCycle || abs_angle_diff(target, yaw) > 0x2000;
+            }
+            yaw = approach_s16_symmetric(yaw, target, DEGREES(3.2f));
+            speed = 65.0f + (frame - 1) * 0.4f;
+        }
+        // Match cur_obj_move_standard's component-wise drag and retained skid speed.
+        f32 dx = speed * sins(yaw);
+        f32 dz = speed * coss(yaw);
+        dx -= dx * ABS(dx) * drag;
+        dz -= dz * ABS(dz) * drag;
+        x += dx;
+        z += dz;
+        if (!bowser_charge_floor_safe(x, z)) {
+            return FALSE;
+        }
+        if (braking) {
+            speed = sqrtf(dx * dx + dz * dz);
+        }
+    }
+}
+
+static s32 bowser_charge_would_hit_ledge(void) {
+    // At its initial speed, a charge needs about 600 units to brake; allow a
+    // further margin for the beginning of the run and Bowser's front feet.
+    f32 distance = MAX(800.0f, o->oDistanceToMario + 600.0f);
+    if (!bowser_charge_has_support(o->oAngleToMario, distance)) {
+        return TRUE;
+    }
+    // A charge turns gradually: its initial heading also needs safe support.
+    if (o->oMoveAngleYaw != o->oAngleToMario && !bowser_charge_has_support(o->oMoveAngleYaw, 800.0f)) {
+        return TRUE;
+    }
+    return !bowser_charge_path_safe();
+}
+
 /**
  * Makes Bowser charge (run) to Mario
  */
@@ -1392,7 +1705,24 @@ void bowser_act_charge_mario(void) {
     }
 
     s32 fightThree = o->oBehParams2ndByte == BOWSER_BP_BITS;
-    s32 startup = fightThree ? 9 : 14;
+    s32 startup = fightThree ? 7 : 14;
+    if (fightThree && o->oSubAction == BOWSER_SUB_ACT_CHARGE_START
+        && (o->oTimer == 0 || o->oBowserTimer + 1 >= startup) && bowser_charge_would_hit_ledge()) {
+        // Do not count an abandoned charge as the non-fire attack between flames.
+        o->oForwardVel = 0.0f;
+        o->oBowserTimer = 0;
+        o->oMoveAngleYaw = o->oAngleToMario;
+        o->oBowserStatus |= BOWSER_STATUS_ANGLE_MARIO;
+        bowser_bits_choose_attack(FALSE);
+        o->oBowserIsReacting = TRUE;
+        o->oPrevAction = -1;
+        return;
+    }
+    if (fightThree
+        && (o->oSubAction != BOWSER_SUB_ACT_CHARGE_START
+            || (o->oTimer != 0 && o->oBowserTimer + 1 >= startup))) {
+        o->oBowserStatus &= ~BOWSER_STATUS_LAST_ATTACK_FIRE;
+    }
     // Reset Speed to prepare charge
     if (o->oTimer == 0) {
         o->oForwardVel = 0.0f;
@@ -1446,6 +1776,17 @@ void bowser_act_charge_mario(void) {
             // End Charge once Bowser stops running
             if (approach_f32_signed(&o->oForwardVel, 0, fightThree ? -3.5f : -2.5f)) {
                 o->oSubAction = BOWSER_SUB_ACT_CHARGE_END;
+                // A skid can stop with the front feet over the lip before the center hits it.
+                if (o->oMoveFlags & OBJ_MOVE_MASK_ON_GROUND) {
+                    struct Surface *floor;
+                    f32 x = o->oPosX + 100.0f * sins(o->oMoveAngleYaw);
+                    f32 z = o->oPosZ + 100.0f * coss(o->oMoveAngleYaw);
+                    f32 height = find_floor(x, o->oPosY, z, &floor);
+                    if (floor == NULL || height < o->oFloorHeight - 50.0f
+                        || floor->type == SURFACE_BURNING || floor->type == SURFACE_DEATH_PLANE) {
+                        o->oAction = BOWSER_ACT_HIT_EDGE;
+                    }
+                }
             }
             cur_obj_extend_animation_if_at_end();
             break;
@@ -1454,7 +1795,7 @@ void bowser_act_charge_mario(void) {
             // Stop running
             o->oForwardVel = 0.0f;
             cur_obj_init_animation_with_sound(BOWSER_ANIM_RUN_STOP);
-            if (++o->oBowserTimer >= (fightThree ? 15 : 35)) {
+            if (++o->oBowserTimer >= (fightThree ? 20 : 40)) {
                 o->oAction = BOWSER_ACT_DEFAULT;
             }
             cur_obj_extend_animation_if_at_end();
@@ -1532,13 +1873,15 @@ void bowser_act_thrown(void) {
     }
     // Hit mine check, reduce health and set specific action depending of it
     if (hitMine) {
-        o->oBowserStatus &= ~BOWSER_STATUS_VALID_THROW;
+        o->oBowserStatus &= ~(BOWSER_STATUS_VALID_THROW | BOWSER_STATUS_RETURN_ATTACK);
         player_stats_add(PS_BOWSER_BOMB_HITS, 1);
         player_stats_attack(o, ATTACK_NONE);
         o->oHealth--;
+        player_stats_enemy_damaged(o);
         if (o->oHealth <= 0) {
             player_stats_enemy_defeated(o);
             o->oAction = BOWSER_ACT_DEAD;
+            game_timing_runtime_bowser_defeated();
         } else {
             o->oAction = BOWSER_ACT_HIT_MINE;
         }
@@ -1623,8 +1966,9 @@ void bowser_act_jump_onto_stage(void) {
                 // Spawn shockwave (BitS only) if is not on a platform
                 if (onDynamicFloor == FALSE) {
                     bowser_spawn_shockwave();
-                // If is on a dynamic floor in BitS, then jump
-                // because of the falling platform
+                    bowser_return_landing_attack();
+                    // If is on a dynamic floor in BitS, then jump
+                    // because of the falling platform
                 } else if (o->oBehParams2ndByte == BOWSER_BP_BITS) {
                     o->oAction = BOWSER_ACT_BIG_JUMP;
                 }
@@ -1723,7 +2067,8 @@ void bowser_dead_bounce(void) {
 s32 bowser_dead_wait_for_mario(void) {
     s32 ret = FALSE;
     cur_obj_become_intangible();
-    if (cur_obj_init_animation_and_check_if_near_end(BOWSER_ANIM_LAY_DOWN) && o->oDistanceToMario < 700.0f
+    if (cur_obj_init_animation_and_check_if_near_end(BOWSER_ANIM_LAY_DOWN)
+        && o->oDistanceToMario < 700.0f
         && abs_angle_diff(gMarioObject->oMoveAngleYaw, o->oAngleToMario) > 0x6000) {
         ret = TRUE;
     }
@@ -1795,15 +2140,15 @@ s32 bowser_dead_default_stage_ending(void) {
         }
         // Play Bowser defeated dialog
         if (cur_obj_update_dialog(MARIO_DIALOG_LOOK_UP,
-            (DIALOG_FLAG_TEXT_DEFAULT | DIALOG_FLAG_TIME_STOP_ENABLED),
-            sBowserDefeatedDialogText[o->oBehParams2ndByte], 0)) {
+                                  (DIALOG_FLAG_TEXT_DEFAULT | DIALOG_FLAG_TIME_STOP_ENABLED),
+                                  sBowserDefeatedDialogText[o->oBehParams2ndByte], 0)) {
             // Dialog is done, fade out music and play explode sound effect
             o->oBowserTimer++;
             cur_obj_play_sound_2(SOUND_GENERAL2_BOWSER_EXPLODE);
             seq_player_unlower_volume(SEQ_PLAYER_LEVEL, 60);
             seq_player_fade_out(SEQ_PLAYER_LEVEL, 1);
         }
-    // Hide Bowser and spawn collectable once done twirling
+        // Hide Bowser and spawn collectable once done twirling
     } else if (bowser_dead_twirl_up()) {
         bowser_dead_hide();
         spawn_triangle_break_particles(20, MODEL_YELLOW_COIN, 1.0f, 0);
@@ -1835,7 +2180,8 @@ s32 bowser_dead_final_stage_ending(void) {
         }
         // Play Bowser defeated dialog
         if (cur_obj_update_dialog(MARIO_DIALOG_LOOK_UP,
-            (DIALOG_FLAG_TEXT_DEFAULT | DIALOG_FLAG_TIME_STOP_ENABLED), dialogID, 0)) {
+                                  (DIALOG_FLAG_TEXT_DEFAULT | DIALOG_FLAG_TIME_STOP_ENABLED), dialogID,
+                                  0)) {
             // Dialog is done, fade out music and spawn grand star
             cur_obj_set_model(MODEL_BOWSER_NO_SHADOW);
             seq_player_unlower_volume(SEQ_PLAYER_LEVEL, 60);
@@ -1843,7 +2189,7 @@ s32 bowser_dead_final_stage_ending(void) {
             bowser_spawn_collectable();
             o->oBowserTimer++;
         }
-    // Slowly fade him out
+        // Slowly fade him out
     } else if (o->oOpacity > 4) {
         o->oOpacity -= 4;
     } else {
@@ -1931,18 +2277,9 @@ struct BowserTiltPlatformInfo {
  * Data for the BitFS tilt Platform
  */
 struct BowserTiltPlatformInfo sBowsertiltPlatformData[] = {
-    {  1,   10,  40 },
-    {  0,    0,  74 },
-    { -1,  -10, 114 },
-    {  1,  -20, 134 },
-    { -1,   20, 154 },
-    {  1,   40, 164 },
-    { -1,  -40, 174 },
-    {  1,  -80, 179 },
-    { -1,   80, 184 },
-    {  1,  160, 186 },
-    { -1, -160, 186 },
-    {  1,    0,   0 },
+    { 1, 10, 40 },   { 0, 0, 74 },    { -1, -10, 114 },  { 1, -20, 134 },
+    { -1, 20, 154 }, { 1, 40, 164 },  { -1, -40, 174 },  { 1, -80, 179 },
+    { -1, 80, 184 }, { 1, 160, 186 }, { -1, -160, 186 }, { 1, 0, 0 },
 };
 
 /**
@@ -2154,10 +2491,59 @@ static void bowser_update_grab_cooldown(void) {
     }
 }
 
+static void bowser_begin_offstage_return(void) {
+    if (game_options_get(GO_BOWSER_FIGHTS) == 0 && o->oBehParams2ndByte == BOWSER_BP_BITS) {
+        s32 returning =
+            o->oAction == BOWSER_ACT_JUMP_ONTO_STAGE
+            || (o->oAction == BOWSER_ACT_BIG_JUMP && (o->oBowserStatus & BOWSER_STATUS_BIG_JUMP));
+        if (!returning) {
+            o->oBowserStatus &= ~BOWSER_STATUS_RETURN_ATTACK;
+            if (o->oHealth > 0 && o->oAction != BOWSER_ACT_HIT_MINE
+                && 5 - o->oHealth <= o->bowserArenaStage) {
+                o->oBowserStatus |= BOWSER_STATUS_RETURN_ATTACK;
+            }
+        }
+    }
+    o->oBowserStatus &= ~BOWSER_STATUS_TURNING_QUICK_JUMP;
+    bowser_finish_throw(FALSE);
+    cur_obj_change_action(BOWSER_ACT_JUMP_ONTO_STAGE);
+}
+
+// Footsteps use exact frames at native speed; fast playback may cross a cue
+// between two updates. Use the speed that actually advanced the previous pose.
+static s32 bowser_skipped_footstep(s32 frame, s32 assist, s32 advance, s32 cue) {
+    return advance > 0x10000 && cue >= 0 && frame > cue && ((assist - advance) >> 16) < cue;
+}
+
+// Temporarily apply the attack's gravity only to its movement step. With
+// gravity -3.35 and native -78 terminal speed, the three launches land in 30/60/90 updates.
+static void bowser_move_for_action(void) {
+    f32 nativeGravity = o->oGravity;
+    if (game_options_get(GO_BOWSER_FIGHTS) == 0 && o->oBehParams2ndByte == BOWSER_BP_BITS
+        && o->oAction == BOWSER_ACT_BIG_JUMP && o->oSubAction == BOWSER_SUB_ACT_BIG_JUMP_ATTACK_AIR) {
+        o->oGravity = -3.35f;
+    }
+    cur_obj_move_standard(-78);
+    o->oGravity = nativeGravity;
+}
+
+// Quick jumps retain their landing cue but omit the anticipation roar.
+static void bowser_play_animation_sound(s32 previousAction) {
+    const struct SoundState *sound = &sBowserSoundStates[o->oSoundStateID];
+    if (game_options_get(GO_BOWSER_FIGHTS) == 0 && (u32) sound->soundMagic == SOUND_OBJ2_BOWSER_ROAR
+        && (previousAction == BOWSER_ACT_QUICK_JUMP || o->oAction == BOWSER_ACT_QUICK_JUMP)) {
+        return;
+    }
+    exec_anim_sound_state(sBowserSoundStates);
+}
+
 /**
  * Update Bowser's actions when he's hands free
  */
 void bowser_free_update(void) {
+    struct AnimInfo *animInfo = &o->header.gfx.animInfo;
+    struct Animation *previousAnimation = animInfo->curAnim;
+    s32 previousAdvance = animInfo->animAccel;
 #if !ENABLE_ENEMY_PLATFORM_MOTION
     // Retain Bowser's native carry when the shared enemy system is disabled.
     struct Object *platform = o->platform;
@@ -2173,16 +2559,21 @@ void bowser_free_update(void) {
     cur_obj_update_floor_and_walls();
     s32 previousAction = o->oAction;
     s32 previousSubAction = o->oSubAction;
+    if (previousAction != BOWSER_ACT_WALK_TO_MARIO) {
+        bowser_update_turning_attack_timer();
+    }
+    if (previousAction != BOWSER_ACT_QUICK_JUMP || game_options_get(GO_BOWSER_FIGHTS) != 0) {
+        o->oBowserStatus &= ~BOWSER_STATUS_TURNING_QUICK_JUMP;
+    }
     cur_obj_call_action_function(sBowserActions);
     if (game_options_get(GO_BOWSER_FIGHTS) == 0) {
         bowser_update_post_attack_facing(previousAction, previousSubAction);
     }
-    cur_obj_move_standard(-78);
+    bowser_move_for_action();
     bowser_recover_defeated();
     // Jump on stage if Bowser has fallen off
     if (bowser_check_fallen_off_stage()) {
-        bowser_finish_throw(FALSE);
-        cur_obj_change_action(BOWSER_ACT_JUMP_ONTO_STAGE);
+        bowser_begin_offstage_return();
     }
 #if !ENABLE_ENEMY_PLATFORM_MOTION
     o->platform = o->oFloor != NULL ? o->oFloor->object : NULL;
@@ -2191,16 +2582,35 @@ void bowser_free_update(void) {
         bowser_update_grab_cooldown();
     }
     // Sound states for Bowser Animations
-    exec_anim_sound_state(sBowserSoundStates);
+    bowser_play_animation_sound(previousAction);
+    const struct SoundState *sound = &sBowserSoundStates[o->oSoundStateID];
+    if (game_options_get(GO_BOWSER_FIGHTS) == 0 && previousAnimation == animInfo->curAnim
+        && previousAnimation != NULL && !(previousAnimation->flags & ANIM_FLAG_FORWARD)
+        && sound->playSound && sound->soundMagic == SOUND_OBJ_BOWSER_WALK) {
+        if (bowser_skipped_footstep(animInfo->animFrame, animInfo->animFrameAccelAssist,
+                                    previousAdvance, sound->animFrame1)) {
+            cur_obj_play_sound_2(sound->soundMagic);
+        }
+        if (bowser_skipped_footstep(animInfo->animFrame, animInfo->animFrameAccelAssist,
+                                    previousAdvance, sound->animFrame2)) {
+            cur_obj_play_sound_2(sound->soundMagic);
+        }
+    }
 }
 
 /**
  * Update Bowser's actions when he's getting held
  */
 void bowser_held_update(void) {
+    if (o->oBehParams2ndByte == BOWSER_BP_BITS && game_options_get(GO_BOWSER_FIGHTS) == 0) {
+        o->oBowserTurningFrames = 0;
+        // Grabbing during a platform-break hop cancels its landing cleanup.
+        o->oBowserStatus &= ~BOWSER_STATUS_BIG_JUMP;
+    }
     bowser_finish_throw(FALSE);
     // Reset fire sky status and make him intangible
-    o->oBowserStatus &= ~(BOWSER_STATUS_FIRE_SKY | BOWSER_STATUS_VALID_THROW);
+    o->oBowserStatus &= ~(BOWSER_STATUS_FIRE_SKY | BOWSER_STATUS_VALID_THROW
+                          | BOWSER_STATUS_RETURN_ATTACK | BOWSER_STATUS_TURNING_QUICK_JUMP);
     cur_obj_become_intangible();
 
     switch (o->oBowserGrabbedStatus) {
@@ -2254,7 +2664,11 @@ void bowser_held_update(void) {
 void bowser_thrown_dropped_update(void) {
     s32 breakingFree = o->oBowserGrabbedStatus == BOWSER_GRAB_STATUS_BREAKING_FREE;
     s32 thrown = o->oHeldState == HELD_THROWN;
-    o->oBowserStatus &= ~BOWSER_STATUS_THROW_PENDING;
+    // A release can arrive before the first held update.
+    if (o->oBehParams2ndByte == BOWSER_BP_BITS && game_options_get(GO_BOWSER_FIGHTS) == 0) {
+        o->oBowserStatus &= ~BOWSER_STATUS_BIG_JUMP;
+    }
+    o->oBowserStatus &= ~(BOWSER_STATUS_THROW_PENDING | BOWSER_STATUS_RETURN_ATTACK);
     if (thrown && !breakingFree) {
         o->oBowserStatus |= BOWSER_STATUS_THROW_PENDING;
     }
@@ -2288,8 +2702,7 @@ void bowser_thrown_dropped_update(void) {
 
     if (thrown) {
         // Start the flight on release instead of waiting for the next free update.
-        cur_obj_update_floor_and_walls();
-        cur_obj_move_standard(-78);
+        cur_obj_update_floor_and_move_standard(-78);
     }
 }
 
@@ -2306,7 +2719,7 @@ static void bowser_update_opacity(void) {
         if (o->oBehParams2ndByte == BOWSER_BP_BITFS) {
             step = 32;
         } else if (o->oBehParams2ndByte == BOWSER_BP_BITS) {
-            step = 43;
+            step = 64;
         } else {
             step = 26;
         }
@@ -2391,6 +2804,8 @@ void bhv_bowser_loop(void) {
 void bhv_bowser_init(void) {
     s32 level;
     o->oBowserPostAttackFacingTimer = -1;
+    o->oBowserTurningFrames = 0;
+    o->oBowserStatus &= ~BOWSER_STATUS_LAST_ATTACK_FIRE;
     // Set "reaction" value
     // It goes true when Bowser is a non-walking state
     o->oBowserIsReacting = TRUE;
@@ -2442,9 +2857,9 @@ enum BowserEyesGSCId {
     /*0x04*/ BOWSER_EYES_FAR_LEFT,
     /*0x05*/ BOWSER_EYES_RIGHT,
     /*0x06*/ BOWSER_EYES_FAR_RIGHT,
-    /*0x07*/ BOWSER_EYES_DERP, // unused
+    /*0x07*/ BOWSER_EYES_DERP,  // unused
     /*0x08*/ BOWSER_EYES_CROSS, // unused
-    /*0x08*/ BOWSER_EYES_RESET // set eyes back to open
+    /*0x08*/ BOWSER_EYES_RESET  // set eyes back to open
 };
 
 /**
@@ -2570,31 +2985,24 @@ Gfx *geo_switch_bowser_eyes(s32 callContext, struct GraphNode *node, UNUSED Mat4
  * Geo switch that sets Bowser's Rainbow coloring (in BitS)
  */
 Gfx *geo_bits_bowser_coloring(s32 callContext, struct GraphNode *node, UNUSED s32 context) {
-    Gfx *gfxHead = NULL;
-
-    if (callContext == GEO_CONTEXT_RENDER) {
-        struct Object *obj = (struct Object *) gCurGraphNodeObject;
-        struct GraphNodeGenerated *graphNode = (struct GraphNodeGenerated *) node;
-        if (gCurGraphNodeHeldObject != NULL) {
-            obj = gCurGraphNodeHeldObject->objNode;
-        }
-
-        // Set layers if object is transparent or not
-        if (obj->oOpacity == 255) {
-            SET_GRAPH_NODE_LAYER(graphNode->fnNode.node.flags, LAYER_OPAQUE);
-        } else {
-            SET_GRAPH_NODE_LAYER(graphNode->fnNode.node.flags, LAYER_TRANSPARENT);
-        }
-        Gfx *gfx = gfxHead = alloc_display_list(2 * sizeof(Gfx));
-        // If TRUE, clear lighting to give rainbow color
-        if (obj->oBowserRainbowLight) {
-            gSPClearGeometryMode(gfx++, G_LIGHTING);
-        }
-
-        gSPEndDisplayList(gfx);
+    static const Gfx rainbow[] = {
+        gsSPClearGeometryMode(G_LIGHTING),
+        gsSPEndDisplayList(),
+    };
+    if (callContext != GEO_CONTEXT_RENDER) {
+        return NULL;
     }
 
-    return gfxHead;
+    struct Object *obj = (struct Object *) gCurGraphNodeObject;
+    struct GraphNodeGenerated *graphNode = (struct GraphNodeGenerated *) node;
+    if (gCurGraphNodeHeldObject != NULL) {
+        obj = gCurGraphNodeHeldObject->objNode;
+    }
+
+    s32 layer = obj->oOpacity == 255 ? LAYER_OPAQUE : LAYER_TRANSPARENT;
+    SET_GRAPH_NODE_LAYER(graphNode->fnNode.node.flags, layer);
+    // The ordinary material uses just the end command.
+    return (Gfx *) (obj->oBowserRainbowLight ? rainbow : &rainbow[1]);
 }
 
 #include "bowser_original.inc.c"

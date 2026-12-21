@@ -42,91 +42,97 @@ static u8 sPokeyBodyPartAttackHandlers[] = {
 void bhv_pokey_body_part_update(void) {
     // PARTIAL_UPDATE
 
+    if (o->parentObj->oAction == POKEY_ACT_UNLOAD_PARTS && o->parentObj->oPokeyFade == 0) {
+        obj_mark_for_deletion(o);
+        return;
+    }
+
     if (obj_update_standard_actions(3.0f)) {
-        if (o->parentObj->oAction == POKEY_ACT_UNLOAD_PARTS) {
-            obj_mark_for_deletion(o);
-        } else {
-            cur_obj_update_floor_and_walls();
-            obj_update_blinking(&o->oPokeyBodyPartBlinkTimer, 30, 60, 4);
+        cur_obj_update_floor_and_walls();
+        obj_update_blinking(&o->oPokeyBodyPartBlinkTimer, 30, 60, 4);
 
-            // If the body part above us is dead, then decrease body part index
-            // by one, since new parts are spawned from the bottom.
-            //! It is possible to briefly get two body parts to have the same
-            //  index by killing two body parts on the frame before a new part
-            //  spawns, but one of the body parts shifts upward immediately,
-            //  so not very interesting
-            if (o->oBehParams2ndByte > 1
-                && !(o->parentObj->oPokeyAliveBodyPartFlags & (1 << (o->oBehParams2ndByte - 1)))) {
-                o->parentObj->oPokeyAliveBodyPartFlags =
-                    o->parentObj->oPokeyAliveBodyPartFlags | 1 << (o->oBehParams2ndByte - 1);
+        // If the body part above us is dead, then decrease body part index
+        // by one, since new parts are spawned from the bottom.
+        //! It is possible to briefly get two body parts to have the same
+        //  index by killing two body parts on the frame before a new part
+        //  spawns, but one of the body parts shifts upward immediately,
+        //  so not very interesting
+        if (o->oBehParams2ndByte > 1
+            && !(o->parentObj->oPokeyAliveBodyPartFlags & (1 << (o->oBehParams2ndByte - 1)))) {
+            o->parentObj->oPokeyAliveBodyPartFlags =
+                o->parentObj->oPokeyAliveBodyPartFlags | 1 << (o->oBehParams2ndByte - 1);
 
-                o->parentObj->oPokeyAliveBodyPartFlags =
-                    o->parentObj->oPokeyAliveBodyPartFlags & ((1 << o->oBehParams2ndByte) ^ ~0);
+            o->parentObj->oPokeyAliveBodyPartFlags =
+                o->parentObj->oPokeyAliveBodyPartFlags & ((1 << o->oBehParams2ndByte) ^ ~0);
 
-                o->oBehParams2ndByte--;
-            }
+            o->oBehParams2ndByte--;
+        }
 
-            // Set the bottom body part size, and gradually increase it.
-            //! This "else if" means that if a body part above the expanding
-            //  one dies, then the expanding will pause for one frame.
-            //! If you kill a body part as it's expanding, the body part that
-            //  was above it will instantly shrink and begin expanding in its
-            //  place.
-            else if (o->parentObj->oPokeyBottomBodyPartSize < 1.0f
-                     && o->oBehParams2ndByte + 1 == o->parentObj->oPokeyNumAliveBodyParts) {
-                approach_f32_ptr(&o->parentObj->oPokeyBottomBodyPartSize, 1.0f, 0.1f);
-                cur_obj_scale(o->parentObj->oPokeyBottomBodyPartSize * 3.0f);
-            }
+        // Set the bottom body part size, and gradually increase it.
+        //! This "else if" means that if a body part above the expanding
+        //  one dies, then the expanding will pause for one frame.
+        //! If you kill a body part as it's expanding, the body part that
+        //  was above it will instantly shrink and begin expanding in its
+        //  place.
+        else if (o->parentObj->oPokeyBottomBodyPartSize < 1.0f
+                 && o->oBehParams2ndByte + 1 == o->parentObj->oPokeyNumAliveBodyParts) {
+            approach_f32_ptr(&o->parentObj->oPokeyBottomBodyPartSize, 1.0f, 0.1f);
+            cur_obj_scale(o->parentObj->oPokeyBottomBodyPartSize * 3.0f);
+        }
 
-            s16 offsetAngle = o->oBehParams2ndByte * 0x4000 + o->oTimer * 0x800;
-            o->oPosX = o->parentObj->oPosX + coss(offsetAngle) * 6.0f;
-            o->oPosZ = o->parentObj->oPosZ + sins(offsetAngle) * 6.0f;
+        s16 offsetAngle = o->oBehParams2ndByte * 0x4000 + o->oTimer * 0x800;
+        o->oPosX = o->parentObj->oPosX + coss(offsetAngle) * 6.0f;
+        o->oPosZ = o->parentObj->oPosZ + sins(offsetAngle) * 6.0f;
 
-            // This is the height of the tower beneath the body part
-            f32 baseHeight = o->parentObj->oPosY
+        // This is the height of the tower beneath the body part
+        f32 baseHeight = o->parentObj->oPosY
                          + (120 * (o->parentObj->oPokeyNumAliveBodyParts - o->oBehParams2ndByte) - 240)
                          + 120.0f * o->parentObj->oPokeyBottomBodyPartSize;
 
-            // We treat the base height as a minimum height, allowing the body
-            // part to briefly stay in the air after a part below it dies
-            if (o->oPosY < baseHeight) {
-                o->oPosY = baseHeight;
-                o->oVelY = 0.0f;
-            }
-
-            // Only the head has loot coins
-            o->oNumLootCoins = o->oBehParams2ndByte == POKEY_PART_BP_HEAD;
-
-            // If the body part was attacked, then die. If the head was killed,
-            // then die after a delay.
-
-            if (obj_handle_attacks(&sPokeyBodyPartHitbox, o->oAction, sPokeyBodyPartAttackHandlers)) {
-                o->parentObj->oPokeyNumAliveBodyParts--;
-                if (o->oBehParams2ndByte == POKEY_PART_BP_HEAD) {
-                    o->parentObj->oPokeyHeadWasKilled = TRUE;
-                    // Last minute change to blue coins - not sure why they didn't
-                    // just set it to -1 above
-                    o->oNumLootCoins = -1;
-                }
-
-                o->parentObj->oPokeyAliveBodyPartFlags =
-                    o->parentObj->oPokeyAliveBodyPartFlags & ((1 << o->oBehParams2ndByte) ^ ~0);
-            } else if (o->parentObj->oPokeyHeadWasKilled) {
-                cur_obj_become_intangible();
-
-                if (--o->oPokeyBodyPartDeathDelayAfterHeadKilled < 0) {
-                    o->parentObj->oPokeyNumAliveBodyParts--;
-                    obj_die_if_health_non_positive();
-                }
-            } else {
-                // Die in order from top to bottom
-                // If a new body part spawns after the head has been killed, its
-                // death delay will be 0
-                o->oPokeyBodyPartDeathDelayAfterHeadKilled = (o->oBehParams2ndByte << 2) + 20;
-            }
-
-            cur_obj_move_standard(-78);
+        // We treat the base height as a minimum height, allowing the body
+        // part to briefly stay in the air after a part below it dies
+        if (o->oPosY < baseHeight) {
+            o->oPosY = baseHeight;
+            o->oVelY = 0.0f;
         }
+
+        // Only the head has loot coins
+        o->oNumLootCoins = o->oBehParams2ndByte == POKEY_PART_BP_HEAD;
+
+        // If the body part was attacked, then die. If the head was killed,
+        // then die after a delay.
+
+        if (obj_handle_attacks(&sPokeyBodyPartHitbox, o->oAction, sPokeyBodyPartAttackHandlers)) {
+            player_stats_enemy_damaged(o);
+            o->parentObj->oPokeyNumAliveBodyParts--;
+            if (o->oBehParams2ndByte == POKEY_PART_BP_HEAD) {
+                o->parentObj->oPokeyHeadWasKilled = TRUE;
+                if (gCurrCourseNum == COURSE_SSL) {
+                    // The head commits the defeat before its blue coin can award the star.
+                    player_stats_enemy_defeated(o->parentObj);
+                }
+                // Last minute change to blue coins - not sure why they didn't
+                // just set it to -1 above
+                o->oNumLootCoins = -1;
+            }
+
+            o->parentObj->oPokeyAliveBodyPartFlags =
+                o->parentObj->oPokeyAliveBodyPartFlags & ((1 << o->oBehParams2ndByte) ^ ~0);
+        } else if (o->parentObj->oPokeyHeadWasKilled) {
+            cur_obj_become_intangible();
+
+            if (--o->oPokeyBodyPartDeathDelayAfterHeadKilled < 0) {
+                o->parentObj->oPokeyNumAliveBodyParts--;
+                obj_die_if_health_non_positive();
+            }
+        } else {
+            // Die in order from top to bottom
+            // If a new body part spawns after the head has been killed, its
+            // death delay will be 0
+            o->oPokeyBodyPartDeathDelayAfterHeadKilled = (o->oBehParams2ndByte << 2) + 20;
+        }
+
+        cur_obj_move_standard(-78);
     } else {
         o->oAnimState = 1;
     }
@@ -159,6 +165,7 @@ static void pokey_act_uninitialized(void) {
         o->oPokeyAliveBodyPartFlags = BITMASK(POKEY_NUM_SEGMENTS);
         o->oPokeyNumAliveBodyParts = POKEY_NUM_SEGMENTS;
         o->oPokeyBottomBodyPartSize = 1.0f;
+        o->oPokeyFade = 1;
         o->oAction = POKEY_ACT_WANDER;
     }
 }
@@ -179,6 +186,9 @@ static void pokey_act_wander(void) {
         o->oAction = POKEY_ACT_UNLOAD_PARTS;
         o->oForwardVel = 0.0f;
     } else {
+        if (o->oPokeyFade < POKEY_FADE_FRAMES) {
+            o->oPokeyFade++;
+        }
         treat_far_home_as_mario(1000.0f);
         cur_obj_update_floor_and_walls();
 
@@ -194,9 +204,9 @@ static void pokey_act_wander(void) {
                     // is killed, the new part's index is equal to the number
                     // of living body parts
 
-                    struct Object *bodyPart
-                        = spawn_object_relative(o->oPokeyNumAliveBodyParts, 0, 0, 0, o,
-                                                MODEL_POKEY_BODY_PART, bhvPokeyBodyPart);
+                    struct Object *bodyPart =
+                        spawn_object_relative(o->oPokeyNumAliveBodyParts, 0, 0, 0, o,
+                                              MODEL_POKEY_BODY_PART, bhvPokeyBodyPart);
 
                     if (bodyPart != NULL) {
                         o->oPokeyAliveBodyPartFlags =
@@ -236,7 +246,7 @@ static void pokey_act_wander(void) {
 
                         // targetAngleOffset is 0 when distance to mario is >= 1838.4
                         // and 0x4000 when distance to mario is <= 200
-                        targetAngleOffset = (s32)(0x4000 - (o->oDistanceToMario - 200.0f) * 10.0f);
+                        targetAngleOffset = (s32) (0x4000 - (o->oDistanceToMario - 200.0f) * 10.0f);
                         if (targetAngleOffset < 0) {
                             targetAngleOffset = 0;
                         } else if (targetAngleOffset > 0x4000) {
@@ -245,7 +255,7 @@ static void pokey_act_wander(void) {
 
                         // If we need to rotate CCW to get to mario, then negate
                         // the target angle offset
-                        if ((s16)(o->oAngleToMario - o->oMoveAngleYaw) > 0) {
+                        if ((s16) (o->oAngleToMario - o->oMoveAngleYaw) > 0) {
                             targetAngleOffset = -targetAngleOffset;
                         }
 
@@ -266,13 +276,17 @@ static void pokey_act_wander(void) {
 }
 
 /**
- * Move back to home and enter the uninitialized action.
- * The pokey body parts check to see if pokey is in this action, and if so,
- * unload themselves.
+ * Fade the stack out before moving home. The parts unload together at zero.
  */
 static void pokey_act_unload_parts(void) {
-    o->oAction = POKEY_ACT_UNINITIALIZED;
-    cur_obj_set_pos_to_home();
+    if (o->oPokeyFade == 0) {
+        o->oAction = POKEY_ACT_UNINITIALIZED;
+        cur_obj_set_pos_to_home();
+    } else if (o->oDistanceToMario < o->oDrawingDistance) {
+        o->oAction = POKEY_ACT_WANDER;
+    } else {
+        o->oPokeyFade--;
+    }
 }
 
 /**

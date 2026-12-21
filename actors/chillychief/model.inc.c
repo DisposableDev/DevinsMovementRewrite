@@ -19,9 +19,14 @@ ALIGNED8 static const Texture chilly_chief_seg6_texture_06001060[] = {
 };
 
 // 0x06002060
+#ifdef PHYSICS_LAB_SHARED_ENEMY_TEXTURES
+#include "texture_storage_alias.h"
+TEXTURE_STORAGE_ALIAS(chilly_chief_seg6_texture_06002060, bully_seg5_texture_05002468);
+#else
 ALIGNED8 static const Texture chilly_chief_seg6_texture_06002060[] = {
 #include "actors/chillychief/chill_bully_eye.rgba16.inc.c"
 };
+#endif
 
 // 0x06002860
 static const Vtx chilly_chief_seg6_vertex_06002860[] = {

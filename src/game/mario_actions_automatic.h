@@ -5,8 +5,10 @@
 
 #include "types.h"
 
+// Exclusive ledge-grab arguments; zero retains the normal falling-grab voice.
 #define ACT_ARG_LEDGE_GRAB_SILENT 1
 #define ACT_ARG_LEDGE_GRAB_GENTLE 2
+// Downward speed magnitude, in world units per gameplay update.
 #define LEDGE_GRAB_VOICE_MIN_FALL_SPEED 24.0f
 
 enum ActionStatesInCannon { // act_in_cannon

@@ -17,7 +17,7 @@ extern u8 _mapDataSegmentRomStart[];
 extern u8 __osExceptionPreamble[];
 extern u8 send_mesg[];
 
-#define is_in_exception(addr) ((addr) >= (u32)__osExceptionPreamble && (addr) < (u32)send_mesg)
+#define is_in_exception(addr) ((addr) >= (u32) __osExceptionPreamble && (addr) < (u32) send_mesg)
 
 extern u8 _mapDataSegmentRomEnd[];
 static s32 sSymbolReadFailed;
@@ -67,9 +67,9 @@ static s32 symt_table_fits(u32 offset, u32 count, u32 entrySize) {
            && count <= (size - offset) / entrySize;
 }
 
-/** 
+/**
  * @brief Open the SYMT symbol table in the rompak.
- * 
+ *
  * If not found, return a null header.
  */
 symtable_header_t symt_open(void) {
@@ -91,7 +91,7 @@ symtable_header_t symt_open(void) {
 
 /**
  * @brief Return an entry in the address table by index
- * 
+ *
  * @param symt      SYMT file header
  * @param idx       Index of the entry to return
  * @return addrtable_entry_t  Entry of the address table
@@ -107,7 +107,7 @@ addrtable_entry_t symt_addrtab_entry(symtable_header_t *symt, int idx) {
 
 /**
  * @brief Search the SYMT address table for the given address.
- * 
+ *
  * Run a binary search to find the entry in the table. If there is a single exact match,
  * the entry is returned. If there are multiple entries with the same address, the first
  * entry is returned (this is the case for inlined functions: so some entries following
@@ -153,13 +153,13 @@ addrtable_entry_t symt_addrtab_search(symtable_header_t *symt, u32 addr, int *id
 
 /**
  * @brief Fetch a string from the string table
- * 
+ *
  * @param symt  SYMT file
  * @param sidx  Index of the first character of the string in the string table
  * @param slen  Length of the string
  * @param buf   Destination buffer
- * @param size  Size of the destination buffer
- * @return char*  Fetched string within the destination buffer (might not be at offset 0 for alignment reasons)
+ * @param size  Destination size in bytes, including the terminator
+ * @return buf; when size > 0, the string is terminated and empty on failure.
  */
 char *symt_string(symtable_header_t *symt, int sidx, int slen, char *buf, int size) {
     if (size <= 0) {
@@ -181,10 +181,11 @@ char *symt_string(symtable_header_t *symt, int sidx, int slen, char *buf, int si
 
 /**
  * @brief Fetch a symbol table entry from the SYMT file.
- * 
+ *
  * @param symt    SYMT file
  * @param entry   Output entry pointer
  * @param idx     Index of the entry to fetch
+ * @return TRUE for a complete entry; FALSE leaves output unusable (cleared or partial).
  */
 s32 symt_entry_fetch(symtable_header_t *symt, symtable_entry_t *entry, int idx) {
     memset(entry, 0, sizeof(*entry));

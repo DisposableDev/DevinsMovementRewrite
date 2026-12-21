@@ -3,19 +3,13 @@
 #define LZ4_HC_STATIC_LINKING_ONLY
 #include "lz4hc.c"
 
+#include <limits.h>
 #include <stdbool.h>
+#include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-#include <stdio.h>
 
-#define VERIFIER
-#define MAX_COMP_SIZE (8*1024*1024)
-// #define DEBUG
-// #define STATS
-// #define FAVOR_DECOMPRESSION_SPEED
 #define COMPRESSION_LEVEL LZ4HC_CLEVEL_MAX
-
-// MARK: LZ4HC ops
 
 #ifdef DEBUG
 #define LOG(...) printf(__VA_ARGS__)
@@ -35,580 +29,327 @@ int LZ4T_minMatch = 4;
 
 #define LZ4T_IS_SHORT_OFFSET (4096 == LZ4T_distanceMax)
 
-static uint32_t* sCurrentNibblePendingOutputPtr = NULL;
-static uint32_t sCurrentNibble = 0;
-static uint32_t sCurrentNibbleShift = 8;
-static uint32_t sNibblesPushed = 0;
+// Control words and offsets are big endian. A short offset reserves its high
+// nibble for the next control code. Either field can start at an odd address.
+static void *sCurrentNibblePendingOutputPtr;
+static uint32_t sCurrentNibble;
+static unsigned sCurrentNibbleShift;
+static BYTE *sDeferredNibblePtr;
 
-static uint16_t* sDeferredNibblePtr = NULL;
+static uint32_t bigEndian32(uint32_t value) {
+    return LZ4_isLittleEndian() ? __builtin_bswap32(value) : value;
+}
 
-static void LZ4T_resetGlobals(void)
-{
-    sCurrentNibblePendingOutputPtr = NULL;
+static void LZ4T_resetGlobals(void *firstWord) {
+    sCurrentNibblePendingOutputPtr = firstWord;
     sCurrentNibble = 0;
     sCurrentNibbleShift = 8;
-    sNibblesPushed = 0;
     sDeferredNibblePtr = NULL;
 }
 
 #define TINY_LITERAL_LIMIT 21
 #define TINY_MINMATCH (MINMATCH - 1)
-// 0b0000 and 0b0111 are reserved
 #define TINY_MATCH_LIMIT (6 + TINY_MINMATCH)
-// 0b0000 and 0b1111 are reserved
 #define TINY_MATCH_LIMIT_EX (14 + TINY_MINMATCH)
 
-LZ4_FORCE_INLINE void LZ4T_pushNibble(BYTE** _op, uint32_t newNibble)
-{
-    sNibblesPushed++;
-    LOG("%d: Pushing nibble: %x\n", sNibblesPushed, newNibble);
+static void LZ4T_flushWord(void) {
+    uint32_t word = bigEndian32(sCurrentNibble);
+    memcpy(sCurrentNibblePendingOutputPtr, &word, sizeof(word));
+}
 
-    if (sDeferredNibblePtr)
-    {
-        LOG("Deferred nibble: %x\n", newNibble);
-        uint16_t packedOffset = __builtin_bswap16(*sDeferredNibblePtr);
-        packedOffset |= (newNibble << 12);
-        *sDeferredNibblePtr = __builtin_bswap16(packedOffset);
+LZ4_FORCE_INLINE void LZ4T_pushNibble(BYTE **output, uint32_t nibble) {
+    LOG("Pushing nibble: %x\n", nibble);
+    if (sDeferredNibblePtr != NULL) {
+        *sDeferredNibblePtr |= nibble << 4;
         sDeferredNibblePtr = NULL;
         return;
     }
-
-    if (0 == sCurrentNibbleShift)
-    {
-        LOG("Requesting fresh nibbles\n");
-        uint32_t nibbleBE = __builtin_bswap32(sCurrentNibble);
-        memcpy(sCurrentNibblePendingOutputPtr, &nibbleBE, 4);
-        sCurrentNibblePendingOutputPtr = (uint32_t*)(*_op);
-        memset(sCurrentNibblePendingOutputPtr, 0, 4);
+    if (sCurrentNibbleShift == 0) {
+        LZ4T_flushWord();
+        sCurrentNibblePendingOutputPtr = *output;
+        *output += 4;
         sCurrentNibble = 0;
         sCurrentNibbleShift = 8;
-        (*_op) += 4;
     }
-
     sCurrentNibbleShift--;
-    newNibble <<= sCurrentNibbleShift * 4;
-    sCurrentNibble |= newNibble;
-    LOG("New nibble batch: 0x%x\n", sCurrentNibble);
+    sCurrentNibble |= nibble << (sCurrentNibbleShift * 4);
 }
 
-LZ4_FORCE_INLINE void LZ4T_encodeBitLen(BYTE** _op, int len)
-{
-#define op      (*_op)
-    if (0 == len)
-    {
-        *op++ = 0;
+LZ4_FORCE_INLINE void LZ4T_encodeBitLen(BYTE **output, unsigned length) {
+    do {
+        BYTE byte = length & 0x7f;
+        length >>= 7;
+        *(*output)++ = length ? byte | 0x80 : byte;
+    } while (length != 0);
+}
+
+// Literal bytes and match data each fit in the input length. Allow one
+// additional nibble per input byte, a partial control word and the terminator.
+int LZ4_compressBound(int size) {
+    // LZ4HC also stores the cost of a run in a signed int counting nibbles.
+    if (size < 0 || size > (INT_MAX - 32) / 2) {
+        return 0;
+    }
+    return size + (size + 1) / 2 + 8;
+}
+
+// Runs of seven literals can be followed by another literal. Other runs
+// promise a match, leaving the full next nibble available for its length.
+static int LZ4T_matchLimit(size_t literals) {
+    if (literals <= TINY_LITERAL_LIMIT && literals % 7 == 0) {
+        return TINY_MATCH_LIMIT;
+    }
+    return TINY_MATCH_LIMIT_EX;
+}
+
+static void LZ4T_encodeLiterals(BYTE **output, const BYTE *src, size_t length) {
+    if (length > TINY_LITERAL_LIMIT) {
+        LZ4T_pushNibble(output, 8);
+        LZ4T_encodeBitLen(output, length - TINY_LITERAL_LIMIT - 1);
+        memcpy(*output, src, length);
+        *output += length;
         return;
     }
 
-    while (len) {
-        if (len <= 127) {
-            LOG("Pushing final len: %d\n", len);
-            *op++ = len;
-        } else {
-            LOG("Pushing partial len: %d\n", len & 127);
-            *op++ = 128 | (len & 127);
-        }
-        len >>= 7;
+    while (length != 0) {
+        size_t count = length > 7 ? 7 : length;
+        LZ4T_pushNibble(output, 8 | count);
+        memcpy(*output, src, count);
+        *output += count;
+        src += count;
+        length -= count;
     }
 }
 
-int LZ4_compressBound(int isize)
-{ MAX_COMP_SIZE; }
-
-LZ4_FORCE_INLINE int LZ4HC_encodeSequence (
-    const BYTE** _ip,
-    BYTE** _op,
-    const BYTE** _anchor,
-    int matchLength,
-    int offset,
-    limitedOutput_directive,
-    BYTE*)
-{
-#define ip      (*_ip)
-#define op      (*_op)
-#define anchor  (*_anchor)
-
-    /* Encode Literal length */
-    size_t length = (size_t)(ip - anchor);
-    LOG("Encoding literals: %d\n", length);
-    int tinyMatchLimit = TINY_MATCH_LIMIT;
-    if (length > TINY_LITERAL_LIMIT) {
-        // means that encoding is extended
-        LZ4T_pushNibble(&op, 8);
-        LZ4T_encodeBitLen(&op, length - TINY_LITERAL_LIMIT - 1);
-        LOG("Copying literals wildly: %p %p %u\n", op, anchor, length);
-        LZ4_wildCopy8(op, anchor, op + length);
-        op += length;
-        tinyMatchLimit = TINY_MATCH_LIMIT_EX;
-    } else {
-        size_t len = length;
-        const void* src = anchor;
-        // put raw nibbles
-        while (len) {
-            LOG("Copying literals sizely: %p %p %u\n", op, anchor, length);
-            uint32_t cut = len > 7 ? 7 : len;
-            LZ4T_pushNibble(&op, 8 | cut);
-            *(uint64_t*) op = *(uint64_t*)src;
-            op += cut;
-            src += cut;
-            len -= cut;
-        }
-
-        if ((length % 7) == 0)
-            tinyMatchLimit = TINY_MATCH_LIMIT;
-        else
-            tinyMatchLimit = TINY_MATCH_LIMIT_EX;
-    }
-
-    /* Encode Offset */
-    LOG("Encoding match with tiny limit %d at offset %d for length %d\n", tinyMatchLimit, offset, matchLength);
-    if (matchLength > tinyMatchLimit) {
-        // 7 or 15 means that matchLength is extended
-        LZ4T_pushNibble(&op, tinyMatchLimit - TINY_MINMATCH + 1);
-    } else {
-        LZ4T_pushNibble(&op, matchLength - TINY_MINMATCH);
-    }
-    assert(offset <= LZ4_DISTANCE_MAX );
-    assert(offset > 0);
-    LZ4_write16(op, __builtin_bswap16((U16)(offset - 1)));
-    if (LZ4T_IS_SHORT_OFFSET)
-    {
-        sDeferredNibblePtr = (uint16_t*)op;
-    }
-    op += 2;
-    LOG("Pushing offset: %d\n", offset);
-
-    /* Encode MatchLength */
+LZ4_FORCE_INLINE int LZ4HC_encodeSequence(const BYTE **input, BYTE **output, const BYTE **anchor,
+                                          int matchLength, int offset, limitedOutput_directive limit,
+                                          BYTE *end) {
+    size_t length = *input - *anchor;
+    int matchLimit = LZ4T_matchLimit(length);
+    assert(offset > 0 && offset <= LZ4_DISTANCE_MAX);
     assert(matchLength >= MINMATCH);
-    if (matchLength > tinyMatchLimit) {
-        LZ4T_encodeBitLen(&op, matchLength - tinyMatchLimit - 1);
+    // This packer always supplies LZ4_compressBound bytes. The generic LZ4
+    // partial-output path would emit a different format.
+    if (limit != notLimited || length > (size_t) (end - *output)) {
+        return 1;
     }
+    LZ4T_encodeLiterals(output, *anchor, length);
+    int code = matchLength > matchLimit ? matchLimit + 1 : matchLength;
+    LZ4T_pushNibble(output, code - TINY_MINMATCH);
 
-    /* Prepare next loop */
-    ip += matchLength;
-    anchor = ip;
-
+    BYTE *out = *output;
+    if (LZ4T_IS_SHORT_OFFSET) {
+        sDeferredNibblePtr = out;
+    }
+    out[0] = (offset - 1) >> 8;
+    out[1] = offset - 1;
+    *output += 2;
+    if (matchLength > matchLimit) {
+        LZ4T_encodeBitLen(output, matchLength - matchLimit - 1);
+    }
+    *input += matchLength;
+    *anchor = *input;
     return 0;
-
-#undef ip
-#undef op
-#undef anchor
 }
 
-int LZ4T_lastLiterals (
-    const BYTE** _ip,
-    BYTE** _op,
-    const BYTE** _anchor,
-    limitedOutput_directive limit,
-    BYTE* oend,
-    size_t length)
-{
-#define ip      (*_ip)
-#define op      (*_op)
-#define anchor  (*_anchor)
-
-    if (length)
-    {
-        LOG("Encoding last literals: %d\n", length);
-        if (length > TINY_LITERAL_LIMIT) {
-            // means that encoding is extended
-            LZ4T_pushNibble(&op, 8);
-            LZ4T_encodeBitLen(&op, length - TINY_LITERAL_LIMIT - 1);
-            LZ4_wildCopy8(op, anchor, op + length);
-            op += length;
-        } else {
-            size_t len = length;
-            const void* src = anchor;
-            // put raw nibbles
-            while (len) {
-                uint32_t cut = len > 7 ? 7 : len;
-                LZ4T_pushNibble(&op, 8 | cut);
-                *(uint64_t*) op = *(uint64_t*)src;
-                op += cut;
-                src += cut;
-                len -= cut;
-            }
-        }
+int LZ4T_lastLiterals(const BYTE **input, BYTE **output, const BYTE **anchor,
+                      limitedOutput_directive limit, BYTE *end, size_t length) {
+    if (limit != notLimited || length > (size_t) (end - *output)) {
+        fprintf(stderr, "LZ4T requires a full output buffer\n");
+        exit(EXIT_FAILURE);
     }
-
-    // push ending marker
-    uint32_t nibbleBE = __builtin_bswap32(sCurrentNibble);
-    memcpy(sCurrentNibblePendingOutputPtr, &nibbleBE, 4);
-    sCurrentNibblePendingOutputPtr = (uint32_t*)(*_op);
-    memset(sCurrentNibblePendingOutputPtr, 0, 4);
-    (*_op) += 4;
+    LZ4T_encodeLiterals(output, *anchor, length);
+    LZ4T_flushWord();
     sCurrentNibblePendingOutputPtr = NULL;
-
-    ip = anchor + length;
+    if (end - *output < 4) {
+        fprintf(stderr, "No room for the LZ4T terminator\n");
+        exit(EXIT_FAILURE);
+    }
+    memset(*output, 0, 4);
+    *output += 4;
+    *input = *anchor + length;
     return 0;
-
-#undef ip
-#undef op
-#undef anchor
 }
 
-LZ4_FORCE_INLINE int LZ4T_bitCodePrice(int len)
-{
-    if (0 == len)
-        return 2;
-    
+// LZ4HC prices are measured in nibbles, including two per length-extension byte.
+LZ4_FORCE_INLINE int LZ4T_bitCodePrice(unsigned length) {
     int price = 0;
-    while (len)
-    {
-        // each ex size byte is 2 nibbles
+    do {
         price += 2;
-        len >>= 7;
-    }
-
+        length >>= 7;
+    } while (length != 0);
     return price;
 }
 
-// Counts are in nibbles so 1 byte is 2 nibbles
-LZ4_FORCE_INLINE int LZ4HC_literalsPrice(int const litlen)
-{
+LZ4_FORCE_INLINE int LZ4HC_literalsPrice(int const litlen) {
     int price = litlen * 2;
     assert(litlen >= 0);
     if (litlen > TINY_LITERAL_LIMIT) {
         int len = litlen - TINY_LITERAL_LIMIT - 1;
-        // encode 1 nibble for ex size
         price += 1 + LZ4T_bitCodePrice(len);
     } else {
-        int len = litlen;
-        while (len) {
-            // single nibble for short sizes
-            int cut = len > 7 ? 7 : len;
-            price += 1;
-            len -= cut;
-        }
+        price += (litlen + 6) / 7;
     }
     return price;
 }
 
-LZ4_FORCE_INLINE int LZ4HC_sequencePrice(int litlen, int mlen)
-{
-    int price = 4 ; // 16-bit offset is 4 nibbles
+LZ4_FORCE_INLINE int LZ4HC_sequencePrice(int litlen, int mlen) {
+    int price = 4; // 16-bit offset is 4 nibbles
     assert(litlen >= 0);
     assert(mlen >= MINMATCH);
 
     price += LZ4HC_literalsPrice(litlen);
-    // nibble for encoding match is saved because it is rolled from offset in the stream
-    if (!LZ4T_IS_SHORT_OFFSET)
-    {
+    // Short offsets carry the next nibble at no extra cost.
+    if (!LZ4T_IS_SHORT_OFFSET) {
         price += 1;
     }
-    int tinyMatchLimit = TINY_MATCH_LIMIT_EX;
-    if (litlen <= TINY_LITERAL_LIMIT) {
-        if ((litlen % 7) == 0)
-            tinyMatchLimit = TINY_MATCH_LIMIT;
-    }
-
+    int tinyMatchLimit = LZ4T_matchLimit(litlen);
     if (mlen > tinyMatchLimit) {
-        // ex size encoding
         int len = mlen - tinyMatchLimit - 1;
         price += LZ4T_bitCodePrice(len);
     }
     return price;
 }
 
-// MARK: LZ4T Verifier
-
-struct SizedBuffer
-{
-    void* buffer;
+// Verify each candidate independently of the encoder's current match and offset modes.
+struct SizedBuffer {
+    void *buffer;
     size_t size;
 };
 
-static void verifySizedBuffer(struct SizedBuffer* data, int amount)
-{
-    if (data->size < amount)
-    {
-        printf("Verifier fail: not enough data to verify %d bytes\n", amount);
-        abort();
+static void failVerification(const char *reason) {
+    fprintf(stderr, "LZ4T verification failed: %s\n", reason);
+    exit(EXIT_FAILURE);
+}
+
+static const BYTE *takeBytes(struct SizedBuffer *data, size_t count) {
+    if (count > data->size) {
+        failVerification("truncated block");
     }
+    const BYTE *bytes = data->buffer;
+    data->buffer = (BYTE *) data->buffer + count;
+    data->size -= count;
+    return bytes;
 }
 
-static void moveSizedBuffer(struct SizedBuffer* data, int amount)
-{
-    data->buffer = (uint8_t*)data->buffer + amount;
-    data->size -= amount;
+static uint32_t readWord(struct SizedBuffer *data) {
+    const BYTE *p = takeBytes(data, 4);
+    return ((uint32_t) p[0] << 24) | ((uint32_t) p[1] << 16) | ((uint32_t) p[2] << 8) | p[3];
 }
 
-static uint8_t loadVerifyU8(struct SizedBuffer* data)
-{
-    uint8_t value;
-    size_t size = sizeof(value);
-
-    verifySizedBuffer(data, size);
-    value = *(uint8_t*)data->buffer;
-    moveSizedBuffer(data, size);
-
-    return value;
-}
-
-static uint16_t loadVerifyU16(struct SizedBuffer* data)
-{
-    uint16_t value;
-    size_t size = sizeof(value);
-
-    verifySizedBuffer(data, size);
-    value = LZ4_read16(data->buffer);
-    moveSizedBuffer(data, size);
-
-    return value;
-}
-
-static uint32_t loadVerifyU32(struct SizedBuffer* data)
-{
-    uint32_t value;
-    size_t size = sizeof(value);
-
-    verifySizedBuffer(data, size);
-    value = LZ4_read32(data->buffer);
-    moveSizedBuffer(data, size);
-
-    return value;
-}
-
-static void wildCopyVerify(struct SizedBuffer* in, struct SizedBuffer* out, int amount)
-{
-    verifySizedBuffer(in, amount);
-    verifySizedBuffer(out, amount);
-
-    LZ4_wildCopy8(out->buffer, in->buffer, out->buffer + amount);
-
-    moveSizedBuffer(in, amount);
-    moveSizedBuffer(out, amount);
-}
-
-static uint64_t wildLoadU64Verify(struct SizedBuffer* data, int size)
-{
-    uint64_t value;
-    verifySizedBuffer(data, size);
-    LZ4_memcpy(&value, data->buffer, sizeof(uint64_t));
-    moveSizedBuffer(data, size);
-
-    return value;
-}
-
-static void wildStoreU64Verify(struct SizedBuffer* data, uint64_t value, int size)
-{
-    verifySizedBuffer(data, size);
-    LZ4_memcpy(data->buffer, &value, sizeof(uint64_t));
-    moveSizedBuffer(data, size);
-}
-
-static int LZ4T_unpack_size(struct SizedBuffer* in, int* _giganticCounts)
-{
-#define giganticCounts (*_giganticCounts)
-    int amount = 0;
-    int shift = 0;
-    int iteration = -1;
-    while (1)
-    {
-        if (iteration > 4)
-        {
-            printf("Verifier fail: too many iterations in unpack_size\n");
-            abort();
+static size_t readLength(struct SizedBuffer *in, size_t base, size_t available, int *extensions) {
+    size_t value = 0;
+    for (unsigned shift = 0; shift <= 28; shift += 7) {
+        BYTE byte = *takeBytes(in, 1);
+        if (shift == 28 && byte > 15) {
+            failVerification("length overflow");
         }
+        value |= (size_t) (byte & 0x7f) << shift;
+        if (byte < 0x80) {
+            if (base > available || value > available - base) {
+                failVerification("run exceeds original size");
+            }
+            return base + value;
+        }
+        (*extensions)++;
+    }
+    failVerification("unterminated length");
+    return 0;
+}
 
-        iteration++;
-        int8_t next = loadVerifyU8(in);
-        LOG("Next: %d\n", next);
-        if (next < 0)
-        {
-            amount |= (next & 0x7f) << shift;
-            shift += 7;
-            LOG("New amount: %d\n", amount);
-        }
-        else
-        {
-            amount |= (next << shift);
-            LOG("Amount is %d\n", amount);
-            break;
-        }
+static void LZ4T_verify(const struct SizedBuffer *orig, const struct SizedBuffer *compressed) {
+    struct SizedBuffer in = *compressed;
+    const BYTE *magic = takeBytes(&in, 4);
+    size_t size = readWord(&in);
+    const BYTE *mode = takeBytes(&in, 4);
+    bool shortOffset = mode[0] == 0x0f;
+    unsigned minMatch = mode[1];
+    if (size != orig->size || (mode[0] != 0 && !shortOffset) || (minMatch != 2 && minMatch != 3)
+        || magic[0] != 'L' || magic[1] != 'Z' || magic[2] != '1' + minMatch
+        || magic[3] != 'T' + shortOffset) {
+        failVerification("invalid block header");
     }
 
-    giganticCounts += iteration;
-
-    return amount;
-#undef giganticCounts
-}
-
-// HACKERSM64_DO: Take in compressedSize
-// !!! Make sure to avoid all LZ4 constants, it should be all packed in the header
-static char* LZ4T_unpack(struct SizedBuffer in)
-{
-    uint32_t magicHeader = __builtin_bswap32(loadVerifyU32(&in));
-    uint32_t srcSize = __builtin_bswap32(loadVerifyU32(&in));
-    uint16_t shortOffsetMask = loadVerifyU8(&in);
-    shortOffsetMask <<= 12;
-    int minMatch = loadVerifyU8(&in);
-    (void) loadVerifyU16(&in);
-
-    int32_t nibbles = 0;
-    int nibblesHandled = 0;
-    int largeLiteralsCounts = 0;
-    int giganticLiteralsCounts = 0;
-    int largeMatchesCounts = 0;
-    int giganticMatchesCounts = 0;
-    int literalsCounts = 0;
-    int matchesCounts = 0;
-    int exMatchesCounts = 0;
-    int exMatchesAfterLimLiterals = 0;
-
-    char* dst = malloc(srcSize + 16);
-    struct SizedBuffer out = { dst, srcSize };
-    while (1)
-    {
-        if (0 == nibbles)
-        {
-            nibbles = __builtin_bswap32(loadVerifyU32(&in));
-            LOG("Loaded new pack of nibbles: %x\n", nibbles);
-            if (!nibbles)
-            {
+    // All earlier bytes have already matched the original. A back-reference
+    // must reproduce that same pattern, including overlapping repeats.
+    const BYTE *src = orig->buffer;
+    size_t produced = 0;
+    uint32_t nibbles = 0;
+    struct {
+        int literals, largeLiterals, literalExtensions;
+        int matches, largeMatches, matchExtensions;
+        int extendedMatches, afterShortLiterals;
+    } stats = { 0 };
+    for (;;) {
+        if (nibbles == 0) {
+            nibbles = readWord(&in);
+            if (nibbles == 0) {
                 break;
             }
         }
 
-        int tinyMatchLimit = minMatch + 7;
-        nibblesHandled++;
-
-        // literals
-        if (nibbles < 0)
-        {
-            LOG("%d: Handle literal nibble 0x%x\n", nibblesHandled, ((uint32_t) nibbles) >> 28);
-            // literal
-            literalsCounts++;
-            int amount = 7 & (nibbles >> 28);
-            LOG("Amount: %d\n", amount);
-            if (amount == 0)
-            {
-                largeLiteralsCounts++;
-                LOG("Amount is 0, unpacking extras\n");
-                amount = LZ4T_unpack_size(&in, &giganticLiteralsCounts) + TINY_LITERAL_LIMIT + 1;
-                LOG("Copying amount %d via memcpy: %p %p\n", amount, out.buffer, in.buffer);
-                wildCopyVerify(&in, &out, amount);
+        unsigned limit = 7;
+        if (nibbles & 0x80000000u) {
+            stats.literals++;
+            size_t length = (nibbles >> 28) & 7;
+            if (length == 0) {
+                stats.largeLiterals++;
+                length =
+                    readLength(&in, TINY_LITERAL_LIMIT + 1, size - produced, &stats.literalExtensions);
+            } else if (length != 7) {
+                stats.afterShortLiterals++;
             }
-            else
-            {
-                uint64_t value = wildLoadU64Verify(&in, amount);
-                wildStoreU64Verify(&out, value, amount);
-                LOG("Copying amount %d wildly: %p %p\n", amount, out.buffer, in.buffer);
-                if (7 == amount)
-                {
-                    nibbles <<= 4;
-                    continue;
-                }
-                else
-                {
-                    exMatchesAfterLimLiterals++;
-                }
+            const BYTE *literal = takeBytes(&in, length);
+            if (length > size - produced || memcmp(src + produced, literal, length) != 0) {
+                failVerification("literal mismatch");
             }
-
+            produced += length;
             nibbles <<= 4;
-            if (0 == nibbles)
-            {
-                nibbles = __builtin_bswap32(loadVerifyU32(&in));
-                LOG("Loaded new pack of nibbles: %x\n", nibbles);
-                if (!nibbles)
-                {
+            if (length == 7) {
+                continue;
+            }
+            if (nibbles == 0) {
+                nibbles = readWord(&in);
+                if (nibbles == 0) {
                     break;
                 }
             }
-            nibblesHandled++;
-            exMatchesCounts++;
-            tinyMatchLimit = minMatch + 15;
+            stats.extendedMatches++;
+            limit = 15;
         }
 
-        // matches
-        {
-            LOG("%d: Handle match nibble 0x%x | 0x%x\n", nibblesHandled, ((uint32_t) nibbles) >> 28, tinyMatchLimit);
-            matchesCounts++;
-            uint16_t offset = __builtin_bswap16(loadVerifyU16(&in));
-
-            uint32_t nibble = 0;
-            if (shortOffsetMask)
-            {
-                nibble = ((uint32_t) (offset & 0xf000)) << 16;
-                offset &= 0xfff;
-            }
-            offset++;
-
-            LOG("Offset: %d, Nibble: 0x%x\n", offset, nibble);
-            int amount = minMatch + (((uint32_t) nibbles) >> 28);
-            LOG("Amount: %d\n", amount);
-            if (amount == tinyMatchLimit)
-            {
-                LOG("Amount is %d, unpacking extras\n", tinyMatchLimit);
-                largeMatchesCounts++;
-                amount = LZ4T_unpack_size(&in, &giganticMatchesCounts) + tinyMatchLimit;
-            }
-
-            LOG("Copying amount %d: %p %p\n", amount, out.buffer, out.buffer - offset);
-            verifySizedBuffer(&out, amount);
-            uint8_t* cpy = (uint8_t*) out.buffer + amount;
-            LZ4_memcpy_using_offset(out.buffer, (uint8_t*) out.buffer - offset, cpy, offset);
-            moveSizedBuffer(&out, amount);
-
-            if (shortOffsetMask)
-            {
-                LOG("Push in nibble: 0x%x\n", nibble);
-                nibbles &= ~0xf0000000;
-                nibbles |= nibble;
-            }
-            else
-            {
-                nibbles <<= 4;
-            }
+        stats.matches++;
+        const BYTE *word = takeBytes(&in, 2);
+        unsigned packed = (word[0] << 8) | word[1];
+        size_t offset = (shortOffset ? packed & 0xfff : packed) + 1;
+        unsigned code = nibbles >> 28;
+        size_t length = minMatch + code;
+        if (code == limit) {
+            stats.largeMatches++;
+            length = readLength(&in, length, size - produced, &stats.matchExtensions);
+        }
+        if (offset > produced || length > size - produced
+            || memcmp(src + produced, src + produced - offset, length) != 0) {
+            failVerification("match mismatch");
+        }
+        produced += length;
+        if (shortOffset) {
+            nibbles = (nibbles & 0x0fffffffu) | ((uint32_t) (packed & 0xf000) << 16);
+        } else {
+            nibbles <<= 4;
         }
     }
-
-    STAT("Literals: %d (%d large, %d gigantic)\n", literalsCounts, largeLiteralsCounts, giganticLiteralsCounts);
-    STAT("Matches: %d (%d large, %d gigantic)\n", matchesCounts, largeMatchesCounts, giganticMatchesCounts);
-    STAT("Ex matches: %d (%d after !7)\n", exMatchesCounts, exMatchesAfterLimLiterals);
-
-    return dst;
-}
-
-static void saveBufferToFile(const char* buffer, size_t size, const char* filename);
-static void LZ4T_verify(const struct SizedBuffer* orig, const struct SizedBuffer* compressed)
-{
-#ifdef VERIFIER
-
-    char* dec = LZ4T_unpack(*compressed);
-
-    if (0 != memcmp(dec, orig->buffer, orig->size))
-    {
-        printf("Compression failed!\n");
-        for (int i = 0; i < orig->size; i++)
-        {
-            if (dec[i] != ((uint8_t*) orig->buffer)[i])
-            {
-                printf("Mismatch at %d: %x != %x\n", i, dec[i], ((uint8_t*) orig->buffer)[i]);
-                saveBufferToFile(dec, orig->size, "dec.bin");
-                break;
-            }
-        }
-
-        abort();
+    if (produced != size || in.size != 0) {
+        failVerification("incorrect block length");
     }
-
-    free(dec);
-#else
-    (void) orig;
-    (void) compressed;
-#endif
+    STAT("Literals: %d (%d large, %d gigantic)\n", stats.literals, stats.largeLiterals,
+         stats.literalExtensions);
+    STAT("Matches: %d (%d large, %d gigantic)\n", stats.matches, stats.largeMatches,
+         stats.matchExtensions);
+    STAT("Ex matches: %d (%d after !7)\n", stats.extendedMatches, stats.afterShortLiterals);
 }
 
-// MARK: LZ4T Block
-
-static void freeSizedBuffer(struct SizedBuffer* data)
-{
-    free(data->buffer);
-}
-
-struct LZ4T_BlockHeader
-{
+struct LZ4T_BlockHeader {
     uint8_t magicHeader[4];
     uint32_t srcSize;
     uint8_t shortOffsetMode;
@@ -616,165 +357,142 @@ struct LZ4T_BlockHeader
     uint16_t stub;
     uint32_t firstNibble;
 };
+_Static_assert(sizeof(struct LZ4T_BlockHeader) == 16, "LZ4T header must match both N64 decoders");
 
-static void LZ4T_fillHeader(struct LZ4T_BlockHeader* header, int srcSize, uint32_t firstNibble, bool isShortOffset, uint8_t minMatch)
-{
+static void LZ4T_fillHeader(struct LZ4T_BlockHeader *header, int srcSize, uint32_t firstNibble,
+                            bool isShortOffset, uint8_t minMatch) {
     header->magicHeader[0] = 'L';
     header->magicHeader[1] = 'Z';
     header->magicHeader[2] = '0' + minMatch;
     header->magicHeader[3] = 'T' + isShortOffset;
-    header->srcSize = __builtin_bswap32(srcSize);
+    header->srcSize = bigEndian32(srcSize);
     header->shortOffsetMode = isShortOffset ? 0xf : 0;
     header->minMatch = minMatch - 1;
     header->stub = 0;
     header->firstNibble = firstNibble;
 }
 
-static struct SizedBuffer LZ4T_doCompress(const char* src, int srcSize)
-{
-    LZ4T_resetGlobals();
-    uint32_t firstNibble = 0;
-    char* dst = malloc(MAX_COMP_SIZE);
-    LZ4_streamHC_t* state = LZ4_createStreamHC();
+static struct SizedBuffer LZ4T_doCompress(const char *src, int srcSize) {
+    int capacity = LZ4_compressBound(srcSize);
+    uint32_t firstNibble;
+    LZ4T_resetGlobals(&firstNibble);
+    char *dst = malloc(sizeof(struct LZ4T_BlockHeader) + capacity);
+    LZ4_streamHC_t *state = LZ4_createStreamHC();
+    if (dst == NULL || state == NULL) {
+        fprintf(stderr, "Cannot allocate LZ4T compression buffers\n");
+        exit(EXIT_FAILURE);
+    }
 #ifdef FAVOR_DECOMPRESSION_SPEED
     LZ4_favorDecompressionSpeed(state, 1);
 #endif
-    LZ4_setCompressionLevel(state, COMPRESSION_LEVEL);  
-    sCurrentNibblePendingOutputPtr = &firstNibble;
-    LOG("src=%p dst=%p srcSize=%u", src, dst, srcSize);
-    int compSize = LZ4_compress_HC_continue(state, (char*)src, dst + sizeof(struct LZ4T_BlockHeader), srcSize, MAX_COMP_SIZE - sizeof(struct LZ4T_BlockHeader));
+    LZ4_setCompressionLevel(state, COMPRESSION_LEVEL);
+    int compSize =
+        LZ4_compress_HC_continue(state, src, dst + sizeof(struct LZ4T_BlockHeader), srcSize, capacity);
     LZ4_freeStreamHC(state);
-    if (sCurrentNibblePendingOutputPtr)
-    {
-        printf("Nibble output pointer is not NULL after compression\n");
-        abort();
-    }
-    if (0 == compSize)
-    {
-        printf("Compression failed!\n");
-        abort();
+    if (compSize <= 0 || sCurrentNibblePendingOutputPtr != NULL) {
+        fprintf(stderr, "LZ4T compression failed\n");
+        exit(EXIT_FAILURE);
     }
 
-    LZ4T_fillHeader((struct LZ4T_BlockHeader*)dst, srcSize, firstNibble, LZ4T_IS_SHORT_OFFSET, MINMATCH);
+    LZ4T_fillHeader((struct LZ4T_BlockHeader *) dst, srcSize, firstNibble, LZ4T_IS_SHORT_OFFSET,
+                    MINMATCH);
 
-#if 0
-    char* buf = malloc(8 * 1024 * 1024);
-    patch_lz4_block(dst, compSize, buf, 8 * 1024 * 1024);
-    free(buf);
-#endif
-
-    return (struct SizedBuffer) { dst, compSize + sizeof(struct LZ4T_BlockHeader) };
+    return (struct SizedBuffer){ dst, compSize + sizeof(struct LZ4T_BlockHeader) };
 }
 
-static void LZ4T_setOffsetMode(bool isShort)
-{
+static void LZ4T_setOffsetMode(bool isShort) {
     LZ4T_distanceMax = isShort ? 4096 : 65535;
 }
 
-static void LZ4T_setMinMatchMode(bool isShort)
-{
-    if (isShort)
-    {
+static void LZ4T_setMinMatchMode(bool isShort) {
+    if (isShort) {
         LZ4T_hashMask = 0x00ffffffU;
         LZ4T_minMatch = 3;
-    }
-    else
-    {
+    } else {
         LZ4T_hashMask = 0xffffffffU;
         LZ4T_minMatch = 4;
     }
 }
 
-static struct SizedBuffer LZ4T_compress(const struct SizedBuffer* data)
-{
-    struct SizedBuffer comp = (struct SizedBuffer) { NULL, MAX_COMP_SIZE };
+static struct SizedBuffer LZ4T_compress(const struct SizedBuffer *data) {
+    struct SizedBuffer best = { NULL, SIZE_MAX };
 
-    for (int i = 0; i < 4; i++)
-    {
+    for (int i = 0; i < 4; i++) {
         LZ4T_setMinMatchMode(!!(i & 1));
         LZ4T_setOffsetMode(!!(i & 2));
         struct SizedBuffer newCandidate = LZ4T_doCompress(data->buffer, data->size);
-        STAT("Compressed to %d bytes with minMatch=%d, isShortOffset=%d\n", newCandidate.size, MINMATCH, LZ4T_IS_SHORT_OFFSET);
+        STAT("Compressed to %zu bytes with minMatch=%d, isShortOffset=%d\n", newCandidate.size,
+             MINMATCH, LZ4T_IS_SHORT_OFFSET);
 
         LZ4T_verify(data, &newCandidate);
 
-        if (newCandidate.size <= comp.size)
-        {
-            freeSizedBuffer(&comp);
-            comp = newCandidate;
-        }
-        else
-        {
-            freeSizedBuffer(&newCandidate);
+        // On equal sizes, retain the later mode to keep the established stream encoding.
+        if (newCandidate.size <= best.size) {
+            free(best.buffer);
+            best = newCandidate;
+        } else {
+            free(newCandidate.buffer);
         }
     }
 
-    return comp;
+    return best;
 }
 
-// MARK: Tools to work with files and output blocks
-
-static void saveBufferToFile(const char* buffer, size_t size, const char* filename)
-{
-    FILE* out = fopen(filename, "wb");
-    if (out == NULL)
-    {
-        printf("Cannot create output file '%s'!\n", filename);
-        abort();
+static struct SizedBuffer readFile(const char *filename) {
+    FILE *in = fopen(filename, "rb");
+    if (in == NULL || fseek(in, 0, SEEK_END) != 0) {
+        perror(filename);
+        exit(EXIT_FAILURE);
     }
-
-    fwrite(buffer, size, 1, out);
-    fclose(out);
+    long size = ftell(in);
+    if (size <= 0 || size > INT_MAX || LZ4_compressBound((int) size) == 0) {
+        fprintf(stderr, "Invalid LZ4T file size for '%s': %ld\n", filename, size);
+        exit(EXIT_FAILURE);
+    }
+    if (fseek(in, 0, SEEK_SET) != 0) {
+        perror(filename);
+        exit(EXIT_FAILURE);
+    }
+    char *buffer = malloc(size);
+    if (buffer == NULL) {
+        fprintf(stderr, "Cannot allocate %ld bytes for '%s'\n", size, filename);
+        exit(EXIT_FAILURE);
+    }
+    size_t count = fread(buffer, 1, size, in);
+    if (fclose(in) != 0 || count != (size_t) size) {
+        fprintf(stderr, "Failed to read '%s'\n", filename);
+        exit(EXIT_FAILURE);
+    }
+    return (struct SizedBuffer){ buffer, size };
 }
 
-static struct SizedBuffer readFile(const char* filename, int margin)
-{
-    FILE* in = fopen(filename, "rb");
-    if (in == NULL)
-    {
-        printf("Cannot open input file '%s'\n", filename);
-        abort();
+static void writeFile(const char *filename, struct SizedBuffer data) {
+    FILE *out = fopen(filename, "wb");
+    if (out == NULL) {
+        perror(filename);
+        exit(EXIT_FAILURE);
     }
-
-    fseek(in, 0, SEEK_END);
-    int size = ftell(in);
-    fseek(in, 0, SEEK_SET);
-    char* buffer = malloc(size + margin);
-    size_t fread_result = fread(buffer, size, 1, in);
-    fclose(in);
-    if (1 != fread_result)
-    {
-        printf("Failed to read input file '%s': %d != %d\n", filename, (int) fread_result, size);
-        abort();
+    size_t count = fwrite(data.buffer, 1, data.size, out);
+    if (fclose(out) != 0 || count != data.size) {
+        fprintf(stderr, "Failed to write '%s'\n", filename);
+        exit(EXIT_FAILURE);
     }
-
-    return (struct SizedBuffer) { buffer, size };
 }
 
-int main(int argc, char *argv[])
-{
-    if (argc < 3)
-    {
-        printf("Usage: %s [SRC_PATH] [DST_PATH]\n", argv[0]);
-        return -1;
+int main(int argc, char *argv[]) {
+    if (argc != 3) {
+        fprintf(stderr, "Usage: %s SRC_PATH DST_PATH\n", argv[0]);
+        return EXIT_FAILURE;
     }
 
-    struct SizedBuffer src = readFile(argv[1], 0);
+    struct SizedBuffer src = readFile(argv[1]);
+    struct SizedBuffer packed = LZ4T_compress(&src);
+    writeFile(argv[2], packed);
+    free(packed.buffer);
 
-    // Compression
-    {
-        struct SizedBuffer data = LZ4T_compress(&src);
-        saveBufferToFile(data.buffer, data.size, argv[2]);
-        freeSizedBuffer(&data);
-    }
-
-    // Verifier
-    {
-        struct SizedBuffer compTest = readFile(argv[2], 8 /*need a slight margin for unpacker*/);
-        LZ4T_verify(&src, &compTest);
-        freeSizedBuffer(&compTest);
-    }
-
-    freeSizedBuffer(&src);
+    struct SizedBuffer saved = readFile(argv[2]);
+    LZ4T_verify(&src, &saved);
+    free(saved.buffer);
+    free(src.buffer);
     return 0;
 }

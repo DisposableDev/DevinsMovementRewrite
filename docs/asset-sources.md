@@ -1,15 +1,11 @@
 # Custom asset sources
 
-This register identifies the creators, original sources and adaptations of the
-hack's assets. Nintendo's Super Mario 64 and inherited HackerSM64 assets form
-the base; imported assets and project additions are identified below. Contributor
-credits are also retained in [credits.md](../credits.md).
+[Sound clips](#audio-clips) · [Mii Channel](#mii-channel-music) · [Evangelion](#evangelion-midi) · [Motos](#motos-model-and-animations) · [Mario portrait](#mario-portrait) · [Paintings](#castle-secret-room-paintings) · [The Bunny End](#the-bunny-end) · [Other models and textures](#project-additions-and-nintendo-derivatives)
 
-Eligible original project assets and authorized artistic contributions are
-licensed **CC BY-SA 4.0** under the [project licensing declaration](../licence.md).
-Imported and Nintendo-derived material retains its underlying rights and terms;
-the custom-asset label alone does not place an entire mixed asset under this
-licence. The provenance entries below identify those exceptions and credits.
+See [credits](../credits.md) for contributors and the [licence](../licence.md)
+for the terms covering original project assets. The CC BY-SA 4.0 grant covers
+eligible original work and authorized contributions. Imported material and
+Nintendo assets retain their own terms.
 
 ## Audio clips
 
@@ -23,9 +19,8 @@ was checked on that date.
 | [ChatGPT helps make a Troll Hack](https://www.youtube.com/watch?v=CgIsvX92k0A) | SimpleFlips | 2023-10-11 |
 | [I lost the run to RNG, dude!](https://www.youtube.com/watch?v=ST42VjR0LYk) | Flickerform | 2017-05-13 |
 
-MrSpeedrun is the owner-identified speaker of the RNG quote; **Flickerform** is
-its YouTube uploader. The upload date describes this linked video, not the date
-of the original stream or recording.
+**MrSpeedrun** spoke the RNG line. **Flickerform** uploaded the clip.
+The date above is the upload date.
 
 | Clip and credited speaker | Source moment | Use in the hack |
 | --- | --- | --- |
@@ -33,18 +28,14 @@ of the original stream or recording.
 | SimpleFlips scream — SimpleFlips | [6:57 in the source video](https://www.youtube.com/watch?v=CgIsvX92k0A&t=417s) | Rare heavy-fall scream |
 | RNG quote — MrSpeedrun | [0:08 in the source video](https://www.youtube.com/watch?v=ST42VjR0LYk&t=8s) | “I lost the run to RNG” clip on the fatal Yoshi gift-coin cake screen |
 
-Each supplied clip is downmixed to mono and converted to signed 16-bit
-big-endian PCM at 32,000 and 30,000 Hz. Conversion preserves the supplied crop
-without further trimming or normalization. Only the output-rate variant selected
-by the build is linked. Attribution identifies the source; no separate reuse
-permission statement is recorded for these three clips.
+The game uses mono, signed 16-bit big-endian PCM. The clips keep their
+original cuts and volume. The 60 Hz version uses 32 kHz audio. Builds with
+PAL 50 Hz support also include 30 kHz copies. The project has no separate
+record of reuse permission for these clips.
 
-The individual notes retain source hashes, output hashes, durations and conversion
-instructions:
-
-- [Dunkey pause quote](../sound/pcm/README.md)
-- [SimpleFlips scream](../sound/pcm/simpleflips_scream.md)
-- [MrSpeedrun RNG quote](../sound/pcm/yoshi_coin_cake.md)
+For durations, file hashes and conversion commands, see the notes for the
+[Dunkey quote](../sound/pcm/README.md), [SimpleFlips scream](../sound/pcm/simpleflips_scream.md)
+and [RNG quote](../sound/pcm/yoshi_coin_cake.md).
 
 ## Mii Channel music
 
@@ -62,7 +53,9 @@ credit optional. This project retains the attribution. The exact haminet MIDI
 page is not identified. See the [expanded source notes](../sound/custom/mii-channel/README.txt)
 and [unchanged creator README](../sound/custom/mii-channel/README.original.txt).
 
-## Evangelion MIDI — Good, or Don't Be
+## Evangelion MIDI
+
+**Good, or Don’t Be**
 
 - Original MIDI source: [Animezen's Evangelion MIDI collection](https://animezen.net/midis/evangelion),
   listed as “Cruel Angel's Thesis (Good or don't be).”
@@ -75,7 +68,7 @@ See the [arrangement and conversion notes](../sound/custom/good-or-dont-be/READM
 
 ## Motos model and animations
 
-The JRB encounter's Motos assets came from the owner-supplied patch,
+The Motos model in Jolly Roger Bay came from a patch supplied by the project owner,
 associated with [this showcase](https://www.youtube.com/watch?v=Aud0uFGDOIs).
 The patch creator and individual asset artist are not named in the local import
 notes; no separate permission statement is recorded there.
@@ -102,7 +95,7 @@ reconstruction credited to the **Render96 contributors**.
 - Source dimensions: 256 × 128 pixels.
 - Game portrait dimensions: 64 × 32 pixels.
 
-Local edits adapt the appearance, and downsample once for the game. This is a
+The project edited the portrait and scaled it down once for the game. This is a
 Render96 reconstruction, not an authenticated pristine Nintendo render.
 Render96's project description permits using the textures as a base with
 credit; its repository also carries a GPL-3.0 license.
@@ -112,15 +105,21 @@ credit; its repository also carries a GPL-3.0 license.
 - Lady Bow portrait: artwork from **Paper Mario (2000)**, supplied by the project
   owner as `smug bow.png` (35×33 pixels). Preserved at its original pixel size,
   centered on an opaque 64×64 canvas and split into two 64×32 RGBA16 tiles for
-  N64 texture memory. No generated artwork.
+  N64 texture memory.
 - Alternate Lady Bow portrait: artwork from **Paper Mario (2000)**, supplied by
   the project owner as `bow.png` (41×34 pixels). Original opaque sprite pixels
   are preserved, centered on the same opaque 64×64 background as the smug
   portrait and split into two 64×32 RGBA16 tiles.
 - Physics Lab completion painting: **GPT-6.1 Sol** captured a screenshot inside
-  the Physics Lab for this painting. The existing 64×64 asset,
+  the Physics Lab for this painting. The full checkout’s 64×64 asset,
   `tools/assets/physics_lab_painting/physics-lab-painting.rgba16.png`, is copied
   without resizing into two 64×32 tiles for the secret room.
+
+## The Bunny End
+
+**SheepishGames** created the [original ending artwork](../levels/ending/bunny.rgba32.png)
+for DevinsMovementRewrite. The artwork is licensed under
+[CC BY-SA 4.0](../LICENSES/CC-BY-SA-4.0.txt).
 
 ## Project additions and Nintendo derivatives
 

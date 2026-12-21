@@ -22,7 +22,11 @@ ALIGNED8 static const Texture yoshi_seg5_texture_0501C8A0[] = {
 };
 
 ALIGNED8 static const Texture yoshi_tank_top_texture[] = {
-#include "actors/yoshi/tank_top.rgba16.inc.c"
+#include "actors/yoshi/tank_top.rgba16.lossless_ci4.inc.c"
+};
+
+ALIGNED8 static const Texture yoshi_tank_top_texture_tlut[] = {
+#include "actors/yoshi/tank_top.rgba16.lossless_ci4.pal"
 };
 
 // 0x0501CAA0
@@ -2100,8 +2104,10 @@ const Gfx yoshi_seg5_dl_05022408[] = {
     gsDPPipeSync(),
     gsDPSetCombineMode(G_CC_MODULATERGB, G_CC_MODULATERGB),
     gsSPTexture(0xFFFF, 0xFFFF, 0, G_TX_RENDERTILE, G_ON),
-    gsDPLoadTextureBlock(yoshi_tank_top_texture, G_IM_FMT_RGBA, G_IM_SIZ_16b, 32, 64, 0,
-                         G_TX_CLAMP, G_TX_CLAMP, 5, 6, G_TX_NOLOD, G_TX_NOLOD),
+    gsDPPipeSync(),
+    gsDPLoadTLUT_pal16(0, yoshi_tank_top_texture_tlut),
+    gsDPSetTextureLUT(G_TT_RGBA16),
+    gsDPLoadTextureBlock_4b(yoshi_tank_top_texture, G_IM_FMT_CI, 32, 64, 0, G_TX_CLAMP, G_TX_CLAMP, 5, 6, G_TX_NOLOD, G_TX_NOLOD),
     gsSPVertex(yoshi_seg5_vertex_05020E90, 16, 0),
     gsSP2Triangles(0, 1, 2, 0, 3, 4, 5, 0),
     gsSP2Triangles(6, 7, 8, 0, 5, 9, 3, 0),
@@ -2114,6 +2120,7 @@ const Gfx yoshi_seg5_dl_05022408[] = {
     gsSP2Triangles(8, 7, 14, 0, 7, 4, 12, 0),
     gsSPTexture(0xFFFF, 0xFFFF, 0, G_TX_RENDERTILE, G_OFF),
     gsDPPipeSync(),
+    gsDPSetTextureLUT(G_TT_NONE),
     gsDPSetCombineMode(G_CC_SHADE, G_CC_SHADE),
     gsSPLightColor(LIGHT_1, 0xff0000ff),
     gsSPLightColor(LIGHT_2, 0x7f0000ff),

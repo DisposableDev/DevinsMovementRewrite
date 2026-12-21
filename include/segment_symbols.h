@@ -2,23 +2,23 @@
 #define SEGMENT_SYMBOLS_H
 
 #ifndef NO_SEGMENTED_MEMORY
-#define DECLARE_SEGMENT(name) \
-    extern u8 _##name##SegmentRomStart[]; \
+#define DECLARE_SEGMENT(name)                                                                          \
+    extern u8 _##name##SegmentRomStart[];                                                              \
     extern u8 _##name##SegmentRomEnd[];
 
-#define DECLARE_NOLOAD(name) \
-    extern u8 _##name##SegmentBssStart[]; \
+#define DECLARE_NOLOAD(name)                                                                           \
+    extern u8 _##name##SegmentBssStart[];                                                              \
     extern u8 _##name##SegmentBssEnd[];
 
-#define DECLARE_ACTOR_SEGMENT(name) \
-    DECLARE_SEGMENT(name##_mio0) \
-    DECLARE_SEGMENT(name##_yay0) \
-    DECLARE_SEGMENT(name##_geo) \
+#define DECLARE_ACTOR_SEGMENT(name)                                                                    \
+    DECLARE_SEGMENT(name##_mio0)                                                                       \
+    DECLARE_SEGMENT(name##_yay0)                                                                       \
+    DECLARE_SEGMENT(name##_geo)                                                                        \
     DECLARE_NOLOAD(name##_geo)
 
-#define DECLARE_LEVEL_SEGMENT(name) \
-    DECLARE_SEGMENT(name) \
-    DECLARE_NOLOAD(name) \
+#define DECLARE_LEVEL_SEGMENT(name)                                                                    \
+    DECLARE_SEGMENT(name)                                                                              \
+    DECLARE_NOLOAD(name)                                                                               \
     DECLARE_SEGMENT(name##_segment_7)
 
 DECLARE_ACTOR_SEGMENT(common0)
@@ -47,12 +47,19 @@ DECLARE_SEGMENT(engine)
 DECLARE_SEGMENT(behavior)
 DECLARE_NOLOAD(behavior)
 DECLARE_SEGMENT(scripts)
+#define DEFINE_COURSE_TEXTURES(level) DECLARE_SEGMENT(level##_textures)
+#include "levels/course_texture_banks.h"
+#undef DEFINE_COURSE_TEXTURES
+#define DEFINE_AREA_BANK(level, index) DECLARE_SEGMENT(level##_area_##index)
+#include "levels/area_banks.h"
+#undef DEFINE_AREA_BANK
 DECLARE_SEGMENT(goddard)
 DECLARE_SEGMENT(framebuffers)
 DECLARE_SEGMENT(assets)
 extern u8 _goddardSegmentStart[];
 extern u8 _goddardSegmentTextEnd[];
 extern u8 _goddardSegmentEnd[];
+extern u8 _goddardSegmentBssEnd[];
 extern u8 _engineSegmentStart[];
 extern u8 _engineSegmentTextEnd[];
 extern u8 _engineSegmentBssEnd[];
@@ -70,6 +77,7 @@ extern u8 _buffersSegmentBssEnd[];
 DECLARE_LEVEL_SEGMENT(menu)
 DECLARE_LEVEL_SEGMENT(intro)
 DECLARE_LEVEL_SEGMENT(ending)
+DECLARE_SEGMENT(bunny_segment_7)
 
 #define STUB_LEVEL(_0, _1, _2, _3, _4, _5, _6, _7, _8)
 #define DEFINE_LEVEL(_0, _1, _2, folder, _4, _5, _6, _7, _8, _9, _10) DECLARE_LEVEL_SEGMENT(folder)
@@ -105,17 +113,19 @@ DECLARE_SEGMENT(grass_yay0)
 DECLARE_SEGMENT(outside_yay0)
 DECLARE_SEGMENT(inside_yay0)
 DECLARE_SEGMENT(effect_yay0)
+DECLARE_SEGMENT(jrb_group4_yay0)
+DECLARE_SEGMENT(jrb_group13_yay0)
+DECLARE_SEGMENT(jrb_common0_yay0)
+DECLARE_SEGMENT(arena_common0_yay0)
+DECLARE_SEGMENT(hmc_group6_yay0)
+DECLARE_SEGMENT(bbh_group17_yay0)
+DECLARE_SEGMENT(grounds_group10_yay0)
+DECLARE_SEGMENT(grounds_group15_yay0)
 DECLARE_SEGMENT(title_screen_bg_yay0)
 
 DECLARE_SEGMENT(debug_level_select_yay0)
 
-#ifdef VERSION_EU
-DECLARE_SEGMENT(translation_de_yay0)
-DECLARE_SEGMENT(translation_en_yay0)
-DECLARE_SEGMENT(translation_fr_yay0)
-#endif
-
-//added for compatibility
+// added for compatibility
 DECLARE_SEGMENT(segment2_mio0)
 
 DECLARE_SEGMENT(water_skybox_mio0)
@@ -145,12 +155,6 @@ DECLARE_SEGMENT(effect_mio0)
 DECLARE_SEGMENT(title_screen_bg_mio0)
 
 DECLARE_SEGMENT(debug_level_select_mio0)
-
-#ifdef VERSION_EU
-DECLARE_SEGMENT(translation_de_mio0)
-DECLARE_SEGMENT(translation_en_mio0)
-DECLARE_SEGMENT(translation_fr_mio0)
-#endif
 
 #endif
 

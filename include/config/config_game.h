@@ -6,12 +6,14 @@
 
 /**
  * Enables some mechanics that change behavior depending on hardcoded level numbers.
- * HACKERSM64_DO: separate this into separate defines, behavior params, or make these mechanics otherwise dynamic.
-*/
+ * HACKERSM64_DO: separate this into separate defines, behavior params, or make these mechanics
+ * otherwise dynamic.
+ */
 #define ENABLE_VANILLA_LEVEL_SPECIFIC_CHECKS
 
 /**
- * Enable lives and the lives counter. The number next to the define is the number of lives you start with.
+ * Enable lives and the lives counter. The number next to the define is the number of lives you start
+ * with.
  */
 // #define ENABLE_LIVES 4
 
@@ -31,7 +33,8 @@
 // #define BREATH_METER
 
 /**
- * Number of coins to spawn the "100 coin" star. If you remove the define altogether, then there won't be a 100 coin star at all.
+ * Number of coins to spawn the "100 coin" star. If you remove the define altogether, then there won't
+ * be a 100 coin star at all.
  */
 #define X_COIN_STAR 100
 
@@ -71,25 +74,16 @@
 #define DIALOG_INDICATOR
 
 /**
- * Include the English characters that were missing from US segment2 and the rumble pak texture if using rumble.
- * J, Q, V, X, Z, ¨, !, !!, ?, &, %, ., and the beta key.
- * [MAKE SURE TO INCLUDE EU AND JP/SH BASEROMS IN THE REPO TO OBTAIN THE ASSETS]
- * If this is disabled, backup assets will be used.
- */
-#define COMPLETE_EN_US_SEGMENT2
-
-/**
  * Removes multi-language cake screen.
  */
 #define EU_CUSTOM_CAKE_FIX
 
-/**
- * Adds multiple languages to the game. Just a placeholder for the most part, because it only works with EU, and must be enabled with EU.
- */
-#define MULTILANG (0 || VERSION_EU)
+// DevinsMovementRewrite uses English text from the North American ROM build.
+#define MULTILANG 0
 
 /**
- * Prevents infinite death loops by always restoring Mario's health when he's warped to any kind of warp while dead.
+ * Prevents infinite death loops by always restoring Mario's health when he's warped to any kind of warp
+ * while dead.
  */
 #define PREVENT_DEATH_LOOP
 

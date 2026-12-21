@@ -17,7 +17,11 @@ extern const GeoLayout wdw_geo_000724[];
 
 // leveldata
 extern const Gfx wdw_seg7_dl_07009AB0[];
+extern const Gfx wdw_overhead_terrain_dl[];
+Gfx *geo_switch_wdw_overhead_terrain(s32 callContext, struct GraphNode *node, void *context);
 extern const Gfx wdw_seg7_dl_0700A138[];
+extern const Gfx wdw_distant_fence_dl[];
+Gfx *geo_switch_wdw_distant_fence(s32 callContext, struct GraphNode *node, void *context);
 extern const Gfx wdw_seg7_dl_07011E48[];
 extern const Gfx wdw_seg7_dl_07012258[];
 extern const Gfx wdw_seg7_dl_07012798[];
@@ -45,5 +49,10 @@ extern const struct MovtexQuadCollection wdw_movtex_area2_water[];
 
 // script
 extern const LevelScript level_wdw_entry[];
+
+struct GraphNode;
+extern const Gfx wdw_far_terrain_dl[];
+extern const Gfx wdw_far_overhead_terrain_dl[];
+Gfx *geo_switch_wdw_far_terrain(s32 callContext, struct GraphNode *node, void *context);
 
 #endif

@@ -11,13 +11,15 @@
 #define SEQUENCE_PLAYERS 3
 #endif
 
-#define LAYERS_MAX       4
-#define CHANNELS_MAX     16
+#define LAYERS_MAX 4
+#define CHANNELS_MAX 16
 
 #ifdef EXPAND_AUDIO_HEAP // Not technically on the heap but it's memory nonetheless...
 #define SEQUENCE_CHANNELS (SEQUENCE_PLAYERS * CHANNELS_MAX)
-#define SEQUENCE_LAYERS ((SEQUENCE_CHANNELS * LAYERS_MAX) / 2) // This should be more than plenty in nearly all circumstances.
-#else // EXPAND_AUDIO_HEAP
+#define SEQUENCE_LAYERS                                                                                \
+    ((SEQUENCE_CHANNELS * LAYERS_MAX)                                                                  \
+     / 2) // This should be more than plenty in nearly all circumstances.
+#else     // EXPAND_AUDIO_HEAP
 #if defined(VERSION_EU) || defined(VERSION_SH)
 #define SEQUENCE_CHANNELS 48
 #define SEQUENCE_LAYERS 64
@@ -29,12 +31,12 @@
 
 #define VIBRATO_DISABLED_VALUE (0xFF * 8)
 
-#define NO_LAYER ((struct SequenceChannelLayer *)(-1))
+#define NO_LAYER ((struct SequenceChannelLayer *) (-1))
 
 enum MuteBehaviors {
     MUTE_BEHAVIOR_STOP_SCRIPT = (1 << 7), // 0x80 // stop processing sequence/channel scripts
-    MUTE_BEHAVIOR_STOP_NOTES  = (1 << 6), // 0x40 // prevent further notes from playing
-    MUTE_BEHAVIOR_SOFTEN      = (1 << 5), // 0x20 // lower volume, by default to half
+    MUTE_BEHAVIOR_STOP_NOTES = (1 << 6),  // 0x40 // prevent further notes from playing
+    MUTE_BEHAVIOR_SOFTEN = (1 << 5),      // 0x20 // lower volume, by default to half
 };
 
 enum SequencePlayerStates {
@@ -55,18 +57,14 @@ enum NotePriority {
 #define TATUMS_PER_BEAT 48
 
 // abi.h contains more details about the ADPCM and S8 codecs, "skip" skips codec processing
-enum Codecs {
-    CODEC_ADPCM,
-    CODEC_S8,
-    CODEC_SKIP
-};
+enum Codecs { CODEC_ADPCM, CODEC_S8, CODEC_SKIP };
 
 #define TEMPO_SCALE TATUMS_PER_BEAT
 
 // Convert u8 or u16 to f32. On JP, this uses a u32->f32 conversion,
 // resulting in more bloated codegen, while on US it goes through s32.
 // Since u8 and u16 fit losslessly in both, behavior is the same.
-#define FLOAT_CAST(x) (f32) (s32) (x)
+#define FLOAT_CAST(x) (f32)(s32)(x)
 
 #if defined(ISVPRINT) || defined(UNF)
 #define stubbed_printf osSyncPrintf
@@ -97,7 +95,7 @@ enum Codecs {
 #define eu_stubbed_printf_1(msg, a) stubbed_printf(msg, a)
 #define eu_stubbed_printf_2(msg, a, b) stubbed_printf(msg, a, b)
 #define eu_stubbed_printf_3(msg, a, b, c) stubbed_printf(msg, a, b, c)
-//#endif
+// #endif
 #else
 #define eu_stubbed_printf_0(msg)
 #define eu_stubbed_printf_1(msg, a)
@@ -265,7 +263,7 @@ struct SequencePlayer {
     /*       0x000*/ u8 recalculateVolume : 1;
 #endif
 #ifdef VERSION_SH
-    /*              0x000*/ u8 unkSh: 1;
+    /*              0x000*/ u8 unkSh : 1;
 #endif
 #if defined(VERSION_JP) || defined(VERSION_US)
     /*0x001       */ s8 seqVariation;
@@ -275,7 +273,7 @@ struct SequencePlayer {
     /*0x004, 0x003*/ u8 muteBehavior;
     /*0x005, 0x004*/ u8 seqId;
     /*0x006, 0x005*/ u8 defaultBank[1]; // must be an array to get a comparison
-    // to match; other u8's might also be part of that array
+                                        // to match; other u8's might also be part of that array
     /*0x007, 0x006*/ u8 loadingBankId;
 #if defined(VERSION_JP) || defined(VERSION_US)
     /*0x008, ?????*/ u8 loadingBankNumInstruments;
@@ -298,11 +296,11 @@ struct SequencePlayer {
     /*0x00E, 0x010, 0x012*/ u16 fadeRemainingFrames;
     /*     , 0x012, 0x014*/ u16 fadeTimerUnkEu;
 #endif
-    /*0x014, 0x014*/ u8 *seqData; // buffer of some sort
+    /*0x014, 0x014*/ u8 *seqData;          // buffer of some sort
     /*0x018, 0x018, 0x1C*/ f32 fadeVolume; // set to 1.0f
-    /*0x01C, 0x01C*/ f32 fadeVelocity; // set to 0.0f
-    /*0x020, 0x020, 0x024*/ f32 volume; // set to 0.0f
-    /*0x024, 0x024*/ f32 muteVolumeScale; // set to 0.5f
+    /*0x01C, 0x01C*/ f32 fadeVelocity;     // set to 0.0f
+    /*0x020, 0x020, 0x024*/ f32 volume;    // set to 0.0f
+    /*0x024, 0x024*/ f32 muteVolumeScale;  // set to 0.5f
 #if defined(VERSION_EU) || defined(VERSION_SH)
     /*     , 0x028, 0x02C*/ f32 fadeVolumeScale;
     /*     , 0x02C*/ f32 appliedFadeVolume;
@@ -505,7 +503,8 @@ struct SequenceChannelLayer {
     /*0x00, 0x00*/ u8 enabled : 1;
     /*0x00, 0x00*/ u8 finished : 1;
     /*0x00, 0x00*/ u8 stopSomething : 1; // ?
-    /*0x00, 0x00*/ u8 continuousNotes : 1; // keep the same note for consecutive notes with the same sound
+    /*0x00, 0x00*/ u8
+        continuousNotes : 1; // keep the same note for consecutive notes with the same sound
 #if defined(VERSION_EU) || defined(VERSION_SH)
     /*    , 0x00*/ u8 unusedEu0b8 : 1;
     /*    , 0x00*/ u8 notePropertiesNeedInit : 1;
@@ -570,7 +569,7 @@ struct NoteSynthesisState {
     /*0x04, 0x06*/ u16 samplePosFrac;
     /*0x08*/ s32 samplePosInt;
     /*0x0C*/ struct NoteSynthesisBuffers *synthesisBuffers;
-    /*0x10*/ s16 curVolLeft; // UQ0.16 (EU Q1.15)
+    /*0x10*/ s16 curVolLeft;  // UQ0.16 (EU Q1.15)
     /*0x12*/ s16 curVolRight; // UQ0.16 (EU Q1.15)
 };
 struct NotePlaybackState {
@@ -594,18 +593,18 @@ struct NotePlaybackState {
     /*0x84, 0x5C,     */ struct VibratoState vibratoState;
 };
 struct NoteSubEu {
-    /*0x00*/ volatile u8 enabled      : 1;
-    /*0x00*/ u8 needsInit             : 1;
-    /*0x00*/ u8 finished              : 1;
-    /*0x00*/ u8 envMixerNeedsInit     : 1;
-    /*0x00*/ u8 stereoStrongRight     : 1;
-    /*0x00*/ u8 stereoStrongLeft      : 1;
-    /*0x00*/ u8 stereoHeadsetEffects  : 1;
+    /*0x00*/ volatile u8 enabled : 1;
+    /*0x00*/ u8 needsInit : 1;
+    /*0x00*/ u8 finished : 1;
+    /*0x00*/ u8 envMixerNeedsInit : 1;
+    /*0x00*/ u8 stereoStrongRight : 1;
+    /*0x00*/ u8 stereoStrongLeft : 1;
+    /*0x00*/ u8 stereoHeadsetEffects : 1;
     /*0x00*/ u8 usesHeadsetPanEffects : 1;
-    /*0x01*/ u8 reverbIndex           : 3;
-    /*0x01*/ u8 bookOffset            : 3;
-    /*0x01*/ u8 isSyntheticWave       : 1;
-    /*0x01*/ u8 hasTwoAdpcmParts      : 1;
+    /*0x01*/ u8 reverbIndex : 3;
+    /*0x01*/ u8 bookOffset : 3;
+    /*0x01*/ u8 isSyntheticWave : 1;
+    /*0x01*/ u8 hasTwoAdpcmParts : 1;
 #ifdef VERSION_EU
     /*0x02*/ u8 bankId;
 #else
@@ -613,9 +612,9 @@ struct NoteSubEu {
 #endif
     /*0x03*/ u8 headsetPanRight;
     /*0x04*/ u8 headsetPanLeft;
-    /*0x05*/ u8 reverbVol;       // UQ0.7  (EU Q1.7)
-    /*0x06*/ u16 targetVolLeft;  // UQ0.12 (EU UQ0.10)
-    /*0x08*/ u16 targetVolRight; // UQ0.12 (EU UQ0.10)
+    /*0x05*/ u8 reverbVol;                 // UQ0.7  (EU Q1.7)
+    /*0x06*/ u16 targetVolLeft;            // UQ0.12 (EU UQ0.10)
+    /*0x08*/ u16 targetVolRight;           // UQ0.12 (EU UQ0.10)
     /*0x0A*/ u16 resamplingRateFixedPoint; // stored as signed but loaded as u16
     /*0x0C*/ union {
         s16 *samples;
@@ -667,17 +666,17 @@ struct vNote {
 }; // size = 0xC0
 struct Note {
     /* U/J, EU  */
-    /*0x00*/ u8 enabled               : 1;
-    /*0x00*/ u8 needsInit             : 1;
-    /*0x00*/ u8 restart               : 1;
-    /*0x00*/ u8 finished              : 1;
-    /*0x00*/ u8 envMixerNeedsInit     : 1;
-    /*0x00*/ u8 initFullVelocity      : 1;
+    /*0x00*/ u8 enabled : 1;
+    /*0x00*/ u8 needsInit : 1;
+    /*0x00*/ u8 restart : 1;
+    /*0x00*/ u8 finished : 1;
+    /*0x00*/ u8 envMixerNeedsInit : 1;
+    /*0x00*/ u8 initFullVelocity : 1;
 #ifdef ENABLE_STEREO_HEADSET_EFFECTS
-    /*0x00*/ u8 stereoHeadsetEffects  : 1;
+    /*0x00*/ u8 stereoHeadsetEffects : 1;
     /*0x00*/ u8 usesHeadsetPanEffects : 1;
-    /*0x01*/ u8 stereoStrongRight     : 1;
-    /*0x01*/ u8 stereoStrongLeft      : 1;
+    /*0x01*/ u8 stereoStrongRight : 1;
+    /*0x01*/ u8 stereoStrongLeft : 1;
 #else
     /*    */ u8 pad0[0x01];
 #endif
@@ -685,7 +684,7 @@ struct Note {
     /*0x03*/ u8 priority;
     /*0x04*/ u8 sampleCount; // 0, 8, 16, 32 or 64
     /*0x05*/ u8 instOrWave;
-    /*0x06*/ u8 bankId; // in NoteSubEu on EU
+    /*0x06*/ u8 bankId;    // in NoteSubEu on EU
     /*0x07*/ u8 reverbVol; // Q1.7
     /*0x08*/ s16 adsrVolScale;
     /*0x0A*/ u16 samplePosFrac;
@@ -698,7 +697,7 @@ struct Note {
     /*0x24*/ struct SequenceChannelLayer *wantedParentLayer;
     /*0x28*/ struct NoteSynthesisBuffers *synthesisBuffers;
     /*0x2C*/ f32 frequency;
-    /*0x30*/ u16 targetVolLeft; // Q1.15, but will always be non-negative
+    /*0x30*/ u16 targetVolLeft;  // Q1.15, but will always be non-negative
     /*0x32*/ u16 targetVolRight; // Q1.15, but will always be non-negative
     /*0x34*/ struct NoteAttributes attributes;
     /*0x44*/ struct AdsrState adsr;
@@ -766,11 +765,11 @@ struct ReverbSettingsUS {
 };
 struct ReverbSettingsEU {
     u8 downsampleRate; // always 1
-    u8 windowSize; // To be multiplied by 16
+    u8 windowSize;     // To be multiplied by 16
     u16 gain;
     u16 unk4; // always zero
     u16 unk6; // always zero
-    s8 unk8; // always -1
+    s8 unk8;  // always -1
     u16 unkA; // always 0x3000
     s16 unkC; // always zero
     s16 unkE; // always zero
@@ -779,10 +778,10 @@ struct ReverbSettingsEU {
 
 struct AudioSessionSettingsEU {
     /* 0x00 */ u32 frequency;
-    /* 0x04 */ u8 unk1;  // always 1
+    /* 0x04 */ u8 unk1; // always 1
     /* 0x05 */ u8 maxSimultaneousNotes;
     /* 0x06 */ u8 numReverbs; // always 1
-    /* 0x07 */ u8 unk2;  // always 0
+    /* 0x07 */ u8 unk2;       // always 0
     /* 0x08 */ struct ReverbSettingsEU *reverbSettings;
     /* 0x0C */ u16 volume;
     /* 0x0E */ u16 unk3; // always 0
@@ -794,7 +793,7 @@ struct AudioSessionSettingsEU {
     /* 0x18, 0x1C */ u32 temporarySeqMem;
     /* 0x1C, 0x20 */ u32 temporaryBankMem;
 #ifdef VERSION_SH
-    /*       0x24 */ u32 unk24; // always 0
+    /*       0x24 */ u32 unk24;    // always 0
     /*       0x28 */ u32 unkMem28; // always 0
     /*       0x2C */ u32 unkMem2C; // always 0
 #endif
@@ -821,8 +820,8 @@ struct AudioBufferParametersEU {
     /*0x0E*/ s16 samplesPerUpdate;
     /*0x10*/ s16 samplesPerUpdateMax;
     /*0x12*/ s16 samplesPerUpdateMin;
-    /*0x14*/ f32 resampleRate; // contains 32000.0f / frequency
-    /*0x18*/ f32 updatesPerFrameInv; // 1.0f / updatesPerFrame
+    /*0x14*/ f32 resampleRate;             // contains 32000.0f / frequency
+    /*0x18*/ f32 updatesPerFrameInv;       // 1.0f / updatesPerFrame
     /*0x1C*/ f32 unkUpdatesPerFrameScaled; // 3.0f / (1280.0f * updatesPerFrame)
 };
 

@@ -1,3 +1,5 @@
+// The two above-door paintings sit flush in openings in the mirror room walls.
+// The other panels retain their 16-unit offset on both sides of the mirror.
 // 0x0704A368 - 0x0704A3E8
 static const Vtx inside_castle_seg7_vertex_0704A368[] = {
 #include "assets/rom/generated/9bed03ba2bacdd252099.inc.c"
@@ -242,8 +244,85 @@ const Gfx inside_castle_seg7_dl_0704AA98[] = {
     gsDPSetTile(G_IM_FMT_RGBA, G_IM_SIZ_16b, 16, 0, G_TX_RENDERTILE, 0, G_TX_CLAMP, 5, G_TX_NOLOD, G_TX_CLAMP, 6, G_TX_NOLOD),
     gsDPSetTileSize(0, 0, 0, (64 - 1) << G_TEXTURE_IMAGE_FRAC, (32 - 1) << G_TEXTURE_IMAGE_FRAC),
     gsSPDisplayList(inside_castle_seg7_dl_0704A9E0),
+    gsSPTexture(0xFFFF, 0xFFFF, 0, G_TX_RENDERTILE, G_OFF),
+    gsDPPipeSync(),
+    gsDPSetCombineMode(G_CC_SHADE, G_CC_SHADE),
+    gsSPSetGeometryMode(G_LIGHTING),
+    gsSPEndDisplayList(),
+};
+
+// The reflected panel disappears once the live entrance shows the snow scene.
+const Gfx castle_reflected_snow_panel[] = {
+    gsDPPipeSync(),
+    gsDPSetCombineMode(G_CC_MODULATERGB, G_CC_MODULATERGB),
+    gsSPClearGeometryMode(G_LIGHTING),
+    gsDPSetTile(G_IM_FMT_RGBA, G_IM_SIZ_16b, 0, 0, G_TX_LOADTILE, 0, G_TX_WRAP | G_TX_NOMIRROR, G_TX_NOMASK, G_TX_NOLOD, G_TX_WRAP | G_TX_NOMIRROR, G_TX_NOMASK, G_TX_NOLOD),
+    gsSPTexture(0xFFFF, 0xFFFF, 0, G_TX_RENDERTILE, G_ON),
+    gsDPTileSync(),
+    gsDPSetTile(G_IM_FMT_RGBA, G_IM_SIZ_16b, 16, 0, G_TX_RENDERTILE, 0, G_TX_CLAMP, 5, G_TX_NOLOD, G_TX_CLAMP, 6, G_TX_NOLOD),
+    gsDPSetTileSize(0, 0, 0, (64 - 1) << G_TEXTURE_IMAGE_FRAC, (32 - 1) << G_TEXTURE_IMAGE_FRAC),
     gsSPDisplayList(inside_castle_seg7_dl_0704AA28),
     gsSPDisplayList(inside_castle_seg7_dl_0704AA60),
+    gsSPTexture(0xFFFF, 0xFFFF, 0, G_TX_RENDERTILE, G_OFF),
+    gsDPPipeSync(),
+    gsDPSetCombineMode(G_CC_SHADE, G_CC_SHADE),
+    gsSPSetGeometryMode(G_LIGHTING),
+    gsSPEndDisplayList(),
+};
+
+// Retain the original wall UVs around the entrance. Leave the center open
+// so the snow mesh can ripple inward without intersecting a backing panel.
+static const Vtx castle_snow_lower[] = {
+    {{{ 3180, 1408, -271 }, 0, { -32, 992 }, { 0xdd, 0xdd, 0xdd, 0xff }}},
+    {{{ 3308, 1408, -271 }, 0, { 333, 992 }, { 0xdd, 0xdd, 0xdd, 0xff }}},
+    {{{ 3769, 1408, -271 }, 0, { 1648, 992 }, { 0xdd, 0xdd, 0xdd, 0xff }}},
+    {{{ 3897, 1408, -271 }, 0, { 2012, 992 }, { 0xdd, 0xdd, 0xdd, 0xff }}},
+    {{{ 3180, 1562, -271 }, 0, { -32, 566 }, { 0xdd, 0xdd, 0xdd, 0xff }}},
+    {{{ 3308, 1562, -271 }, 0, { 333, 566 }, { 0xdd, 0xdd, 0xdd, 0xff }}},
+    {{{ 3769, 1562, -271 }, 0, { 1648, 566 }, { 0xdd, 0xdd, 0xdd, 0xff }}},
+    {{{ 3897, 1562, -271 }, 0, { 2012, 566 }, { 0xdd, 0xdd, 0xdd, 0xff }}},
+    {{{ 3180, 1766, -271 }, 0, { -32, 0 }, { 0xdd, 0xdd, 0xdd, 0xff }}},
+    {{{ 3308, 1766, -271 }, 0, { 333, 0 }, { 0xdd, 0xdd, 0xdd, 0xff }}},
+    {{{ 3769, 1766, -271 }, 0, { 1648, 0 }, { 0xdd, 0xdd, 0xdd, 0xff }}},
+    {{{ 3897, 1766, -271 }, 0, { 2012, 0 }, { 0xdd, 0xdd, 0xdd, 0xff }}},
+};
+
+static const Vtx castle_snow_upper[] = {
+    {{{ 3180, 1766, -271 }, 0, { -32, 992 }, { 0xdd, 0xdd, 0xdd, 0xff }}},
+    {{{ 3308, 1766, -271 }, 0, { 333, 992 }, { 0xdd, 0xdd, 0xdd, 0xff }}},
+    {{{ 3769, 1766, -271 }, 0, { 1648, 992 }, { 0xdd, 0xdd, 0xdd, 0xff }}},
+    {{{ 3897, 1766, -271 }, 0, { 2012, 992 }, { 0xdd, 0xdd, 0xdd, 0xff }}},
+    {{{ 3180, 2022, -271 }, 0, { -32, 264 }, { 0xdd, 0xdd, 0xdd, 0xff }}},
+    {{{ 3308, 2022, -271 }, 0, { 333, 264 }, { 0xdd, 0xdd, 0xdd, 0xff }}},
+    {{{ 3769, 2022, -271 }, 0, { 1648, 264 }, { 0xdd, 0xdd, 0xdd, 0xff }}},
+    {{{ 3897, 2022, -271 }, 0, { 2012, 264 }, { 0xdd, 0xdd, 0xdd, 0xff }}},
+    {{{ 3180, 2125, -271 }, 0, { -32, -28 }, { 0xdd, 0xdd, 0xdd, 0xff }}},
+    {{{ 3308, 2125, -271 }, 0, { 333, -28 }, { 0xdd, 0xdd, 0xdd, 0xff }}},
+    {{{ 3769, 2125, -271 }, 0, { 1648, -28 }, { 0xdd, 0xdd, 0xdd, 0xff }}},
+    {{{ 3897, 2125, -271 }, 0, { 2012, -28 }, { 0xdd, 0xdd, 0xdd, 0xff }}},
+};
+
+const Gfx castle_snow_surround[] = {
+    gsDPPipeSync(),
+    gsDPSetCombineMode(G_CC_MODULATERGB, G_CC_MODULATERGB),
+    gsSPClearGeometryMode(G_LIGHTING),
+    gsSPTexture(0xFFFF, 0xFFFF, 0, G_TX_RENDERTILE, G_ON),
+    gsDPLoadTextureBlock(inside_castle_seg7_texture_07020800, G_IM_FMT_RGBA, G_IM_SIZ_16b, 64, 32,
+                         0, G_TX_CLAMP, G_TX_CLAMP, 6, 5, G_TX_NOLOD, G_TX_NOLOD),
+    gsSPVertex(castle_snow_lower, 12, 0),
+    gsSP2Triangles(0, 1, 5, 0, 0, 5, 4, 0),
+    gsSP2Triangles(1, 2, 6, 0, 1, 6, 5, 0),
+    gsSP2Triangles(2, 3, 7, 0, 2, 7, 6, 0),
+    gsSP2Triangles(4, 5, 9, 0, 4, 9, 8, 0),
+    gsSP2Triangles(6, 7, 11, 0, 6, 11, 10, 0),
+    gsDPLoadTextureBlock(inside_castle_seg7_texture_0701F800, G_IM_FMT_RGBA, G_IM_SIZ_16b, 64, 32,
+                         0, G_TX_CLAMP, G_TX_CLAMP, 6, 5, G_TX_NOLOD, G_TX_NOLOD),
+    gsSPVertex(castle_snow_upper, 12, 0),
+    gsSP2Triangles(0, 1, 5, 0, 0, 5, 4, 0),
+    gsSP2Triangles(2, 3, 7, 0, 2, 7, 6, 0),
+    gsSP2Triangles(4, 5, 9, 0, 4, 9, 8, 0),
+    gsSP2Triangles(5, 6, 10, 0, 5, 10, 9, 0),
+    gsSP2Triangles(6, 7, 11, 0, 6, 11, 10, 0),
     gsSPTexture(0xFFFF, 0xFFFF, 0, G_TX_RENDERTILE, G_OFF),
     gsDPPipeSync(),
     gsDPSetCombineMode(G_CC_SHADE, G_CC_SHADE),

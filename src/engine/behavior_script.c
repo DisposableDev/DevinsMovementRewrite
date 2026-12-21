@@ -21,17 +21,17 @@
 #include "surface_collision.h"
 
 // Macros for retrieving arguments from behavior scripts.
-#define BHV_CMD_GET_1ST_U8(index)     (u8)((gCurBhvCommand[index] >> 24) & 0xFF) // unused
-#define BHV_CMD_GET_2ND_U8(index)     (u8)((gCurBhvCommand[index] >> 16) & 0xFF)
-#define BHV_CMD_GET_3RD_U8(index)     (u8)((gCurBhvCommand[index] >> 8) & 0xFF)
-#define BHV_CMD_GET_4TH_U8(index)     (u8)((gCurBhvCommand[index]) & 0xFF)
+#define BHV_CMD_GET_1ST_U8(index) (u8)((gCurBhvCommand[index] >> 24) & 0xFF) // unused
+#define BHV_CMD_GET_2ND_U8(index) (u8)((gCurBhvCommand[index] >> 16) & 0xFF)
+#define BHV_CMD_GET_3RD_U8(index) (u8)((gCurBhvCommand[index] >> 8) & 0xFF)
+#define BHV_CMD_GET_4TH_U8(index) (u8)((gCurBhvCommand[index]) & 0xFF)
 
-#define BHV_CMD_GET_1ST_S16(index)    (s16)(gCurBhvCommand[index] >> 16)
-#define BHV_CMD_GET_2ND_S16(index)    (s16)(gCurBhvCommand[index] & 0xFFFF)
+#define BHV_CMD_GET_1ST_S16(index) (s16)(gCurBhvCommand[index] >> 16)
+#define BHV_CMD_GET_2ND_S16(index) (s16)(gCurBhvCommand[index] & 0xFFFF)
 
-#define BHV_CMD_GET_U32(index)        (u32)(gCurBhvCommand[index])
-#define BHV_CMD_GET_VPTR(index)       (void *)(gCurBhvCommand[index])
-#define BHV_CMD_GET_VPTR_SMALL(index) (void *)(OS_PHYSICAL_TO_K0(gCurBhvCommand[index] & 0xFFFFFF))
+#define BHV_CMD_GET_U32(index) (u32)(gCurBhvCommand[index])
+#define BHV_CMD_GET_VPTR(index) (void *) (gCurBhvCommand[index])
+#define BHV_CMD_GET_VPTR_SMALL(index) (void *) (OS_PHYSICAL_TO_K0(gCurBhvCommand[index] & 0xFFFFFF))
 
 #define BHV_CMD_GET_ADDR_OF_CMD(index) (uintptr_t)(&gCurBhvCommand[index])
 
@@ -58,25 +58,25 @@ static s32 object_has_silhouette(struct Object *obj, u32 objFlags) {
 void obj_update_gfx_pos_and_angle(struct Object *obj) {
     vec3_copy_y_off(obj->header.gfx.pos, &obj->oPosVec, obj->oGraphYOffset);
     obj->header.gfx.angle[0] = (obj->oFaceAnglePitch & 0xFFFF);
-    obj->header.gfx.angle[1] = (obj->oFaceAngleYaw   & 0xFFFF);
-    obj->header.gfx.angle[2] = (obj->oFaceAngleRoll  & 0xFFFF);
+    obj->header.gfx.angle[1] = (obj->oFaceAngleYaw & 0xFFFF);
+    obj->header.gfx.angle[2] = (obj->oFaceAngleRoll & 0xFFFF);
 }
 
 #ifdef OBJ_OPACITY_BY_CAM_DIST
 #define OBJ_OPACITY_NEAR 320.0f
 #define OBJ_OPACITY_LENGTH 704.0f
-void obj_set_opacity_from_cam_dist(struct Object *obj) {
-    f32 fade = (-obj->header.gfx.cameraToObject[2] - OBJ_OPACITY_NEAR) / OBJ_OPACITY_LENGTH;
+s32 obj_opacity_from_cam_depth(f32 depth) {
+    f32 fade = (depth - OBJ_OPACITY_NEAR) / OBJ_OPACITY_LENGTH;
 
     if (fade <= 0.0f) {
-        obj->oOpacity = 0;
-    } else if (fade >= 1.0f) {
-        obj->oOpacity = 255;
-    } else {
-        // Ease in and out so entering either end of the range cannot snap.
-        fade = fade * fade * (3.0f - 2.0f * fade);
-        obj->oOpacity = (s32) (fade * 255.0f + 0.5f);
+        return 0;
     }
+    if (fade >= 1.0f) {
+        return 255;
+    }
+    // Ease in and out so entering either end of the range cannot snap.
+    fade = fade * fade * (3.0f - 2.0f * fade);
+    return (s32) (fade * 255.0f + 0.5f);
 }
 #undef OBJ_OPACITY_NEAR
 #undef OBJ_OPACITY_LENGTH
@@ -132,12 +132,7 @@ static s32 bhv_cmd_set_model(void) {
     return BHV_PROC_CONTINUE;
 }
 
-// Command 0x1C: Spawns a child object with the specified model and behavior.
-// Usage: SPAWN_CHILD(modelID, behavior)
-static s32 bhv_cmd_spawn_child(void) {
-    ModelID32 model = BHV_CMD_GET_U32(1);
-    const BehaviorScript *behavior = BHV_CMD_GET_VPTR(2);
-
+static struct Object *bhv_spawn_child_object(ModelID32 model, const BehaviorScript *behavior) {
     enum ParticlePriority priority = particle_budget_priority(behavior);
     struct Object *child;
     if (priority == PARTICLE_PRIORITY_PROTECTED) {
@@ -146,6 +141,16 @@ static s32 bhv_cmd_spawn_child(void) {
     } else {
         child = try_spawn_particle(gCurrentObject, model, behavior, priority);
     }
+    return child;
+}
+
+// Command 0x1C: Spawns a child object with the specified model and behavior.
+// Usage: SPAWN_CHILD(modelID, behavior)
+static s32 bhv_cmd_spawn_child(void) {
+    ModelID32 model = BHV_CMD_GET_U32(1);
+    const BehaviorScript *behavior = BHV_CMD_GET_VPTR(2);
+
+    bhv_spawn_child_object(model, behavior);
 
     gCurBhvCommand += 3;
     return BHV_PROC_CONTINUE;
@@ -159,7 +164,8 @@ static s32 bhv_cmd_spawn_obj(void) {
 
     struct Object *object = spawn_object_at_origin(gCurrentObject, 0, model, behavior);
     obj_copy_pos_and_angle(object, gCurrentObject);
-    // HACKERSM64_DO: Does this cmd need renaming? This line is the only difference between this and the above func.
+    // HACKERSM64_DO: Does this cmd need renaming? This line is the only difference between this and the
+    // above func.
     gCurrentObject->prevObj = object;
 
     gCurBhvCommand += 3;
@@ -173,14 +179,7 @@ static s32 bhv_cmd_spawn_child_with_param(void) {
     ModelID32 modelID = BHV_CMD_GET_U32(1);
     const BehaviorScript *behavior = BHV_CMD_GET_VPTR(2);
 
-    enum ParticlePriority priority = particle_budget_priority(behavior);
-    struct Object *child;
-    if (priority == PARTICLE_PRIORITY_PROTECTED) {
-        child = spawn_object_at_origin(gCurrentObject, 0, modelID, behavior);
-        obj_copy_pos_and_angle(child, gCurrentObject);
-    } else {
-        child = try_spawn_particle(gCurrentObject, modelID, behavior, priority);
-    }
+    struct Object *child = bhv_spawn_child_object(modelID, behavior);
     if (child != NULL) {
         child->oBehParams2ndByte = bhvParam;
     }
@@ -208,23 +207,25 @@ static s32 bhv_cmd_break_unused(void) {
     return BHV_PROC_BREAK;
 }
 
-// Command 0x02: Jumps to a new behavior command and stores the return address in the object's behavior stack.
-// Usage: CALL(addr)
+// Command 0x02: Jumps to a new behavior command and stores the return address in the object's behavior
+// stack. Usage: CALL(addr)
 static s32 bhv_cmd_call(void) {
     const BehaviorScript *jumpAddress;
     gCurBhvCommand++;
 
-    cur_obj_bhv_stack_push(BHV_CMD_GET_ADDR_OF_CMD(1)); // Store address of the next bhv command in the stack.
+    cur_obj_bhv_stack_push(
+        BHV_CMD_GET_ADDR_OF_CMD(1)); // Store address of the next bhv command in the stack.
     jumpAddress = segmented_to_virtual(BHV_CMD_GET_VPTR(0));
     gCurBhvCommand = jumpAddress; // Jump to the new address.
 
     return BHV_PROC_CONTINUE;
 }
 
-// Command 0x03: Jumps back to the behavior command stored in the object's behavior stack. Used after CALL.
-// Usage: RETURN()
+// Command 0x03: Jumps back to the behavior command stored in the object's behavior stack. Used after
+// CALL. Usage: RETURN()
 static s32 bhv_cmd_return(void) {
-    gCurBhvCommand = (const BehaviorScript *) cur_obj_bhv_stack_pop(); // Retrieve command address and jump to it.
+    gCurBhvCommand =
+        (const BehaviorScript *) cur_obj_bhv_stack_pop(); // Retrieve command address and jump to it.
     return BHV_PROC_CONTINUE;
 }
 
@@ -237,14 +238,15 @@ static s32 bhv_cmd_delay(void) {
         gCurrentObject->bhvDelayTimer++; // Increment timer
     } else {
         gCurrentObject->bhvDelayTimer = 0;
-        gCurBhvCommand++; // Delay ended, move to next bhv command (note: following commands will not execute until next frame)
+        gCurBhvCommand++; // Delay ended, move to next bhv command (note: following commands will not
+                          // execute until next frame)
     }
 
     return BHV_PROC_BREAK;
 }
 
-// Command 0x25: Delays the behavior script for the number of frames given by the value of the specified field.
-// Usage: DELAY_VAR(field)
+// Command 0x25: Delays the behavior script for the number of frames given by the value of the specified
+// field. Usage: DELAY_VAR(field)
 static s32 bhv_cmd_delay_var(void) {
     u8 field = BHV_CMD_GET_2ND_U8(0);
     s32 num = cur_obj_get_int(field);
@@ -262,7 +264,7 @@ static s32 bhv_cmd_delay_var(void) {
 // Command 0x04: Jumps to a new behavior script without saving anything.
 // Usage: GOTO(addr)
 static s32 bhv_cmd_goto(void) {
-    gCurBhvCommand++; // Useless
+    gCurBhvCommand++;                                           // Useless
     gCurBhvCommand = segmented_to_virtual(BHV_CMD_GET_VPTR(0)); // Jump directly to address
     return BHV_PROC_CONTINUE;
 }
@@ -273,8 +275,9 @@ static s32 bhv_cmd_goto(void) {
 static s32 bhv_cmd_begin_repeat_unused(void) {
     s32 count = BHV_CMD_GET_2ND_U8(0);
 
-    cur_obj_bhv_stack_push(BHV_CMD_GET_ADDR_OF_CMD(1)); // Store address of the first command of the loop in the stack
-    cur_obj_bhv_stack_push(count); // Store repeat count in the stack too
+    cur_obj_bhv_stack_push(
+        BHV_CMD_GET_ADDR_OF_CMD(1)); // Store address of the first command of the loop in the stack
+    cur_obj_bhv_stack_push(count);   // Store repeat count in the stack too
 
     gCurBhvCommand++;
     return BHV_PROC_CONTINUE;
@@ -285,8 +288,9 @@ static s32 bhv_cmd_begin_repeat_unused(void) {
 static s32 bhv_cmd_begin_repeat(void) {
     s32 count = BHV_CMD_GET_2ND_S16(0);
 
-    cur_obj_bhv_stack_push(BHV_CMD_GET_ADDR_OF_CMD(1)); // Store address of the first command of the loop in the stack
-    cur_obj_bhv_stack_push(count); // Store repeat count in the stack too
+    cur_obj_bhv_stack_push(
+        BHV_CMD_GET_ADDR_OF_CMD(1)); // Store address of the first command of the loop in the stack
+    cur_obj_bhv_stack_push(count);   // Store repeat count in the stack too
 
     gCurBhvCommand++;
     return BHV_PROC_CONTINUE;
@@ -298,11 +302,12 @@ static s32 bhv_cmd_end_repeat(void) {
     u32 count = cur_obj_bhv_stack_pop() - 1; // Retrieve loop count from the stack.
 
     if (count != 0) {
-        gCurBhvCommand = (const BehaviorScript *) cur_obj_bhv_stack_pop(); // Jump back to the first command in the loop
+        gCurBhvCommand = (const BehaviorScript *)
+            cur_obj_bhv_stack_pop(); // Jump back to the first command in the loop
         // Save address and count to the stack again
         cur_obj_bhv_stack_push(BHV_CMD_GET_ADDR_OF_CMD(0));
         cur_obj_bhv_stack_push(count);
-    } else { // Finished iterating over the loop
+    } else {                     // Finished iterating over the loop
         cur_obj_bhv_stack_pop(); // Necessary to remove address from the stack
         gCurBhvCommand++;
     }
@@ -311,17 +316,18 @@ static s32 bhv_cmd_end_repeat(void) {
     return BHV_PROC_BREAK;
 }
 
-// Command 0x07: Also marks the end of a repeating loop, but continues executing commands following the loop on the same frame.
-// Usage: END_REPEAT_CONTINUE()
+// Command 0x07: Also marks the end of a repeating loop, but continues executing commands following the
+// loop on the same frame. Usage: END_REPEAT_CONTINUE()
 static s32 bhv_cmd_end_repeat_continue(void) {
     u32 count = cur_obj_bhv_stack_pop() - 1;
 
     if (count != 0) {
-        gCurBhvCommand = (const BehaviorScript *) cur_obj_bhv_stack_pop(); // Jump back to the first command in the loop
+        gCurBhvCommand = (const BehaviorScript *)
+            cur_obj_bhv_stack_pop(); // Jump back to the first command in the loop
         // Save address and count to the stack again
         cur_obj_bhv_stack_push(BHV_CMD_GET_ADDR_OF_CMD(0));
         cur_obj_bhv_stack_push(count);
-    } else { // Finished iterating over the loop
+    } else {                     // Finished iterating over the loop
         cur_obj_bhv_stack_pop(); // Necessary to remove address from the stack
         gCurBhvCommand++;
     }
@@ -333,7 +339,8 @@ static s32 bhv_cmd_end_repeat_continue(void) {
 // Command 0x08: Marks the beginning of an infinite loop.
 // Usage: BEGIN_LOOP()
 static s32 bhv_cmd_begin_loop(void) {
-    cur_obj_bhv_stack_push(BHV_CMD_GET_ADDR_OF_CMD(1)); // Store address of the first command of the loop in the stack
+    cur_obj_bhv_stack_push(
+        BHV_CMD_GET_ADDR_OF_CMD(1)); // Store address of the first command of the loop in the stack
 
     gCurBhvCommand++;
     return BHV_PROC_CONTINUE;
@@ -342,8 +349,9 @@ static s32 bhv_cmd_begin_loop(void) {
 // Command 0x09: Marks the end of an infinite loop.
 // Usage: END_LOOP()
 static s32 bhv_cmd_end_loop(void) {
-    gCurBhvCommand = (const BehaviorScript *) cur_obj_bhv_stack_pop(); // Jump back to the first command in the loop
-    cur_obj_bhv_stack_push(BHV_CMD_GET_ADDR_OF_CMD(0)); // Save address to the stack again
+    gCurBhvCommand =
+        (const BehaviorScript *) cur_obj_bhv_stack_pop(); // Jump back to the first command in the loop
+    cur_obj_bhv_stack_push(BHV_CMD_GET_ADDR_OF_CMD(0));   // Save address to the stack again
 
     return BHV_PROC_BREAK;
 }
@@ -351,7 +359,7 @@ static s32 bhv_cmd_end_loop(void) {
 // Command 0x0C: Executes a native game function. Function must not take or return any values.
 // Usage: CALL_NATIVE(func)
 typedef void (*NativeBhvFunc)(void);
-static s32 bhv_cmd_call_native(void) {
+static ALWAYS_INLINE s32 bhv_cmd_call_native(void) {
     NativeBhvFunc behaviorFunc = BHV_CMD_GET_VPTR_SMALL(0);
 
     behaviorFunc();
@@ -384,7 +392,8 @@ static s32 bhv_cmd_set_int(void) {
     return BHV_PROC_CONTINUE;
 }
 
-// Command 0x36: Unused. Sets the specified field to an integer. Wastes 4 bytes of space for no reason at all.
+// Command 0x36: Unused. Sets the specified field to an integer. Wastes 4 bytes of space for no reason
+// at all.
 static s32 bhv_cmd_set_int_unused(void) {
     u8 field = BHV_CMD_GET_2ND_U8(0);
     s32 value = BHV_CMD_GET_2ND_S16(1); // Taken from 2nd word instead of 1st
@@ -415,14 +424,15 @@ static s32 bhv_cmd_set_random_int(void) {
     s32 min = BHV_CMD_GET_2ND_S16(0);
     s32 range = BHV_CMD_GET_1ST_S16(1);
 
-    cur_obj_set_int(field, (s32)(range * random_float()) + min);
+    s32 offset = rng_bounded(RNG_COSMETIC, range < 0 ? -range : range);
+    cur_obj_set_int(field, min + (range < 0 ? -offset : offset));
 
     gCurBhvCommand += 2;
     return BHV_PROC_CONTINUE;
 }
 
-// Command 0x14: Gets a random short, right shifts it the specified amount and adds min to it, then sets the specified field to that value.
-// Usage: SET_INT_RAND_RSHIFT(field, min, rshift)
+// Command 0x14: Gets a random short, right shifts it the specified amount and adds min to it, then sets
+// the specified field to that value. Usage: SET_INT_RAND_RSHIFT(field, min, rshift)
 static s32 bhv_cmd_set_int_rand_rshift(void) {
     u8 field = BHV_CMD_GET_2ND_U8(0);
     s32 min = BHV_CMD_GET_2ND_S16(0);
@@ -447,8 +457,8 @@ static s32 bhv_cmd_add_random_float(void) {
     return BHV_PROC_CONTINUE;
 }
 
-// Command 0x18: Gets a random short, right shifts it the specified amount and adds min to it, then adds the value to the specified field. Unused.
-// Usage: ADD_INT_RAND_RSHIFT(field, min, rshift)
+// Command 0x18: Gets a random short, right shifts it the specified amount and adds min to it, then adds
+// the value to the specified field. Unused. Usage: ADD_INT_RAND_RSHIFT(field, min, rshift)
 static s32 bhv_cmd_add_int_rand_rshift(void) {
     u8 field = BHV_CMD_GET_2ND_U8(0);
     s32 min = BHV_CMD_GET_2ND_S16(0);
@@ -551,7 +561,8 @@ static s32 bhv_cmd_animate(void) {
 // Command 0x1E: Finds the floor triangle directly under the object and moves the object down to it.
 // Usage: DROP_TO_FLOOR()
 static s32 bhv_cmd_drop_to_floor(void) {
-    f32 floor = find_floor_height(gCurrentObject->oPosX, gCurrentObject->oPosY + 200.0f, gCurrentObject->oPosZ);
+    f32 floor =
+        find_floor_height(gCurrentObject->oPosX, gCurrentObject->oPosY + 200.0f, gCurrentObject->oPosZ);
     gCurrentObject->oPosY = floor;
     gCurrentObject->oMoveFlags |= OBJ_MOVE_ON_GROUND;
 
@@ -590,8 +601,8 @@ static s32 bhv_cmd_sum_float(void) {
     return BHV_PROC_CONTINUE;
 }
 
-// Command 0x20: Sets the destination integer field to the sum of the values of the given integer fields. Unused.
-// Usage: SUM_INT(fieldDst, fieldSrc1, fieldSrc2)
+// Command 0x20: Sets the destination integer field to the sum of the values of the given integer
+// fields. Unused. Usage: SUM_INT(fieldDst, fieldSrc1, fieldSrc2)
 static s32 bhv_cmd_sum_int(void) {
     u32 fieldDst = BHV_CMD_GET_2ND_U8(0);
     u32 fieldSrc1 = BHV_CMD_GET_3RD_U8(0);
@@ -654,9 +665,8 @@ static s32 bhv_cmd_nop_4(void) {
     return BHV_PROC_CONTINUE;
 }
 
-// Command 0x00: Defines the start of the behavior script as well as the object list the object belongs to.
-// Has some special behavior for certain objects.
-// Usage: BEGIN(objList)
+// Command 0x00: Defines the start of the behavior script as well as the object list the object belongs
+// to. Has some special behavior for certain objects. Usage: BEGIN(objList)
 static s32 bhv_cmd_begin(void) {
     gCurBhvCommand++;
     return BHV_PROC_CONTINUE;
@@ -679,7 +689,7 @@ UNUSED static s32 bhv_cmd_set_int_random_from_table(void) {
     }
 
     // Set the field to a random entry of the table.
-    cur_obj_set_int(field, table[(s32)(tableSize * random_float())]);
+    cur_obj_set_int(field, table[rng_bounded(RNG_GAMEPLAY, tableSize)]);
 
     gCurBhvCommand += (tableSize / 2) + 1;
     return BHV_PROC_CONTINUE;
@@ -736,9 +746,9 @@ static s32 bhv_cmd_scale(void) {
     return BHV_PROC_CONTINUE;
 }
 
-
 // Command 0x30: Sets various parameters that the object uses for calculating physics.
-// Usage: SET_OBJ_PHYSICS(wallHitboxRadius, gravity, bounciness, dragStrength, friction, buoyancy, unused1, unused2)
+// Usage: SET_OBJ_PHYSICS(wallHitboxRadius, gravity, bounciness, dragStrength, friction, buoyancy,
+// unused1, unused2)
 static s32 bhv_cmd_set_obj_physics(void) {
     gCurrentObject->oWallHitboxRadius = BHV_CMD_GET_1ST_S16(1);
     gCurrentObject->oGravity = BHV_CMD_GET_2ND_S16(1) / 100.0f;
@@ -857,14 +867,10 @@ static BhvCommandProc BehaviorCmdTable[] = {
 };
 
 // Shared by scripted actors and collision-bearing enemies such as Whomps.
-f32 cur_obj_drawing_distance(f32 distanceFromMario) {
-    // Ordinary actors suspend movement at the native range. Do not draw them
-    // beyond it; always-active actors and collision surfaces retain their margin.
-    if (!(o->oFlags & OBJ_FLAG_ACTIVE_FROM_AFAR) && o->collisionData == NULL) {
-        return o->oDrawingDistance;
-    }
+static f32 cur_obj_drawing_distance_with_history(f32 distanceFromMario, s32 retainVisibility) {
     s32 keepEnemyVisible = FALSE;
-    if ((o->header.gfx.node.flags & GRAPH_RENDER_ACTIVE) && distanceFromMario >= o->oDrawingDistance
+    if (retainVisibility && (o->header.gfx.node.flags & GRAPH_RENDER_ACTIVE)
+        && distanceFromMario >= o->oDrawingDistance
         && distanceFromMario <= o->oDrawingDistance * ENEMY_DRAW_DISTANCE_EXIT_SCALE) {
         keepEnemyVisible = mario_ground_twirl_is_enemy(o) || mario_ground_twirl_is_immune_enemy(o)
                            || (o->oInteractType & INTERACT_BULLY) || obj_has_behavior(o, bhvThwomp)
@@ -877,10 +883,15 @@ f32 cur_obj_drawing_distance(f32 distanceFromMario) {
     return drawingDistance;
 }
 
-// Only actors without distance-suspended movement retain the extra drawing margin.
+f32 cur_obj_drawing_distance(f32 distanceFromMario) {
+    return cur_obj_drawing_distance_with_history(distanceFromMario, o->curBhvCommand != o->behavior);
+}
+
+// Visible enemies can retain their drawing margin while their movement is suspended.
 // The FAR_AWAY flag retains its original boundary because behavior can consume it.
-static void cur_obj_update_distance_visibility(f32 distanceFromMario, u32 objFlags, s32 inRoom) {
-    f32 drawingDistance = cur_obj_drawing_distance(distanceFromMario);
+static void cur_obj_update_distance_visibility(f32 distanceFromMario, u32 objFlags, s32 inRoom,
+                                               s32 retainVisibility) {
+    f32 drawingDistance = cur_obj_drawing_distance_with_history(distanceFromMario, retainVisibility);
     s32 keepEnemyVisible = drawingDistance > o->oDrawingDistance;
     if (o->oRoom != -1) {
         if ((objFlags & OBJ_FLAG_ACTIVE_FROM_AFAR) || distanceFromMario < o->oDrawingDistance) {
@@ -888,6 +899,9 @@ static void cur_obj_update_distance_visibility(f32 distanceFromMario, u32 objFla
                 cur_obj_disable_rendering_in_room();
             } else if (inRoom == MARIO_INSIDE_ROOM) {
                 cur_obj_enable_rendering_in_room();
+            } else if (objFlags & OBJ_FLAG_HIDE_WHEN_SLEEPING) {
+                // A waking enemy can be in range before Mario has a room.
+                o->header.gfx.node.flags |= GRAPH_RENDER_ACTIVE;
             }
             o->activeFlags &= ~ACTIVE_FLAG_FAR_AWAY;
         } else {
@@ -899,7 +913,10 @@ static void cur_obj_update_distance_visibility(f32 distanceFromMario, u32 objFla
         }
     } else if (o->collisionData == NULL && (objFlags & OBJ_FLAG_COMPUTE_DIST_TO_MARIO)
                && !(objFlags & OBJ_FLAG_ACTIVE_FROM_AFAR)) {
-        if (distanceFromMario > drawingDistance) {
+        // Pokey's controller fades and unloads the whole stack. Keep the
+        // per-part FAR_AWAY bookkeeping for partial physics updates below.
+        if (distanceFromMario > drawingDistance
+            && o->behavior != segmented_to_virtual(bhvPokeyBodyPart)) {
             o->header.gfx.node.flags &= ~GRAPH_RENDER_ACTIVE;
         } else if (o->oHeldState == HELD_FREE) {
             o->header.gfx.node.flags |= GRAPH_RENDER_ACTIVE;
@@ -922,13 +939,62 @@ void cur_obj_update_sleeping_visibility(void) {
 
     o->oDistanceToMario = distanceFromMario;
     cur_obj_update_distance_visibility(distanceFromMario, objFlags & ~OBJ_FLAG_ACTIVE_FROM_AFAR,
-                                       cur_obj_is_mario_in_room());
+                                       cur_obj_is_mario_in_room(), o->curBhvCommand != o->behavior);
     if (objFlags & OBJ_FLAG_ACTIVE_FROM_AFAR) {
         COND_BIT(farAway, o->activeFlags, ACTIVE_FLAG_FAR_AWAY);
     }
 }
 
-// Execute the behavior script of the current object, process the object flags, and other miscellaneous code for updating objects.
+// Distance and yaw depend only on the current relative coordinates. Keying by
+// those coordinates permits reuse across frames and recycled object slots.
+static struct MarioRelativeMeasurement {
+    Vec3f delta;
+    f32 distance;
+    s16 yaw;
+    u8 valid;
+} sMarioRelativeMeasurements[32];
+
+static void cur_obj_measure_mario(s32 measureDistance, s32 measureYaw) {
+    // Idle Swoops gate yaw on this update's distance, including the first
+    // frame in range. Apply the gate after publishing distance on both paths.
+    if ((uintptr_t) o < (uintptr_t) gObjectPool
+        || (uintptr_t) o >= (uintptr_t) (gObjectPool + OBJECT_POOL_CAPACITY)) {
+        if (measureDistance) {
+            o->oDistanceToMario = dist_between_objects(o, gMarioObject);
+        }
+        if (measureYaw && (gCurrLevelNum != LEVEL_PHYSICS_LAB || physics_lab_needs_mario_angle(o))) {
+            o->oAngleToMario = obj_angle_to_object(o, gMarioObject);
+        }
+        return;
+    }
+    struct MarioRelativeMeasurement *entry = &sMarioRelativeMeasurements[(o - gObjectPool) & 31];
+    f32 dx = gMarioObject->oPosX - o->oPosX;
+    f32 dz = gMarioObject->oPosZ - o->oPosZ;
+    if (entry->delta[0] != dx || entry->delta[2] != dz) {
+        entry->delta[0] = dx;
+        entry->delta[2] = dz;
+        entry->valid = 0;
+    }
+    if (measureDistance) {
+        f32 dy = gMarioObject->oPosY - o->oPosY;
+        if (!(entry->valid & 1) || entry->delta[1] != dy) {
+            entry->delta[1] = dy;
+            entry->distance = sqrtf(dx * dx + dy * dy + dz * dz);
+            entry->valid |= 1;
+        }
+        o->oDistanceToMario = entry->distance;
+    }
+    if (measureYaw && (gCurrLevelNum != LEVEL_PHYSICS_LAB || physics_lab_needs_mario_angle(o))) {
+        if (!(entry->valid & 2)) {
+            entry->yaw = atan2s(dz, dx);
+            entry->valid |= 2;
+        }
+        o->oAngleToMario = entry->yaw;
+    }
+}
+
+// Execute the behavior script of the current object, process the object flags, and other miscellaneous
+// code for updating objects.
 void cur_obj_update(void) {
     // Behavior must request each dim phase; a hidden/expired state cannot inherit it.
     o->activeFlags &= ~ACTIVE_FLAG_BLINKING;
@@ -944,22 +1010,19 @@ void cur_obj_update(void) {
         return;
     }
 
-    if (o->curBhvCommand == o->behavior) {
+    s32 firstUpdate = o->curBhvCommand == o->behavior;
+    // A native callback can re-enable rendering before the distance check.
+    s32 wasVisible = (o->header.gfx.node.flags & GRAPH_RENDER_ACTIVE) != 0;
+    if (firstUpdate) {
         enemy_sleep_init(o);
     }
     // Calculate the distance from the object to Mario.
-    if (objFlags & OBJ_FLAG_COMPUTE_DIST_TO_MARIO) {
-        o->oDistanceToMario = dist_between_objects(o, gMarioObject);
-        distanceFromMario = o->oDistanceToMario;
-    } else {
-        distanceFromMario = 0.0f;
+    s32 measuredDistance = o->oFlags & OBJ_FLAG_COMPUTE_DIST_TO_MARIO;
+    s32 measuredYaw = objFlags & OBJ_FLAG_COMPUTE_ANGLE_TO_MARIO;
+    if (measuredDistance || measuredYaw) {
+        cur_obj_measure_mario(measuredDistance, measuredYaw);
     }
-
-    // Calculate the angle from the object to Mario.
-    if ((objFlags & OBJ_FLAG_COMPUTE_ANGLE_TO_MARIO)
-        && (gCurrLevelNum != LEVEL_PHYSICS_LAB || physics_lab_needs_mario_angle(o))) {
-        o->oAngleToMario = obj_angle_to_object(o, gMarioObject);
-    }
+    distanceFromMario = measuredDistance ? o->oDistanceToMario : 0.0f;
 
     // If the object's action has changed, reset the action timer.
     if (o->oAction != o->oPrevAction) {
@@ -968,15 +1031,60 @@ void cur_obj_update(void) {
         o->oPrevAction = o->oAction;
     }
 
-    obj_update_thrown_water_splash(o, FALSE);
+    if (o->oFlags & OBJ_FLAG_THROWN_WATER_SPLASH_PENDING) {
+        obj_update_thrown_water_splash(o, FALSE);
+    }
 
     // Execute the behavior script.
     gCurBhvCommand = o->curBhvCommand;
 
-    do {
-        bhvCmdProc = BehaviorCmdTable[*gCurBhvCommand >> 24];
-        bhvProcResult = bhvCmdProc();
-    } while (bhvProcResult == BHV_PROC_CONTINUE);
+    // Fast path for CALL_NATIVE, optional ADD_INT(oAnimState, 1), then END_LOOP.
+    // A callback can redirect the script, so inspect the live cursor after it returns.
+    for (;;) {
+        // Fuse Snufit's loop prefix when both commands match the live script.
+        if (*gCurBhvCommand == 0x101B0000u
+            && gCurBhvCommand[1] == (0x0C000000u + OS_K0_TO_PHYSICAL(bhv_snufit_loop))) {
+            o->oSnufitRecoil = 0;
+            gCurBhvCommand++;
+        }
+        if ((*gCurBhvCommand >> 24) == 0x0C) {
+            // Match the native command itself so script reuse and redirects retain
+            // their original behavior. In each arm the callback sees its original cursor.
+            if (*gCurBhvCommand == (0x0C000000u + OS_K0_TO_PHYSICAL(bhv_goomba_update))) {
+                bhv_goomba_update();
+                gCurBhvCommand++;
+            } else if (*gCurBhvCommand == (0x0C000000u + OS_K0_TO_PHYSICAL(bhv_bobomb_loop))) {
+                bhv_bobomb_loop();
+                gCurBhvCommand++;
+            } else if (*gCurBhvCommand == (0x0C000000u + OS_K0_TO_PHYSICAL(bhv_snufit_loop))) {
+                bhv_snufit_loop();
+                gCurBhvCommand++;
+            } else {
+                bhv_cmd_call_native();
+            }
+            if (*gCurBhvCommand == 0x0F1A0001u) {
+                o->oAnimState++;
+                gCurBhvCommand++;
+            }
+            if (*gCurBhvCommand == 0x09000000u) {
+                // END_LOOP pops and pushes the same address, leaving the stack unchanged.
+                gCurBhvCommand = (const BehaviorScript *) o->bhvStack[o->bhvStackIndex - 1];
+                break;
+            }
+        } else if (*gCurBhvCommand == 0x0F1A0001u && gCurBhvCommand[1] == 0x06000000u) {
+            // Sparkles and other finite sprite animations use ADD_INT then END_REPEAT.
+            o->oAnimState++;
+            gCurBhvCommand++;
+            bhv_cmd_end_repeat();
+            break;
+        } else {
+            bhvCmdProc = BehaviorCmdTable[*gCurBhvCommand >> 24];
+            bhvProcResult = bhvCmdProc();
+            if (bhvProcResult != BHV_PROC_CONTINUE) {
+                break;
+            }
+        }
+    }
 
     o->curBhvCommand = gCurBhvCommand;
 
@@ -1019,7 +1127,9 @@ void cur_obj_update(void) {
         obj_set_throw_matrix_from_transform(o);
     }
 
-    obj_update_thrown_water_splash(o, TRUE);
+    if (o->oFlags & OBJ_FLAG_THROWN_WATER_SPLASH_PENDING) {
+        obj_update_thrown_water_splash(o, TRUE);
+    }
 
     if (objFlags & OBJ_FLAG_UPDATE_GFX_POS_AND_ANGLE) {
         obj_update_gfx_pos_and_angle(o);
@@ -1027,14 +1137,27 @@ void cur_obj_update(void) {
 
 #if SILHOUETTE
     COND_BIT(object_has_silhouette(o, objFlags), o->header.gfx.node.flags, GRAPH_RENDER_SILHOUETTE);
-    COND_BIT((objFlags & OBJ_FLAG_OCCLUDE_SILHOUETTE), o->header.gfx.node.flags, GRAPH_RENDER_OCCLUDE_SILHOUETTE);
+    COND_BIT((objFlags & OBJ_FLAG_OCCLUDE_SILHOUETTE), o->header.gfx.node.flags,
+             GRAPH_RENDER_OCCLUDE_SILHOUETTE);
 #endif
 
 #ifdef OBJ_OPACITY_BY_CAM_DIST
     if (objFlags & OBJ_FLAG_OPACITY_FROM_CAMERA_DIST) {
-        obj_set_opacity_from_cam_dist(o);
+        o->oOpacity = obj_opacity_from_cam_depth(-o->header.gfx.cameraToObject[2]);
     }
 #endif
 
-    cur_obj_update_distance_visibility(distanceFromMario, objFlags, inRoom);
+    // A script can enable distance culling after the initial distance check.
+    if (!measuredDistance && (objFlags & OBJ_FLAG_COMPUTE_DIST_TO_MARIO)) {
+        cur_obj_measure_mario(TRUE, FALSE);
+        distanceFromMario = o->oDistanceToMario;
+    }
+    // Roomless sprites without distance culling have no visibility work.
+    if (o->oRoom != -1
+        || ((objFlags & OBJ_FLAG_COMPUTE_DIST_TO_MARIO) && !(objFlags & OBJ_FLAG_ACTIVE_FROM_AFAR)
+            && o->collisionData == NULL)) {
+        // A newly initialized render node starts active before its first range check.
+        cur_obj_update_distance_visibility(distanceFromMario, objFlags, inRoom,
+                                           !firstUpdate && measuredDistance && wasVisible);
+    }
 }

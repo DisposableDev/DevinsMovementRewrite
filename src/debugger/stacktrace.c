@@ -23,7 +23,7 @@ u32 stackTraceGenerated = FALSE;
 #define STACK_END_STR "[End of stack]"
 
 static u8 is_top_of_stack(u32 ra) {
-    return (ra == ((u32)__osCleanupThread));
+    return (ra == ((u32) __osCleanupThread));
 }
 
 static void add_entry_to_stack(u32 addr, u32 ra, symtable_info_t *info) {

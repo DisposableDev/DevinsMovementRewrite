@@ -1,3 +1,5 @@
+// Geo commands encode a node tree; preserve its indentation.
+// clang-format off
 // Shared Metal hand layouts. Palette-dependent bodies are instantiated below.
 
 // 0x170018F8
@@ -248,42 +250,24 @@ const GeoLayout mario_metal_vanish_geo_low_poly_left_hand[] = {
 #undef MARIO_PALETTE_NAME
 #undef MARIO_BODY_NAME
 
-#define MARIO_BODY_NAME(name) he_thicc_body_##name
-#define MARIO_PALETTE_NAME(name) he_thicc_##name
+#define MARIO_BODY_NAME(name) new_brother_body_##name
+#define MARIO_PALETTE_NAME(name) new_brother_##name
 #include "actors/mario/palette_geo.inc.c"
 #undef MARIO_PALETTE_NAME
 #undef MARIO_BODY_NAME
 
 const GeoLayout mario_geo[] = {
-   GEO_SHADOW(SHADOW_CIRCLE_PLAYER, 0xB4, 100),
-   GEO_OPEN_NODE(),
-      GEO_SCALE(0x00, 16384),
-      GEO_OPEN_NODE(),
-         GEO_ASM(0, geo_mirror_mario_backface_culling),
-         GEO_ASM(0, geo_mirror_mario_set_alpha),
-         GEO_SWITCH_CASE(4, geo_switch_mario_character),
-         GEO_OPEN_NODE(),
-            GEO_NODE_START(),
-            GEO_OPEN_NODE(),
-               GEO_SWITCH_CASE(0, geo_switch_mario_stand_run),
-               GEO_OPEN_NODE(),
-                  GEO_BRANCH(1, mario_geo_load_body),
-                  GEO_BRANCH(1, mario_geo_render_body),
-               GEO_CLOSE_NODE(),
-            GEO_CLOSE_NODE(),
-            GEO_NODE_START(),
-            GEO_OPEN_NODE(),
-               GEO_SWITCH_CASE(0, geo_switch_mario_stand_run),
-               GEO_OPEN_NODE(),
-                  GEO_BRANCH(1, he_thicc_mario_geo_load_body),
-                  GEO_BRANCH(1, he_thicc_mario_geo_render_body),
-               GEO_CLOSE_NODE(),
-            GEO_CLOSE_NODE(),
-            GEO_BRANCH(1, mario_geo_simple_body),
-            GEO_BRANCH(1, he_thicc_mario_geo_simple_body),
-         GEO_CLOSE_NODE(),
-         GEO_ASM(1, geo_mirror_mario_backface_culling),
-      GEO_CLOSE_NODE(),
-   GEO_CLOSE_NODE(),
-   GEO_END(),
+    GEO_SHADOW(SHADOW_CIRCLE_PLAYER, 0xB4, 100),
+    GEO_OPEN_NODE(),
+        GEO_SCALE(0x00, 16384),
+        GEO_OPEN_NODE(),
+            GEO_ASM(0, geo_mirror_mario_backface_culling),
+            GEO_ASM(0, geo_mirror_mario_set_alpha),
+            // The renderer builds the selected palette/detail body in its bounded cache.
+            GEO_SWITCH_CASE(0, geo_switch_mario_character),
+            GEO_ASM(1, geo_mirror_mario_backface_culling),
+        GEO_CLOSE_NODE(),
+    GEO_CLOSE_NODE(),
+    GEO_END(),
 };
+// clang-format on

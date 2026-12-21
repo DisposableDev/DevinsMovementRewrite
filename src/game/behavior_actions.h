@@ -3,6 +3,8 @@
 
 #include "particle_budget.h"
 
+void spawn_clock_glass_shards(void);
+
 // Emit mist from the current object: count 0 requests 20; negative requests 4.
 // Positive counts use signed-byte storage. Pressure/allocation may reduce the burst.
 // offsetY is a world-unit offset stored in a signed byte; sizeTenths is base scale times ten.
@@ -27,7 +29,8 @@ s32 arc_to_goal_pos(Vec3f a0, Vec3f a1, f32 yVel, f32 gravity);
 void tox_box_move(f32 forwardVel, f32 a1, s16 deltaPitch, s16 deltaRoll);
 void play_penguin_walking_sound(s32 walk);
 s32 update_angle_from_move_flags(s32 *angle);
-void cur_obj_spawn_strong_wind_particles(s32 windSpread, f32 scale, f32 relPosX, f32 relPosY, f32 relPosZ);
+void cur_obj_spawn_strong_wind_particles(s32 windSpread, f32 scale, f32 relPosX, f32 relPosY,
+                                         f32 relPosZ);
 
 //! Lots of these are duplicates
 void bhv_cap_switch_loop(void);
@@ -174,7 +177,7 @@ void yoshi_credit_sign_track_visit(void);
 void yoshi_credit_sign_area_exit(void);
 // Zero-based file index; clears runtime completion-sign dismissal, leaving save progress intact.
 void castle_secret_sign_reset(s32 fileIndex);
-// TRUE once breaking is requested, including before the window's next update.
+// TRUE once the window has broken after its replacement room publishes collision.
 s32 castle_secret_window_is_broken(void);
 void bhv_poison_mushroom_loop(void);
 void bhv_boo_cage_loop(void);
@@ -194,6 +197,8 @@ void bhv_falling_bowser_platform_loop(void);
 void bhv_blue_bowser_flame_init(void);
 void bhv_blue_bowser_flame_loop(void);
 void bhv_flame_floating_landing_init(void);
+void bowser_flame_begin_run(void);
+void bowser_flame_end_run(void);
 void bhv_flame_floating_landing_loop(void);
 void bhv_blue_flames_group_loop(void);
 void bhv_flame_bouncing_init(void);
@@ -509,6 +514,7 @@ void bhv_camera_lakitu_update(void);
 void bhv_cloud_update(void);
 void bhv_cloud_part_update(void);
 void bhv_spiny_update(void);
+void monty_mole_reset_holes(void);
 void bhv_monty_mole_init(void);
 void bhv_monty_mole_update(void);
 void bhv_monty_mole_hole_update(void);
@@ -606,6 +612,10 @@ void bhv_dust_smoke_loop(void);
 void bhv_yoshi_loop(void);
 void bhv_volcano_trap_loop(void);
 
+// Amp billboard selection and camera-relative face orientation.
+Gfx *geo_switch_amp_detail(s32 callContext, struct GraphNode *node, void *context);
+Gfx *geo_switch_amp_direction(s32 callContext, struct GraphNode *node, void *context);
+
 Gfx *geo_move_mario_part_from_parent(s32 callContext, UNUSED struct GraphNode *node, Mat4 mtx);
 
 // Bowser
@@ -630,6 +640,8 @@ Gfx *geo_scale_bowser_key(s32 callContext, struct GraphNode *node, UNUSED Mat4 m
 extern struct WaterDropletParams gShallowWaterSplashDropletParams;
 extern struct WaterDropletParams gShallowWaterWaveDropletParams;
 
+// Handle a committed Metal follow-up for a legacy enemy in current-object context.
+// Returns TRUE when handled; always clears the current object's interaction status.
 s32 cur_obj_defeat_metal_contact_enemy_legacy(void);
 void bhv_jrb_simpleflips_motos_loop(void);
 

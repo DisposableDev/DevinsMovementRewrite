@@ -8,7 +8,7 @@
  * Forces the camera mode to your choice (except when swimming or flying).
  * It does this by setting the area's camera->defMode to this mode.
  */
-#define FORCED_CAMERA_MODE        CAMERA_MODE_8_DIRECTIONS
+#define FORCED_CAMERA_MODE CAMERA_MODE_8_DIRECTIONS
 
 /**
  * Changes hardcoded camera mode reverting to instead use the area's default mode (defMode).
@@ -26,11 +26,11 @@
  * Camera mode when Mario is more than 480 units below the water surface.
  * The default is CAMERA_MODE_BEHIND_MARIO.
  */
-#define DEEP_WATER_CAMERA_MODE    CAMERA_MODE_BEHIND_MARIO
+#define DEEP_WATER_CAMERA_MODE CAMERA_MODE_BEHIND_MARIO
 /**
  * Camera mode when Mario is flying (default is CAMERA_MODE_BEHIND_MARIO).
  */
-#define FLYING_CAMERA_MODE        CAMERA_MODE_BEHIND_MARIO
+#define FLYING_CAMERA_MODE CAMERA_MODE_BEHIND_MARIO
 /*******************************************/
 
 /**
@@ -39,7 +39,8 @@
 #define FAST_VERTICAL_CAMERA_MOVEMENT
 
 /**
- * Enables "parallel lakitu camera" or "aglab cam" which lets you move the camera smoothly with the D-pad.
+ * Enables "parallel lakitu camera" or "aglab cam" which lets you move the camera smoothly with the
+ * D-pad.
  */
 #define PARALLEL_LAKITU_CAM
 

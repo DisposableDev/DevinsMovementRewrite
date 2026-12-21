@@ -54,10 +54,7 @@
 #define MOVTEX_ATTR_SPEED 0
 
 // Different layouts for vertices
-enum MovtexLayouts {
-    MOVTEX_LAYOUT_NOCOLOR,
-    MOVTEX_LAYOUT_COLORED
-};
+enum MovtexLayouts { MOVTEX_LAYOUT_NOCOLOR, MOVTEX_LAYOUT_COLORED };
 
 enum MovtexAttributes {
     MOVTEX_ATTR_NONE,
@@ -141,58 +138,58 @@ Texture *gMovtexIdToTexture[] = { texture_waterbox_water,     texture_waterbox_m
                                   texture_waterbox_lava,      ssl_quicksand,
                                   ssl_pyramid_sand,           ttc_yellow_triangle };
 
-extern Gfx    castle_grounds_dl_waterfall[];
+extern Gfx castle_grounds_dl_waterfall[];
 extern Movtex castle_grounds_movtex_tris_waterfall[];
 extern Movtex ssl_movtex_tris_pyramid_sand_pathway_front[];
-extern Gfx    ssl_dl_pyramid_sand_pathway_begin[];
-extern Gfx    ssl_dl_pyramid_sand_pathway_end[];
-extern Gfx    ssl_dl_pyramid_sand_pathway_front_end[];
+extern Gfx ssl_dl_pyramid_sand_pathway_begin[];
+extern Gfx ssl_dl_pyramid_sand_pathway_end[];
+extern Gfx ssl_dl_pyramid_sand_pathway_front_end[];
 extern Movtex ssl_movtex_tris_pyramid_sand_pathway_floor[];
-extern Gfx    ssl_dl_pyramid_sand_pathway_floor_begin[];
-extern Gfx    ssl_dl_pyramid_sand_pathway_floor_end[];
+extern Gfx ssl_dl_pyramid_sand_pathway_floor_begin[];
+extern Gfx ssl_dl_pyramid_sand_pathway_floor_end[];
 extern Movtex ssl_movtex_tris_pyramid_sand_pathway_side[];
-extern Gfx    ssl_dl_pyramid_sand_pathway_side_end[];
+extern Gfx ssl_dl_pyramid_sand_pathway_side_end[];
 extern Movtex bitfs_movtex_tris_lava_first_section[];
-extern Gfx    bitfs_dl_lava_sections[];
+extern Gfx bitfs_dl_lava_sections[];
 extern Movtex bitfs_movtex_tris_lava_second_section[];
 extern Movtex bitfs_movtex_tris_lava_floor[];
-extern Gfx    bitfs_dl_lava_floor[];
+extern Gfx bitfs_dl_lava_floor[];
 extern Movtex lll_movtex_tris_lava_floor[];
-extern Gfx    lll_dl_lava_floor[];
+extern Gfx lll_dl_lava_floor[];
 extern Movtex lll_movtex_tris_lavafall_volcano[];
-extern Gfx    lll_dl_lavafall_volcano[];
+extern Gfx lll_dl_lavafall_volcano[];
 extern Movtex cotmc_movtex_tris_water[];
-extern Gfx    cotmc_dl_water_begin[];
-extern Gfx    cotmc_dl_water_end[];
-extern Gfx    cotmc_dl_water[];
+extern Gfx cotmc_dl_water_begin[];
+extern Gfx cotmc_dl_water_end[];
+extern Gfx cotmc_dl_water[];
 extern Movtex ttm_movtex_tris_begin_waterfall[];
-extern Gfx    ttm_dl_waterfall[];
+extern Gfx ttm_dl_waterfall[];
 extern Movtex ttm_movtex_tris_end_waterfall[];
 extern Movtex ttm_movtex_tris_begin_puddle_waterfall[];
-extern Gfx    ttm_dl_bottom_waterfall[];
+extern Gfx ttm_dl_bottom_waterfall[];
 extern Movtex ttm_movtex_tris_end_puddle_waterfall[];
 extern Movtex ttm_movtex_tris_puddle_waterfall[];
-extern Gfx    ttm_dl_puddle_waterfall[];
+extern Gfx ttm_dl_puddle_waterfall[];
 extern Movtex ssl_movtex_tris_pyramid_quicksand[];
-extern Gfx    ssl_dl_quicksand_begin[];
-extern Gfx    ssl_dl_quicksand_end[];
-extern Gfx    ssl_dl_pyramid_quicksand[];
+extern Gfx ssl_dl_quicksand_begin[];
+extern Gfx ssl_dl_quicksand_end[];
+extern Gfx ssl_dl_pyramid_quicksand[];
 extern Movtex ssl_movtex_tris_pyramid_corners_quicksand[];
-extern Gfx    ssl_dl_pyramid_corners_quicksand[];
+extern Gfx ssl_dl_pyramid_corners_quicksand[];
 extern Movtex ssl_movtex_tris_sides_quicksand[];
-extern Gfx    ssl_dl_sides_quicksand[];
+extern Gfx ssl_dl_sides_quicksand[];
 extern Movtex ttc_movtex_tris_big_surface_treadmill[];
-extern Gfx    ttc_dl_surface_treadmill_begin[];
-extern Gfx    ttc_dl_surface_treadmill_end[];
-extern Gfx    ttc_dl_surface_treadmill[];
+extern Gfx ttc_dl_surface_treadmill_begin[];
+extern Gfx ttc_dl_surface_treadmill_end[];
+extern Gfx ttc_dl_surface_treadmill[];
 extern Movtex ttc_movtex_tris_small_surface_treadmill[];
 extern Movtex ssl_movtex_tris_quicksand_pit[];
-extern Gfx    ssl_dl_quicksand_pit_begin[];
-extern Gfx    ssl_dl_quicksand_pit_end[];
-extern Gfx    ssl_dl_quicksand_pit[];
+extern Gfx ssl_dl_quicksand_pit_begin[];
+extern Gfx ssl_dl_quicksand_pit_end[];
+extern Gfx ssl_dl_quicksand_pit[];
 extern Movtex ssl_movtex_tris_pyramid_quicksand_pit[];
-extern Gfx    ssl_dl_pyramid_quicksand_pit_begin[];
-extern Gfx    ssl_dl_pyramid_quicksand_pit_end[];
+extern Gfx ssl_dl_pyramid_quicksand_pit_begin[];
+extern Gfx ssl_dl_pyramid_quicksand_pit_end[];
 
 /**
  * MovtexObjects that have no color attributes per vertex (though the mesh
@@ -200,6 +197,8 @@ extern Gfx    ssl_dl_pyramid_quicksand_pit_end[];
  */
 extern Movtex castle_secret_lobby_water_vertices[];
 extern Gfx castle_secret_lobby_water_triangles[];
+extern Movtex castle_secret_lobby_water_second_vertices[];
+extern Gfx castle_secret_lobby_water_second_triangles[];
 extern Movtex castle_secret_lobby_mist_vertices[];
 extern Gfx castle_secret_lobby_mist_triangles[];
 
@@ -207,6 +206,9 @@ struct MovtexObject gMovtexNonColored[] = {
     { INSIDE_CASTLE_MOVTEX_SECRET_LOBBY_WATER, TEXTURE_WATER, 9, castle_secret_lobby_water_vertices,
       dl_waterbox_rgba16_begin, dl_waterbox_end, castle_secret_lobby_water_triangles, 210, 220, 235,
       110, LAYER_TRANSPARENT },
+    { INSIDE_CASTLE_MOVTEX_SECRET_LOBBY_WATER_SECOND, TEXTURE_WATER, 9,
+      castle_secret_lobby_water_second_vertices, dl_waterbox_rgba16_begin, dl_waterbox_end,
+      castle_secret_lobby_water_second_triangles, 210, 220, 235, 110, LAYER_TRANSPARENT },
     { INSIDE_CASTLE_MOVTEX_SECRET_LOBBY_MIST, TEXTURE_MIST, 16, castle_secret_lobby_mist_vertices,
       dl_waterbox_ia16_begin, dl_waterbox_end, castle_secret_lobby_mist_triangles, 255, 255, 255, 50,
       LAYER_TRANSPARENT },
@@ -278,21 +280,35 @@ struct MovtexObject gMovtexNonColored[] = {
  * MovtexObjects that have color attributes per vertex.
  */
 struct MovtexObject gMovtexColored[] = {
-    { MOVTEX_SSL_PYRAMID_SIDE,           TEX_QUICKSAND_SSL,    12, ssl_movtex_tris_pyramid_quicksand,          ssl_dl_quicksand_begin,                  ssl_dl_quicksand_end,                  ssl_dl_pyramid_quicksand,              0xff, 0xff, 0xff, 0xff, LAYER_OPAQUE            },
-    { MOVTEX_SSL_PYRAMID_CORNER,         TEX_QUICKSAND_SSL,    16, ssl_movtex_tris_pyramid_corners_quicksand,  ssl_dl_quicksand_begin,                  ssl_dl_quicksand_end,                  ssl_dl_pyramid_corners_quicksand,      0xff, 0xff, 0xff, 0xff, LAYER_OPAQUE            },
-    { MOVTEX_SSL_COURSE_EDGE,            TEX_QUICKSAND_SSL,    15, ssl_movtex_tris_sides_quicksand,            ssl_dl_quicksand_begin,                  ssl_dl_quicksand_end,                  ssl_dl_sides_quicksand,                0xff, 0xff, 0xff, 0xff, LAYER_OPAQUE            },
-    { MOVTEX_TREADMILL_BIG,              TEX_YELLOW_TRI_TTC,   12, ttc_movtex_tris_big_surface_treadmill,      ttc_dl_surface_treadmill_begin,          ttc_dl_surface_treadmill_end,          ttc_dl_surface_treadmill,              0xff, 0xff, 0xff, 0xff, LAYER_OPAQUE            },
-    { MOVTEX_TREADMILL_SMALL,            TEX_YELLOW_TRI_TTC,   12, ttc_movtex_tris_small_surface_treadmill,    ttc_dl_surface_treadmill_begin,          ttc_dl_surface_treadmill_end,          ttc_dl_surface_treadmill,              0xff, 0xff, 0xff, 0xff, LAYER_OPAQUE            },
-    { 0x00000000,                        TEXTURE_WATER,         0, NULL,                                       NULL,                                    NULL,                                  NULL,                                  0x00, 0x00, 0x00, 0x00, LAYER_FORCE             },
+    { MOVTEX_SSL_PYRAMID_SIDE, TEX_QUICKSAND_SSL, 12, ssl_movtex_tris_pyramid_quicksand,
+      ssl_dl_quicksand_begin, ssl_dl_quicksand_end, ssl_dl_pyramid_quicksand, 0xff, 0xff, 0xff, 0xff,
+      LAYER_OPAQUE },
+    { MOVTEX_SSL_PYRAMID_CORNER, TEX_QUICKSAND_SSL, 16, ssl_movtex_tris_pyramid_corners_quicksand,
+      ssl_dl_quicksand_begin, ssl_dl_quicksand_end, ssl_dl_pyramid_corners_quicksand, 0xff, 0xff, 0xff,
+      0xff, LAYER_OPAQUE },
+    { MOVTEX_SSL_COURSE_EDGE, TEX_QUICKSAND_SSL, 15, ssl_movtex_tris_sides_quicksand,
+      ssl_dl_quicksand_begin, ssl_dl_quicksand_end, ssl_dl_sides_quicksand, 0xff, 0xff, 0xff, 0xff,
+      LAYER_OPAQUE },
+    { MOVTEX_TREADMILL_BIG, TEX_YELLOW_TRI_TTC, 12, ttc_movtex_tris_big_surface_treadmill,
+      ttc_dl_surface_treadmill_begin, ttc_dl_surface_treadmill_end, ttc_dl_surface_treadmill, 0xff,
+      0xff, 0xff, 0xff, LAYER_OPAQUE },
+    { MOVTEX_TREADMILL_SMALL, TEX_YELLOW_TRI_TTC, 12, ttc_movtex_tris_small_surface_treadmill,
+      ttc_dl_surface_treadmill_begin, ttc_dl_surface_treadmill_end, ttc_dl_surface_treadmill, 0xff,
+      0xff, 0xff, 0xff, LAYER_OPAQUE },
+    { 0x00000000, TEXTURE_WATER, 0, NULL, NULL, NULL, NULL, 0x00, 0x00, 0x00, 0x00, LAYER_FORCE },
 };
 
 /**
  * Treated identically to gMovtexColored.
  */
 struct MovtexObject gMovtexColored2[] = {
-    { MOVTEX_SSL_SAND_PIT_OUTSIDE,       TEX_QUICKSAND_SSL,     8, ssl_movtex_tris_quicksand_pit,              ssl_dl_quicksand_pit_begin,              ssl_dl_quicksand_pit_end,              ssl_dl_quicksand_pit,                  0xff, 0xff, 0xff, 0xff, LAYER_OPAQUE            },
-    { MOVTEX_SSL_SAND_PIT_PYRAMID,       TEX_PYRAMID_SAND_SSL,  8, ssl_movtex_tris_pyramid_quicksand_pit,      ssl_dl_pyramid_quicksand_pit_begin,      ssl_dl_pyramid_quicksand_pit_end,      ssl_dl_quicksand_pit,                  0xff, 0xff, 0xff, 0xff, LAYER_OPAQUE            },
-    { 0x00000000,                        TEXTURE_WATER,         0, NULL,                                       NULL,                                    NULL,                                  NULL,                                  0x00, 0x00, 0x00, 0x00, LAYER_FORCE             },
+    { MOVTEX_SSL_SAND_PIT_OUTSIDE, TEX_QUICKSAND_SSL, 8, ssl_movtex_tris_quicksand_pit,
+      ssl_dl_quicksand_pit_begin, ssl_dl_quicksand_pit_end, ssl_dl_quicksand_pit, 0xff, 0xff, 0xff,
+      0xff, LAYER_OPAQUE },
+    { MOVTEX_SSL_SAND_PIT_PYRAMID, TEX_PYRAMID_SAND_SSL, 8, ssl_movtex_tris_pyramid_quicksand_pit,
+      ssl_dl_pyramid_quicksand_pit_begin, ssl_dl_pyramid_quicksand_pit_end, ssl_dl_quicksand_pit, 0xff,
+      0xff, 0xff, 0xff, LAYER_OPAQUE },
+    { 0x00000000, TEXTURE_WATER, 0, NULL, NULL, NULL, NULL, 0x00, 0x00, 0x00, 0x00, LAYER_FORCE },
 };
 
 /**
@@ -306,8 +322,7 @@ Gfx *geo_wdw_set_initial_water_level(s32 callContext, UNUSED struct GraphNode *n
     // Why was this global variable needed when they could just check for GEO_CONTEXT_AREA_LOAD?
     if (callContext != GEO_CONTEXT_RENDER) {
         gWdwWaterLevelSet = FALSE;
-    } else if (callContext == GEO_CONTEXT_RENDER && gEnvironmentRegions != NULL
-               && !gWdwWaterLevelSet) {
+    } else if (callContext == GEO_CONTEXT_RENDER && gEnvironmentRegions != NULL && !gWdwWaterLevelSet) {
         if (gPaintingMarioYEntry <= 1382.4f) {
             wdwWaterHeight = 31;
         } else if (gPaintingMarioYEntry >= 1600.0f) {
@@ -444,15 +459,15 @@ Gfx *movtex_gen_from_quad(s16 y, struct MovtexQuad *quad) {
     }
     rot = quad->rot;
     if (rotDir == ROTATE_CLOCKWISE) {
-        movtex_make_quad_vertex(verts, 0, x1, y, z1, rot,  0x0000, scale, alpha);
-        movtex_make_quad_vertex(verts, 1, x2, y, z2, rot,  0x4000, scale, alpha);
+        movtex_make_quad_vertex(verts, 0, x1, y, z1, rot, 0x0000, scale, alpha);
+        movtex_make_quad_vertex(verts, 1, x2, y, z2, rot, 0x4000, scale, alpha);
         movtex_make_quad_vertex(verts, 2, x3, y, z3, rot, -0x8000, scale, alpha);
         movtex_make_quad_vertex(verts, 3, x4, y, z4, rot, -0x4000, scale, alpha);
     } else { // ROTATE_COUNTER_CLOCKWISE
-        movtex_make_quad_vertex(verts, 0, x1, y, z1, rot,  0x0000, scale, alpha);
+        movtex_make_quad_vertex(verts, 0, x1, y, z1, rot, 0x0000, scale, alpha);
         movtex_make_quad_vertex(verts, 1, x2, y, z2, rot, -0x4000, scale, alpha);
         movtex_make_quad_vertex(verts, 2, x3, y, z3, rot, -0x8000, scale, alpha);
-        movtex_make_quad_vertex(verts, 3, x4, y, z4, rot,  0x4000, scale, alpha);
+        movtex_make_quad_vertex(verts, 3, x4, y, z4, rot, 0x4000, scale, alpha);
     }
 
     // Only add commands to change the texture when necessary
@@ -502,25 +517,60 @@ Gfx *movtex_gen_from_quad_array(s16 y, void *quadArrSegmented) {
     return gfxHead;
 }
 
+// Cache ID-to-array links for JRB, where these collections are searched each
+// render. Segmented addresses can be reused by other levels and areas.
+#define MOVTEX_REGION_CACHE_SIZE 16
+struct MovtexRegionCacheEntry {
+    void *collection;
+    void *quadArray;
+    s16 id;
+    s16 levelNum;
+    s16 areaIndex;
+    s16 valid;
+};
+static struct MovtexRegionCacheEntry sMovtexRegionCache[MOVTEX_REGION_CACHE_SIZE];
+
+static void *movtex_find_quad_array(s16 id, void *collectionSegmented) {
+    struct MovtexQuadCollection *collection = segmented_to_virtual(collectionSegmented);
+    if (gCurrLevelNum != LEVEL_JRB) {
+        for (s32 i = 0; collection[i].id != -1; i++) {
+            if (collection[i].id == id) {
+                return collection[i].quadArraySegmented;
+            }
+        }
+        return NULL;
+    }
+
+    u32 slot = (u16) id & (MOVTEX_REGION_CACHE_SIZE - 1);
+    struct MovtexRegionCacheEntry *entry = &sMovtexRegionCache[slot];
+    if (entry->valid && entry->collection == collection && entry->id == id
+        && entry->levelNum == gCurrLevelNum && entry->areaIndex == gCurrAreaIndex) {
+        return entry->quadArray;
+    }
+
+    void *quadArray = NULL;
+    for (s32 i = 0; collection[i].id != -1; i++) {
+        if (collection[i].id == id) {
+            quadArray = collection[i].quadArraySegmented;
+            break;
+        }
+    }
+    entry->collection = collection;
+    entry->quadArray = quadArray;
+    entry->id = id;
+    entry->levelNum = gCurrLevelNum;
+    entry->areaIndex = gCurrAreaIndex;
+    entry->valid = TRUE;
+    return quadArray;
+}
+
 /**
  * Generate the display list for a list of quads by searching through a collection
  * for a given id.
- * id: id of quad array to generate a list for
- * y: height at which the quads are drawn
- * movetexQuadsSegmented: segmented address to the MovtexQuadCollection array
- * that will be searched.
  */
 Gfx *movtex_gen_quads_id(s16 id, s16 y, void *movetexQuadsSegmented) {
-    struct MovtexQuadCollection *collection = segmented_to_virtual(movetexQuadsSegmented);
-    s32 i = 0;
-
-    while (collection[i].id != -1) {
-        if (collection[i].id == id) {
-            return movtex_gen_from_quad_array(y, collection[i].quadArraySegmented);
-        }
-        i++;
-    }
-    return NULL;
+    void *quadArray = movtex_find_quad_array(id, movetexQuadsSegmented);
+    return quadArray == NULL ? NULL : movtex_gen_from_quad_array(y, quadArray);
 }
 
 extern Movtex bbh_movtex_merry_go_round_water_entrance[];
@@ -683,8 +733,9 @@ Gfx *geo_movtex_draw_water_regions(s32 callContext, struct GraphNode *node, UNUS
             waterId = gEnvironmentRegions[i * 6 + 1];
             waterY = gEnvironmentRegions[i * 6 + 6];
             subList = movtex_gen_quads_id(waterId, waterY, quadCollection);
-            if (subList != NULL)
+            if (subList != NULL) {
                 gSPDisplayList(gfx++, VIRTUAL_TO_PHYSICAL(subList));
+            }
         }
         gSPDisplayList(gfx++, dl_waterbox_end);
         gSPEndDisplayList(gfx);
@@ -747,7 +798,8 @@ void movtex_write_vertex_first(Vtx *vtx, s16 *movtexVerts, struct MovtexObject *
  * movtex_write_vertex_first and subsequent vertices use vertex 0 as a base
  * for their texture coordinates.
  */
-void movtex_write_vertex_index(Vtx *verts, s32 index, s16 *movtexVerts, struct MovtexObject *d, s8 attrLayout) {
+void movtex_write_vertex_index(Vtx *verts, s32 index, s16 *movtexVerts, struct MovtexObject *d,
+                               s8 attrLayout) {
     u8 alpha = d->a;
     Vec3s pos;
     s16 baseS, baseT;
@@ -778,7 +830,8 @@ void movtex_write_vertex_index(Vtx *verts, s32 index, s16 *movtexVerts, struct M
             s = baseS + ((offS * 32) * 32U);
             t = baseT + ((offT * 32) * 32U);
             vec3_copy(color, &movtexVerts[entryStart + MOVTEX_ATTR_RGB_INDEX]);
-            make_vertex(verts, index, pos[0], pos[1], pos[2], s, t, color[0], color[1], color[2], alpha);
+            make_vertex(verts, index, pos[0], pos[1], pos[2], s, t, color[0], color[1], color[2],
+                        alpha);
             break;
     }
 }
@@ -829,7 +882,8 @@ Gfx *geo_movtex_draw_nocolor(s32 callContext, struct GraphNode *node, UNUSED Mat
                 SET_GRAPH_NODE_LAYER(asGenerated->fnNode.node.flags, gMovtexNonColored[i].layer);
                 movtexVerts = segmented_to_virtual(gMovtexNonColored[i].movtexVerts);
                 update_moving_texture_offset(movtexVerts, MOVTEX_ATTR_NOCOLOR_S);
-                gfx = movtex_gen_list(movtexVerts, &gMovtexNonColored[i], MOVTEX_LAYOUT_NOCOLOR); // no perVertex colors
+                gfx = movtex_gen_list(movtexVerts, &gMovtexNonColored[i],
+                                      MOVTEX_LAYOUT_NOCOLOR); // no perVertex colors
                 break;
             }
             i++;

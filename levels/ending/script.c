@@ -18,7 +18,7 @@
 
 static const LevelScript level_ending_display[] = {
     INIT_LEVEL(),
-    LOAD_LEVEL_DATA(ending),
+    CALL(0, lvl_load_ending_art),
     ALLOC_LEVEL_POOL(),
 
     AREA(/*index*/ 1, ending_geo_area_1),

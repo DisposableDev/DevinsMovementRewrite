@@ -4,12 +4,20 @@
 
 // 0x0302A6F0
 ALIGNED8 static const Texture star_seg3_texture_0302A6F0[] = {
-#include "actors/star/star_surface.rgba16.inc.c"
+#include "actors/star/star_surface.rgba16.lossless_ci8.inc.c"
+};
+
+ALIGNED8 static const Texture star_seg3_texture_0302A6F0_tlut[] = {
+#include "actors/star/star_surface.rgba16.lossless_ci8.pal"
 };
 
 // 0x0302AEF0
 ALIGNED8 static const Texture star_seg3_texture_0302AEF0[] = {
-#include "actors/star/star_eye.rgba16.inc.c"
+#include "actors/star/star_eye.rgba16.lossless_ci8.inc.c"
+};
+
+ALIGNED8 static const Texture star_seg3_texture_0302AEF0_tlut[] = {
+#include "actors/star/star_eye.rgba16.lossless_ci8.pal"
 };
 
 // 0x0302B6F0
@@ -52,11 +60,16 @@ const Gfx star_seg3_dl_body[] = {
     gsSPSetGeometryMode(G_TEXTURE_GEN),
     gsDPSetEnvColor(255, 255, 255, 255),
     gsDPSetCombineMode(G_CC_DECALFADE, G_CC_DECALFADE),
-    gsDPLoadTextureBlock(star_seg3_texture_0302A6F0, G_IM_FMT_RGBA, G_IM_SIZ_16b, 32, 32, 0, G_TX_WRAP | G_TX_NOMIRROR, G_TX_WRAP | G_TX_NOMIRROR, 5, 5, G_TX_NOLOD, G_TX_NOLOD),
+    gsDPPipeSync(),
+    gsDPLoadTLUT_pal256(star_seg3_texture_0302A6F0_tlut),
+    gsDPSetTextureLUT(G_TT_RGBA16),
+    gsDPLoadTextureBlock(star_seg3_texture_0302A6F0, G_IM_FMT_CI, G_IM_SIZ_8b, 32, 32, 0, G_TX_WRAP | G_TX_NOMIRROR, G_TX_WRAP | G_TX_NOMIRROR, 5, 5, G_TX_NOLOD, G_TX_NOLOD),
     gsSPTexture(0x07C0, 0x07C0, 0, G_TX_RENDERTILE, G_ON),
     gsSPDisplayList(star_seg3_sub_dl_body),
     gsDPPipeSync(),
     gsSPTexture(0x07C0, 0x07C0, 0, G_TX_RENDERTILE, G_OFF),
+    gsDPPipeSync(),
+    gsDPSetTextureLUT(G_TT_NONE),
     gsSPClearGeometryMode(G_TEXTURE_GEN),
     gsDPSetEnvColor(255, 255, 255, 255),
     gsDPSetCombineMode(G_CC_SHADE, G_CC_SHADE),
@@ -79,14 +92,19 @@ static const Vtx star_seg3_vertex_eyes[] = {
 
 // 0x0302B9C0 - 0x0302BA18
 const Gfx star_seg3_sub_dl_eyes[] = {
-    gsDPSetTextureImage(G_IM_FMT_RGBA, G_IM_SIZ_16b, 1, star_seg3_texture_0302AEF0),
-    gsDPLoadSync(),
-    gsDPLoadBlock(G_TX_LOADTILE, 0, 0, 32 * 32 - 1, CALC_DXT(32, G_IM_SIZ_16b_BYTES)),
+    gsDPPipeSync(),
+    gsDPLoadTLUT_pal256(star_seg3_texture_0302AEF0_tlut),
+    gsDPSetTextureLUT(G_TT_RGBA16),
+    gsDPLoadTextureBlock(star_seg3_texture_0302AEF0, G_IM_FMT_CI, G_IM_SIZ_8b, 32, 32, 0, G_TX_CLAMP, G_TX_CLAMP, 5, 5, G_TX_NOLOD, G_TX_NOLOD),
     gsSPLightColor(LIGHT_1, 0xffffffff),
     gsSPLightColor(LIGHT_2, 0x3f3f3fff),
     gsSPVertex(star_seg3_vertex_eyes, 10, 0),
     gsSP2Triangles( 0,  1,  2, 0x0,  0,  3,  1, 0x0),
     gsSP2Triangles( 4,  5,  6, 0x0,  7,  8,  9, 0x0),
+    gsDPPipeSync(),
+    gsDPSetTextureLUT(G_TT_NONE),
+    gsDPSetTile(G_IM_FMT_RGBA, G_IM_SIZ_16b, 0, 0, G_TX_LOADTILE, 0, G_TX_WRAP | G_TX_NOMIRROR, G_TX_NOMASK, G_TX_NOLOD, G_TX_WRAP | G_TX_NOMIRROR, G_TX_NOMASK, G_TX_NOLOD),
+    gsDPSetTile(G_IM_FMT_RGBA, G_IM_SIZ_16b, 8, 0, G_TX_RENDERTILE, 0, G_TX_CLAMP, 5, G_TX_NOLOD, G_TX_CLAMP, 5, G_TX_NOLOD),
     gsSPEndDisplayList(),
 };
 

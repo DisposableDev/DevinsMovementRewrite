@@ -55,6 +55,8 @@ __pycache__/
 # Local compilation databases and compiler profiling data
 /compile_commands.json
 *.gcda
+!tools/renderer_profile/rendering_graph_node.gcda
+!tools/math_profile/math_util.gcda
 *.gcno
 *.gcov
 *.profraw
@@ -62,6 +64,7 @@ __pycache__/
 
 # General project-specific ignores
 build/*
+/.aplay/
 /build-gcc16/
 *.dump
 *.mio0
@@ -2173,6 +2176,9 @@ include/config/config_local.h
 # Agent helper bytecode is local, like ordinary tool caches.
 llm/tools/__pycache__/
 llm/tests/__pycache__/
+# Local agent session markers
+/llm/docs/audits/handoff-check/*.lock
+/llm/docs/audits/handoff-check/????????-????-????-????-????????????.json
 
 # Local emulator saves and states; curated .eep/.m64 fixtures remain visible.
 *.eeprom

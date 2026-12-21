@@ -65,7 +65,11 @@ void bhv_hidden_blue_coin_loop(void) {
 
     // Delete the coin once collected
     if (o->oInteractStatus & INT_STATUS_INTERACTED) {
-        spawn_object(o, MODEL_SPARKLES, bhvCoinSparklesSpawnerShort);
+        struct Object *sparkles = try_spawn_particle(o, MODEL_SPARKLES, bhvCoinSparklesSpawnerShort,
+                                                     PARTICLE_PRIORITY_FEEDBACK);
+        if (sparkles != NULL) {
+            sparkles->bowserArenaOwner = o->bowserArenaOwner;
+        }
         obj_mark_for_deletion(o);
     }
 
@@ -121,7 +125,7 @@ void bhv_blue_coin_switch_loop(void) {
                 o->oAction = BLUE_COIN_SWITCH_ACT_TICKING;
 #ifdef BLUE_COIN_SWITCH_RETRY
                 // ???
-                o->oVelY    = 0.0f;
+                o->oVelY = 0.0f;
                 o->oGravity = 0.0f;
 #else
                 o->oPosY = gMarioObject->oPosY - 40.0f;
@@ -150,17 +154,19 @@ void bhv_blue_coin_switch_loop(void) {
             if (cur_obj_nearest_object_with_behavior(bhvHiddenBlueCoin) == NULL) {
                 spawn_mist_particles_variable(0, 0, 46.0f);
                 obj_mark_for_deletion(o);
-            // Set to BLUE_COIN_SWITCH_ACT_EXTENDING after the coins unload after the 240-frame timer expires.
+                // Set to BLUE_COIN_SWITCH_ACT_EXTENDING after the coins unload after the 240-frame
+                // timer expires.
             } else if (o->oTimer > 240) {
-                o->oAction  = BLUE_COIN_SWITCH_ACT_EXTENDING;
-                o->oVelY    = 16.0f;
-                o->oGravity =  0.0f;
+                o->oAction = BLUE_COIN_SWITCH_ACT_EXTENDING;
+                o->oVelY = 16.0f;
+                o->oGravity = 0.0f;
             }
             load_object_collision_model();
             break;
         case BLUE_COIN_SWITCH_ACT_EXTENDING:
             if (cur_obj_nearest_object_with_behavior(bhvHiddenBlueCoin) == NULL) {
-                // This code can be executed if the last blue coin is collected at the very end of the timer.
+                // This code can be executed if the last blue coin is collected at the very end of the
+                // timer.
                 spawn_mist_particles_variable(0, 0, 46.0f);
                 obj_mark_for_deletion(o);
             } else if (o->oTimer > 3) {
@@ -175,7 +181,8 @@ void bhv_blue_coin_switch_loop(void) {
 #else
             // Delete the switch (which stops the sound) after the last coin is collected,
             // or after the coins unload after the 240-frame timer expires.
-            if ((cur_obj_nearest_object_with_behavior(bhvHiddenBlueCoin) == NULL) || (o->oTimer > 240)) {
+            if ((cur_obj_nearest_object_with_behavior(bhvHiddenBlueCoin) == NULL)
+                || (o->oTimer > 240)) {
                 obj_mark_for_deletion(o);
             }
 #endif

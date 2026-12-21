@@ -14,9 +14,9 @@ void bhv_piranha_particle_loop(void) {
 void mr_i_piranha_particle_act_move(void) {
 #ifdef MR_I_PITCH_SHOOTING
     // Take pitch into account
-    o->oVelX = (o->oForwardVel *  coss(o->oMoveAnglePitch) * sins(o->oMoveAngleYaw));
-    o->oVelY = (o->oForwardVel * -sins(o->oMoveAnglePitch)                         );
-    o->oVelZ = (o->oForwardVel *  coss(o->oMoveAnglePitch) * coss(o->oMoveAngleYaw));
+    o->oVelX = (o->oForwardVel * coss(o->oMoveAnglePitch) * sins(o->oMoveAngleYaw));
+    o->oVelY = (o->oForwardVel * -sins(o->oMoveAnglePitch));
+    o->oVelZ = (o->oForwardVel * coss(o->oMoveAnglePitch) * coss(o->oMoveAngleYaw));
     vec3f_add(&o->oPosVec, &o->oVelVec);
 #endif
 
@@ -60,9 +60,9 @@ void spawn_mr_i_particle(void) {
     struct Object *particle = spawn_object(o, MODEL_PURPLE_MARBLE, bhvMrIParticle);
 #ifdef MR_I_PITCH_SHOOTING
     // Take pitch into account
-    particle->oPosX += (90.0f * yScale) *  coss(o->oMoveAnglePitch) * sins(o->oMoveAngleYaw);
+    particle->oPosX += (90.0f * yScale) * coss(o->oMoveAnglePitch) * sins(o->oMoveAngleYaw);
     particle->oPosY += (90.0f * yScale) * -sins(o->oMoveAnglePitch) + (50.0f * yScale);
-    particle->oPosZ += (90.0f * yScale) *  coss(o->oMoveAnglePitch) * coss(o->oMoveAngleYaw);
+    particle->oPosZ += (90.0f * yScale) * coss(o->oMoveAnglePitch) * coss(o->oMoveAngleYaw);
 #else
     particle->oPosY += 50.0f * yScale;
     particle->oPosX += sins(o->oMoveAngleYaw) * 90.0f * yScale;
@@ -118,11 +118,11 @@ void mr_i_body_act_spin_death(void) {
             cur_obj_play_sound_2(SOUND_OBJ_MRI_DEATH);
         }
 
-        f32 shakeY = (f32)(o->oTimer - 63) / 32;
+        f32 shakeY = (f32) (o->oTimer - 63) / 32;
         o->oMoveAngleYaw += direction * coss(0x4000 * spinAmount);
         o->oMoveAnglePitch = (1.0f - coss(0x4000 * spinAmount)) * -0x4000;
 
-        cur_obj_shake_y((s32)((1.0f - shakeY) * 4)); // trucating the f32?
+        cur_obj_shake_y((s32) ((1.0f - shakeY) * 4)); // trucating the f32?
         f32 baseScale = coss(0x4000 * shakeY) * 0.4f + 0.6f;
         cur_obj_scale(baseScale * scaleModifier);
     } else if (o->oTimer < 104) {
@@ -153,7 +153,25 @@ void mr_i_body_act_spin_death(void) {
     }
 }
 
+static s32 mr_i_mario_can_be_targeted(void) {
+    if (mario_is_using_door()) {
+        return FALSE;
+    }
+    if (o->oBehParams2ndByte != MR_I_BP_LARGE_WITH_STAR) {
+        return TRUE;
+    }
+    // Roomed rendering also enables objects across the doorway.
+    return o->oRoom > 0
+           && get_room_at_pos(gMarioObject->oPosX, gMarioObject->oPosY, gMarioObject->oPosZ)
+                  == o->oRoom;
+}
+
 void mr_i_body_act_looking_at_mario(void) {
+    if (!mr_i_mario_can_be_targeted()) {
+        o->oAction = MR_I_BODY_ACT_IDLE;
+        o->oMrIBlinking = FALSE;
+        return;
+    }
     s16 startYaw = o->oMoveAngleYaw;
 
     if (o->oTimer == 0) {
@@ -162,7 +180,7 @@ void mr_i_body_act_looking_at_mario(void) {
         } else {
             o->oMrISpinAngle = 120;
         }
-        o->oMrISpinAmount    = 0;
+        o->oMrISpinAmount = 0;
         o->oMrISpinDirection = 0;
         o->oMrIParticleTimer = 0;
     }
@@ -170,7 +188,7 @@ void mr_i_body_act_looking_at_mario(void) {
     obj_turn_toward_object(o, gMarioObject, O_MOVE_ANGLE_YAW_INDEX, 0x1000);
     obj_turn_toward_object(o, gMarioObject, O_MOVE_ANGLE_PITCH_INDEX, 0x400);
 
-    s16 dYaw = startYaw - (s16)(o->oMoveAngleYaw);
+    s16 dYaw = startYaw - (s16) (o->oMoveAngleYaw);
 
     if (!dYaw) {
         o->oMrISpinAmount = 0;
@@ -195,8 +213,6 @@ void mr_i_body_act_looking_at_mario(void) {
         o->oMrISpinAngle = 120;
     }
     if (o->oMrISpinAmount > (1 << 16)) {
-        player_stats_attack(o, ATTACK_NONE);
-        player_stats_enemy_defeated(o);
         o->oAction = MR_I_BODY_ACT_SPIN_DEATH;
     }
 
@@ -215,32 +231,42 @@ void mr_i_body_act_looking_at_mario(void) {
         if (o->oMrIParticleTimer == o->oMrIParticleTimerTarget + 20) {
             spawn_mr_i_particle();
             o->oMrIParticleTimer = 0;
-            o->oMrIParticleTimerTarget = (s32)(random_float() * 50.0f + 50.0f);
+            o->oMrIParticleTimerTarget = 50 + (s32) rng_bounded(RNG_ENEMY, 50);
         }
         o->oMrIParticleTimer++;
     } else {
         o->oMrIParticleTimer = 0;
-        o->oMrIParticleTimerTarget = (s32)(random_float() * 50.0f + 50.0f);
+        o->oMrIParticleTimerTarget = 50 + (s32) rng_bounded(RNG_ENEMY, 50);
     }
 
     if (o->oDistanceToMario > 800.0f) {
         o->oAction = MR_I_BODY_ACT_IDLE;
     }
+    if (o->oAction == MR_I_BODY_ACT_SPIN_DEATH) {
+        player_stats_attack(o, ATTACK_NONE);
+        player_stats_enemy_damaged(o);
+        player_stats_enemy_defeated(o);
+    }
 }
 
 void mr_i_body_act_idle(void) {
-    s16 angleToMario = obj_angle_to_object(o, gMarioObject);
-    s16 angleDiffMoveYawToMario        = abs_angle_diff(o->oMoveAngleYaw, angleToMario);
-    s16 angleDiffMoveYawToMarioFaceYaw = abs_angle_diff(o->oMoveAngleYaw, gMarioObject->oFaceAngleYaw);
-
     if (o->oTimer == 0) {
         cur_obj_become_tangible();
         o->oMoveAnglePitch = 0;
         o->oMrIParticleTimer = 30;
-        o->oMrIParticleTimerTarget = random_float() * 20.0f;
+        o->oMrIParticleTimerTarget = rng_bounded(RNG_ENEMY, 20);
         o->oAngleVelYaw = o->oMrIParticleTimerTarget & 0x1 ? -256 : 256;
     }
 
+    if (!mr_i_mario_can_be_targeted()) {
+        o->oMoveAngleYaw += o->oAngleVelYaw;
+        o->oMrIParticleTimer = 30;
+        return;
+    }
+
+    s16 angleToMario = obj_angle_to_object(o, gMarioObject);
+    s16 angleDiffMoveYawToMario = abs_angle_diff(o->oMoveAngleYaw, angleToMario);
+    s16 angleDiffMoveYawToMarioFaceYaw = abs_angle_diff(o->oMoveAngleYaw, gMarioObject->oFaceAngleYaw);
     if (o->oDistanceToMario < 700.0f) {
         o->oAction = MR_I_BODY_ACT_LOOKING_AT_MARIO;
     } else if (angleDiffMoveYawToMario < 1024 && angleDiffMoveYawToMarioFaceYaw > 0x4000) {
@@ -256,7 +282,7 @@ void mr_i_body_act_idle(void) {
 
     if (o->oMrIParticleTimer > o->oMrIParticleTimerTarget + 80) {
         o->oMrIParticleTimer = 0;
-        o->oMrIParticleTimerTarget = random_float() * 80.0f;
+        o->oMrIParticleTimerTarget = rng_bounded(RNG_ENEMY, 80);
         spawn_mr_i_particle();
     }
 }
@@ -298,10 +324,8 @@ void bhv_mr_i_body_loop(void) {
     obj_set_hitbox(o, &sMrIHitbox);
     cur_obj_call_action_function(sMrIBodyActions);
 
-    if (
-        o->oAction != MR_I_BODY_ACT_SPIN_DEATH
-        && (o->oDistanceToMario > 3000.0f || o->activeFlags & ACTIVE_FLAG_IN_DIFFERENT_ROOM)
-    ) {
+    if (o->oAction != MR_I_BODY_ACT_SPIN_DEATH
+        && (o->oDistanceToMario > 3000.0f || o->activeFlags & ACTIVE_FLAG_IN_DIFFERENT_ROOM)) {
         o->oAction = MR_I_BODY_ACT_FAR_AWAY;
     }
 

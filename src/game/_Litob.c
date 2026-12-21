@@ -4,26 +4,26 @@
 
 #define BUFF_LEN 0x18
 
-static u8 D_80334960[] = "0123456789abcdef";
-static u8 D_80334974[] = "0123456789ABCDEF";
+static const u8 sLowerDigits[] = "0123456789abcdef";
+static const u8 sUpperDigits[] = "0123456789ABCDEF";
 
 void _Litob(printf_struct *args, u8 type) {
     u8 buff[BUFF_LEN];
-    const u8 *num_map;
+    const u8 *num_map = type == 'X' ? sUpperDigits : sLowerDigits;
     s32 base;
     s32 buff_ind;
     u64 num;
     lldiv_t quotrem;
 
-    if (type == 'X') {
-        num_map = D_80334974;
+    if (type == 'o') {
+        base = 8;
+    } else if (type == 'x' || type == 'X') {
+        base = 16;
     } else {
-        num_map = D_80334960;
+        base = 10;
     }
-
-    base = (type == 'o') ? 8 : ((type != 'x' && type != 'X') ? 10 : 16);
     buff_ind = BUFF_LEN;
-    num = args->value.s64;
+    num = args->value.u64;
 
     if ((type == 'd' || type == 'i') && args->value.s64 < 0) {
         num = -num;
@@ -33,11 +33,12 @@ void _Litob(printf_struct *args, u8 type) {
         buff[--buff_ind] = num_map[num % base];
     }
 
-    args->value.s64 = num / base;
+    // One unsigned division puts even the largest u64 in the range of lldiv.
+    s64 quotient = num / base;
 
-    while (args->value.s64 > 0 && buff_ind > 0) {
-        quotrem = lldiv(args->value.s64, base);
-        args->value.s64 = quotrem.quot;
+    while (quotient > 0 && buff_ind > 0) {
+        quotrem = lldiv(quotient, base);
+        quotient = quotrem.quot;
         buff[--buff_ind] = num_map[quotrem.rem];
     }
 

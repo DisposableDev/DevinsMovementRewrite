@@ -11,7 +11,7 @@
 /*======================================================================*/
 #include <ultra64.h>
 
-extern OSPiHandle*		nuPiSramHandle;
+extern OSPiHandle *nuPiSramHandle;
 /*----------------------------------------------------------------------*/
 /*	nuPiReadWriteSram  - DMA transfers data to and from SRAM.	*/
 /*	The message queue is a local variable so it can be used         */
@@ -21,27 +21,26 @@ extern OSPiHandle*		nuPiSramHandle;
 /*		size	      Transfer size. 				*/
 /*	RET:	None							*/
 /*----------------------------------------------------------------------*/
-int nuPiReadWriteSram(u32 addr, void* buf_ptr, u32 size, s32 flag)
-{
-    OSIoMesg	dmaIoMesgBuf;
+int nuPiReadWriteSram(u32 addr, void *buf_ptr, u32 size, s32 flag) {
+    OSIoMesg dmaIoMesgBuf;
     OSMesgQueue dmaMesgQ;
-    OSMesg	dmaMesgBuf;
+    OSMesg dmaMesgBuf;
 
     /* Create the message queue. */
     osCreateMesgQueue(&dmaMesgQ, &dmaMesgBuf, 1);
 
-    dmaIoMesgBuf.hdr.pri      = OS_MESG_PRI_NORMAL;
+    dmaIoMesgBuf.hdr.pri = OS_MESG_PRI_NORMAL;
     dmaIoMesgBuf.hdr.retQueue = &dmaMesgQ;
-    dmaIoMesgBuf.dramAddr     = buf_ptr;
-    dmaIoMesgBuf.devAddr      = (u32)addr;
-    dmaIoMesgBuf.size         = size;
+    dmaIoMesgBuf.dramAddr = buf_ptr;
+    dmaIoMesgBuf.devAddr = (u32) addr;
+    dmaIoMesgBuf.size = size;
 
-    if(flag == OS_READ){
-	/* Make CPU cache invalid */
-	osInvalDCache((void*)buf_ptr, (s32)size);
+    if (flag == OS_READ) {
+        /* Make CPU cache invalid */
+        osInvalDCache((void *) buf_ptr, (s32) size);
     } else {
-	/* Write back */
-	osWritebackDCache((void*)buf_ptr, (s32)size);
+        /* Write back */
+        osWritebackDCache((void *) buf_ptr, (s32) size);
     }
     s32 status = osEPiStartDma(nuPiSramHandle, &dmaIoMesgBuf, flag);
     if (status != 0) {
@@ -49,7 +48,6 @@ int nuPiReadWriteSram(u32 addr, void* buf_ptr, u32 size, s32 flag)
     }
 
     /* Wait for the end */
-    (void)osRecvMesg(&dmaMesgQ, &dmaMesgBuf, OS_MESG_BLOCK);
+    (void) osRecvMesg(&dmaMesgQ, &dmaMesgBuf, OS_MESG_BLOCK);
     return 0;
 }
-

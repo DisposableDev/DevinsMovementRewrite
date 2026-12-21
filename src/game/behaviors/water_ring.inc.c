@@ -11,9 +11,9 @@ f32 water_ring_calc_mario_dist(void) {
 
 void water_ring_init(void) {
     cur_obj_init_animation(WATER_RING_ANIM_WOBBLE);
-    o->oWaterRingScalePhaseX = (s32)(random_float() * 4096.0f) + 0x1000;
-    o->oWaterRingScalePhaseY = (s32)(random_float() * 4096.0f) + 0x1000;
-    o->oWaterRingScalePhaseZ = (s32)(random_float() * 4096.0f) + 0x1000;
+    o->oWaterRingScalePhaseX = (s32) (random_float() * 4096.0f) + 0x1000;
+    o->oWaterRingScalePhaseY = (s32) (random_float() * 4096.0f) + 0x1000;
+    o->oWaterRingScalePhaseZ = (s32) (random_float() * 4096.0f) + 0x1000;
 
 #ifndef FIX_WATER_RINGS
     //! This normal calculation assumes a facing yaw of 0, which is not the case
@@ -49,9 +49,8 @@ void water_ring_check_collection(UNUSED f32 avgScale, struct Object *ringManager
     f32 marioDistInFront = water_ring_calc_mario_dist();
 
     if (!is_point_close_to_object(o, gMarioObject->header.gfx.pos[0],
-                                     gMarioObject->header.gfx.pos[1] + 80.0f,
-                                     gMarioObject->header.gfx.pos[2],
-                                     (avgScale + 0.2f) * 120.0f)) {
+                                  gMarioObject->header.gfx.pos[1] + 80.0f,
+                                  gMarioObject->header.gfx.pos[2], (avgScale + 0.2f) * 120.0f)) {
         o->oWaterRingMarioDistInFront = marioDistInFront;
         return;
     }
@@ -67,8 +66,8 @@ void water_ring_check_collection(UNUSED f32 avgScale, struct Object *ringManager
                 if (ringSpawner->oWaterRingSpawnerRingsCollected < 6) {
                     spawn_orange_number(ringSpawner->oWaterRingSpawnerRingsCollected, 0, -40, 0);
                     play_sound(SOUND_MENU_COLLECT_SECRET
-                                + (((u8) ringSpawner->oWaterRingSpawnerRingsCollected - 1) << 16),
-                                gGlobalSoundSource);
+                                   + (((u8) ringSpawner->oWaterRingSpawnerRingsCollected - 1) << 16),
+                               gGlobalSoundSource);
                 }
                 ringManager->oWaterRingMgrLastRingCollected = o->oWaterRingIndex;
             } else {
@@ -162,11 +161,8 @@ void water_ring_spawner_act_inactive(void) {
         o->oTimer = 0;
     }
 
-    if ((o->oTimer ==   0)
-     || (o->oTimer ==  50)
-     || (o->oTimer == 150)
-     || (o->oTimer == 200)
-     || (o->oTimer == 250)) {
+    if ((o->oTimer == 0) || (o->oTimer == 50) || (o->oTimer == 150) || (o->oTimer == 200)
+        || (o->oTimer == 250)) {
         struct Object *waterRing = spawn_object(o, MODEL_WATER_RING, bhvJetStreamWaterRing);
         waterRing->oWaterRingIndex = o->oWaterRingMgrNextRingIndex;
         o->oWaterRingMgrNextRingIndex++;

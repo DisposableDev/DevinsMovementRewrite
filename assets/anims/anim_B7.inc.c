@@ -3,7 +3,7 @@ static const struct Animation anim_B7[] = {
     189,
     0,
     0,
-    0x28,
+    0x25,
     ANIMINDEX_NUMPARTS(anim_B7_indices),
     anim_B7_values,
     anim_B7_indices,

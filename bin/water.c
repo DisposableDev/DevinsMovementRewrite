@@ -50,7 +50,11 @@ ALIGNED8 const Texture water_09006800[] = {
 
 // 0x09007800
 ALIGNED8 const Texture water_09007800[] = {
-#include "textures/water/jrb_textures.07800.rgba16.inc.c"
+#include "textures/water/jrb_textures.07800.rgba16.lossless_ci8.inc.c"
+};
+
+ALIGNED8 const Texture water_09007800_tlut[] = {
+#include "textures/water/jrb_textures.07800.rgba16.lossless_ci8.pal"
 };
 
 // 0x09008800

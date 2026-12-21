@@ -3,7 +3,7 @@
 static void bouncing_fireball_trail_loop(void) {
     if (o->oTimer == 0) {
         if (o->oAction == 0) {
-            // Keep the native random draw so subsequent hazards spawn on time.
+            // Vary the trail sprite independently of the spawner cooldown.
             o->oAnimState = random_float() * 10.0f;
             o->oVelY = 30.0f;
         } else {
@@ -37,6 +37,10 @@ static void bouncing_fireball_trail_loop(void) {
 }
 
 void bhv_bouncing_fireball_flame_loop(void) {
+    if (o->activeFlags == ACTIVE_FLAG_DEACTIVATED) {
+        return;
+    }
+
     o->activeFlags |= ACTIVE_FLAG_IGNORE_ENV_BOXES;
     if (o->oBouncingFireballIsTrail) {
         bouncing_fireball_trail_loop();
@@ -64,7 +68,7 @@ void bhv_bouncing_fireball_flame_loop(void) {
             }
 
             if (o->oMoveFlags
-                & (OBJ_MOVE_ON_GROUND | OBJ_MOVE_AT_WATER_SURFACE | OBJ_MOVE_UNDERWATER_ON_GROUND)
+                    & (OBJ_MOVE_ON_GROUND | OBJ_MOVE_AT_WATER_SURFACE | OBJ_MOVE_UNDERWATER_ON_GROUND)
                 && o->oTimer > 100) {
                 obj_mark_for_deletion(o);
             }
@@ -109,7 +113,7 @@ void bhv_bouncing_fireball_spawner_loop(void) {
 
         case 2:
             if (o->oTimer == 0) {
-                o->oBouncingFireBallSpawnerRandomCooldown = random_float() * 100.0f;
+                o->oBouncingFireBallSpawnerRandomCooldown = rng_bounded(RNG_ENVIRONMENT, 100);
             }
             if (o->oBouncingFireBallSpawnerRandomCooldown + 100 < o->oTimer) {
                 o->oAction = 0;

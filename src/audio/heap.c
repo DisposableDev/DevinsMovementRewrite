@@ -8,10 +8,37 @@
 #include "effects.h"
 #include "external.h"
 #include "game/emutest.h"
+#include "game/main.h"
 #include "game/puppyprint.h"
 #include "game/debug.h"
 #include "debugger/assert.h"
 #include "string.h"
+
+#if defined(VERSION_US) || defined(VERSION_JP)
+#if !AUDIO_LINEAR_ENVELOPES
+static void configure_volume_ramps(s32 target);
+#endif
+
+// At 50 Hz, 30 kHz leaves room for the 16-sample correction inside the
+// 640-sample AI buffers. Both rates use four synthesis updates per retrace.
+void audio_set_video_rate(s32 pal50) {
+    gAiFrequency = osAiSetFrequency(pal50 ? 30000 : gAudioSessionSettings.frequency);
+    gAiFrequencyScale = 32000.0f / (f32) gAiFrequency;
+    gSamplesPerFrameTarget = ALIGN16(gAiFrequency / (pal50 ? 50 : 60));
+    gMinAiBufferLength = gSamplesPerFrameTarget - 0x10;
+    gAudioUpdatesPerFrame = gSamplesPerFrameTarget / 160 + 1;
+#if !AUDIO_LINEAR_ENVELOPES
+    configure_volume_ramps(gSamplesPerFrameTarget);
+#endif
+#ifdef VERSION_JP
+    gTempoInternalToExternal = gAudioUpdatesPerFrame * (pal50 ? 3000 : 3600) / gTatumsPerBeat;
+#else
+    // Use the PAL retrace duration for music while gameplay stays frame-based.
+    f32 retraceMs = pal50 ? 1000.0f / get_vi_refresh_rate() : 16.713f;
+    gTempoInternalToExternal = (u32) (gAudioUpdatesPerFrame * 2880000.0f / gTatumsPerBeat / retraceMs);
+#endif
+}
+#endif
 
 struct PoolSplit {
     u32 wantSeq;
@@ -47,8 +74,26 @@ struct SoundMultiPool gBankLoadedPool;
 #ifdef VERSION_SH
 struct SoundMultiPool gUnusedLoadedPool;
 struct Unk1Pool gUnkPool1;
-struct UnkPool gUnkPool2;
-struct UnkPool gUnkPool3;
+
+struct SampleCacheEntry {
+    s8 used;
+    s8 medium;
+    u8 bankId;
+    u32 pad;
+    u8 *cachedAddr;
+    u8 *originalAddr;
+    u32 size;
+};
+
+struct SampleCache {
+    /*0x00*/ struct SoundAllocPool pool;
+    /*0x10*/ struct SampleCacheEntry entries[64];
+    /*0x510*/ s32 numEntries;
+    /*0x514*/ u32 unk514;
+};
+
+static struct SampleCache sPersistentSamples;
+static struct SampleCache sTemporarySamples;
 #endif
 
 struct PoolSplit sSessionPoolSplit;
@@ -71,17 +116,11 @@ s32 gAudioResetFadeOutFramesLeft;
 extern s32 gMaxAudioCmds;
 
 #ifdef VERSION_SH
-void *get_bank_or_seq_inner(s32 poolIdx, s32 arg1, s32 bankId);
-struct UnkEntry *func_sh_802f1ec4(u32 size);
-void func_sh_802f2158(struct UnkEntry *entry);
-struct UnkEntry *unk_pool2_alloc(u32 size);
-void func_sh_802F2320(struct UnkEntry *entry, struct AudioBankSample *sample);
-void func_sh_802f23ec(void);
-
-void unk_pools_init(u32 size1, u32 size2);
+static void restore_session_samples(void);
+static void unk_pools_init(u32 persistentSize, u32 temporarySize);
 #endif
 
-#if defined(VERSION_EU)
+#if defined(VERSION_EU) || ((defined(VERSION_US) || defined(VERSION_JP)) && !AUDIO_LINEAR_ENVELOPES)
 /**
  * Assuming 'k' in [9, 24],
  * Computes a newton's method step for f(x) = x^k - d
@@ -145,6 +184,7 @@ f64 kth_root(f64 d, s32 k) {
     return root;
 }
 
+#if defined(VERSION_EU)
 void build_vol_rampings_table(s32 UNUSED unused, s32 len) {
     s32 i;
     s32 step;
@@ -157,29 +197,55 @@ void build_vol_rampings_table(s32 UNUSED unused, s32 len) {
             d = 1;
         }
 
-        gLeftVolRampings[0][i]  = kth_root(      d, k - 1);
+        gLeftVolRampings[0][i] = kth_root(d, k - 1);
         gRightVolRampings[0][i] = kth_root(1.0 / d, k - 1) * 65536.0;
-        gLeftVolRampings[1][i]  = kth_root(      d, k);
+        gLeftVolRampings[1][i] = kth_root(d, k);
         gRightVolRampings[1][i] = kth_root(1.0 / d, k) * 65536.0;
-        gLeftVolRampings[2][i]  = kth_root(      d, k + 1);
+        gLeftVolRampings[2][i] = kth_root(d, k + 1);
         gRightVolRampings[2][i] = kth_root(1.0 / d, k + 1) * 65536.0;
     }
 }
+#else
+static void build_volume_ramp(f32 *lhs, f32 *rhs, s32 samples) {
+    for (s32 i = 0; i < (1 << VOL_RAMPING_EXPONENT); i++) {
+        f64 root = kth_root(i << (15 - VOL_RAMPING_EXPONENT), samples / 8);
+        lhs[i] = 65536.0 * root;
+        rhs[i] = 1.0 / root;
+    }
+}
+
+// Reuse the three production tables across rates. Four updates per retrace
+// need only the center length and its two eight-sample neighbors.
+static void configure_volume_ramps(s32 target) {
+    static s32 previous = 544; // Compiled tables cover 128, 136 and 144 samples.
+    if ((previous == 512) != (target == 512)) {
+        build_volume_ramp(gVolRampingLhs144, gVolRampingRhs144, target == 512 ? 120 : 144);
+    }
+    if ((previous == 608) != (target == 608)) {
+        build_volume_ramp(gVolRampingLhs128, gVolRampingRhs128, target == 608 ? 152 : 128);
+        build_volume_ramp(gVolRampingLhs136, gVolRampingRhs136, target == 608 ? 160 : 136);
+    }
+    previous = target;
+}
+#endif
 #endif
 
 void reset_bank_and_seq_load_status(void) {
+    // Zero represents SOUND_LOAD_STATUS_NOT_LOADED in every table.
+    bzero(gBankLoadStatus, sizeof(gBankLoadStatus));
 #ifdef VERSION_SH
-    bzero(&gBankLoadStatus, sizeof(gBankLoadStatus));
-    bzero(&gUnkLoadStatus,  sizeof(gUnkLoadStatus));
-    bzero(&gSeqLoadStatus,  sizeof(gSeqLoadStatus));
-#else
-    bzero(&gBankLoadStatus, sizeof(gBankLoadStatus)); // Setting this array to zero is equivilent to SOUND_LOAD_STATUS_NOT_LOADED
-    bzero(&gSeqLoadStatus,  sizeof(gSeqLoadStatus));  // Same dealio
+    bzero(gUnkLoadStatus, sizeof(gUnkLoadStatus));
 #endif
+    bzero(gSeqLoadStatus, sizeof(gSeqLoadStatus));
 }
 
 void discard_bank(s32 bankId) {
     s32 i;
+
+#if defined(VERSION_US) || defined(VERSION_JP)
+    // Submitted commands still reference ADPCM books and loop state in this bank.
+    audio_wait_for_bank_readers();
+#endif
 
     for (i = 0; i < gMaxSimultaneousNotes; i++) {
         struct Note *note = &gNotes[i];
@@ -197,8 +263,7 @@ void discard_bank(s32 bankId) {
             if (note->priority >= NOTE_PRIORITY_MIN) {
 #endif
 #if defined(VERSION_EU)
-                eu_stubbed_printf_3("Kill Voice %d (ID %d) %d\n", note->waveId,
-                        bankId, note->priority);
+                eu_stubbed_printf_3("Kill Voice %d (ID %d) %d\n", note->waveId, bankId, note->priority);
 #endif
                 eu_stubbed_printf_0("Warning: Running Sequence's data disappear!\n");
                 note->parentLayer->enabled = FALSE; // is 0x48, should be 0x44
@@ -225,49 +290,32 @@ void discard_sequence(s32 seqId) {
     }
 }
 
-void *soundAlloc(struct SoundAllocPool *pool, u32 size) {
-#if defined(VERSION_EU) || defined(VERSION_SH)
-    u8 *start;
-    u32 alignedSize = ALIGN16(size);
-
-    start = pool->cur;
-    if (start + alignedSize <= pool->start + pool->size) {
-        bzero(start, alignedSize);
-        pool->cur += alignedSize;
-    } else {
-        eu_stubbed_printf_1("Heap OverFlow : Not Allocate %d!\n", size);
-        return NULL;
-    }
-    pool->numAllocatedEntries++;
-    return start;
-#else
-    u32 alignedSize = ALIGN16(size);
-
+static u8 *reserve_audio_bytes(struct SoundAllocPool *pool, u32 size) {
     u8 *start = pool->cur;
-    if ((start + alignedSize <= pool->size + pool->start)) {
-        bzero(start, alignedSize);
-        pool->cur += alignedSize;
-    } else {
+    u32 alignedSize = ALIGN16(size);
+    // Test remaining capacity before forming a pointer past the end of the pool.
+    if (start == NULL || alignedSize < size || alignedSize > pool->size
+        || (u32) (start - pool->start) > pool->size - alignedSize) {
         return NULL;
     }
-    return start;
+    pool->cur += alignedSize;
+#if defined(VERSION_EU) || defined(VERSION_SH)
+    pool->numAllocatedEntries++;
 #endif
+    return start;
+}
+
+void *soundAlloc(struct SoundAllocPool *pool, u32 size) {
+    u8 *start = reserve_audio_bytes(pool, size);
+    if (start != NULL) {
+        bzero(start, ALIGN16(size));
+    }
+    return start;
 }
 
 #ifdef VERSION_SH
 void *sound_alloc_uninitialized(struct SoundAllocPool *pool, u32 size) {
-    u8 *start;
-    u32 alignedSize = ALIGN16(size);
-
-    start = pool->cur;
-    if (start + alignedSize <= pool->start + pool->size) {
-        pool->cur += alignedSize;
-    } else {
-        return NULL;
-    }
-
-    pool->numAllocatedEntries++;
-    return start;
+    return reserve_audio_bytes(pool, size);
 }
 #endif
 
@@ -293,13 +341,14 @@ void temporary_pool_clear(struct TemporaryPool *temporary) {
     temporary->nextSide = 0;
     temporary->entries[0].ptr = temporary->pool.start;
     temporary->entries[1].ptr = temporary->pool.start + temporary->pool.size;
-    temporary->entries[0].id = -1; // should be at 1e not 1c
+    temporary->entries[0].id = -1;
     temporary->entries[1].id = -1;
 }
 
 void sound_init_main_pools(s32 sizeForAudioInitPool) {
-    sound_alloc_pool_init(&gAudioInitPool,     gAudioHeap,  sizeForAudioInitPool);
-    sound_alloc_pool_init(&gAudioSessionPool, (gAudioHeap + sizeForAudioInitPool), (gAudioHeapSize - sizeForAudioInitPool));
+    sound_alloc_pool_init(&gAudioInitPool, gAudioHeap, sizeForAudioInitPool);
+    sound_alloc_pool_init(&gAudioSessionPool, (gAudioHeap + sizeForAudioInitPool),
+                          (gAudioHeapSize - sizeForAudioInitPool));
 }
 
 #ifdef PUPPYPRINT_DEBUG
@@ -318,7 +367,7 @@ void puppyprint_get_allocated_pools(s32 *audioPoolList) {
     };
 
     for (i = 0, j = 0; j < NUM_AUDIO_POOLS; i += 2, j++) {
-        audioPoolList[i    ] = (s32) pools[j]->size;
+        audioPoolList[i] = (s32) pools[j]->size;
         audioPoolList[i + 1] = (s32) (pools[j]->cur - pools[j]->start);
     }
 }
@@ -332,25 +381,43 @@ void puppyprint_get_allocated_pools(s32 *audioPoolList) {
 
 void session_pools_init(struct PoolSplit *a) {
     gAudioSessionPool.cur = gAudioSessionPool.start;
-    sound_alloc_pool_init(&gNotesAndBuffersPool, SOUND_ALLOC_FUNC(&gAudioSessionPool, a->wantSeq        ), a->wantSeq        );
-    sound_alloc_pool_init(&gSeqAndBankPool,      SOUND_ALLOC_FUNC(&gAudioSessionPool, a->wantCustom     ), a->wantCustom     );
+    sound_alloc_pool_init(&gNotesAndBuffersPool, SOUND_ALLOC_FUNC(&gAudioSessionPool, a->wantSeq),
+                          a->wantSeq);
+    sound_alloc_pool_init(&gSeqAndBankPool, SOUND_ALLOC_FUNC(&gAudioSessionPool, a->wantCustom),
+                          a->wantCustom);
 #ifdef BETTER_REVERB
-    sound_alloc_pool_init(&gBetterReverbPool,    SOUND_ALLOC_FUNC(&gAudioSessionPool, BETTER_REVERB_SIZE), BETTER_REVERB_SIZE);
+    sound_alloc_pool_init(&gBetterReverbPool, SOUND_ALLOC_FUNC(&gAudioSessionPool, BETTER_REVERB_SIZE),
+                          BETTER_REVERB_SIZE);
 #endif
 }
 
 void seq_and_bank_pool_init(struct PoolSplit2 *a) {
     gSeqAndBankPool.cur = gSeqAndBankPool.start;
-    sound_alloc_pool_init(&gPersistentCommonPool, SOUND_ALLOC_FUNC(&gSeqAndBankPool, a->wantPersistent), a->wantPersistent);
-    sound_alloc_pool_init (&gTemporaryCommonPool, SOUND_ALLOC_FUNC(&gSeqAndBankPool, a->wantTemporary ), a->wantTemporary );
+    sound_alloc_pool_init(&gPersistentCommonPool, SOUND_ALLOC_FUNC(&gSeqAndBankPool, a->wantPersistent),
+                          a->wantPersistent);
+    sound_alloc_pool_init(&gTemporaryCommonPool, SOUND_ALLOC_FUNC(&gSeqAndBankPool, a->wantTemporary),
+                          a->wantTemporary);
 }
 
 void persistent_pools_init(struct PoolSplit *a) {
     gPersistentCommonPool.cur = gPersistentCommonPool.start;
-    sound_alloc_pool_init( &gSeqLoadedPool.persistent.pool, SOUND_ALLOC_FUNC(&gPersistentCommonPool, a->wantSeq ), a->wantSeq );
-    sound_alloc_pool_init(&gBankLoadedPool.persistent.pool, SOUND_ALLOC_FUNC(&gPersistentCommonPool, a->wantBank), a->wantBank);
+    gPersistentCommonPool.numAllocatedEntries = 0;
+#ifdef SHARE_PERSISTENT_AUDIO_POOL
+    (void) a;
+    // Keep distinct lookup tables. Both range views cover the common pool for pointer checks.
+    sound_alloc_pool_init(&gSeqLoadedPool.persistent.pool, gPersistentCommonPool.start,
+                          gPersistentCommonPool.size);
+    sound_alloc_pool_init(&gBankLoadedPool.persistent.pool, gPersistentCommonPool.start,
+                          gPersistentCommonPool.size);
+#else
+    sound_alloc_pool_init(&gSeqLoadedPool.persistent.pool,
+                          SOUND_ALLOC_FUNC(&gPersistentCommonPool, a->wantSeq), a->wantSeq);
+    sound_alloc_pool_init(&gBankLoadedPool.persistent.pool,
+                          SOUND_ALLOC_FUNC(&gPersistentCommonPool, a->wantBank), a->wantBank);
+#endif
 #ifdef VERSION_SH
-    sound_alloc_pool_init(&gUnusedLoadedPool.persistent.pool, SOUND_ALLOC_FUNC(&gPersistentCommonPool, a->wantUnused), a->wantUnused);
+    sound_alloc_pool_init(&gUnusedLoadedPool.persistent.pool,
+                          SOUND_ALLOC_FUNC(&gPersistentCommonPool, a->wantUnused), a->wantUnused);
 #endif
     persistent_pool_clear(&gSeqLoadedPool.persistent);
     persistent_pool_clear(&gBankLoadedPool.persistent);
@@ -361,10 +428,13 @@ void persistent_pools_init(struct PoolSplit *a) {
 
 void temporary_pools_init(struct PoolSplit *a) {
     gTemporaryCommonPool.cur = gTemporaryCommonPool.start;
-    sound_alloc_pool_init( &gSeqLoadedPool.temporary.pool, SOUND_ALLOC_FUNC(&gTemporaryCommonPool, a->wantSeq ), a->wantSeq );
-    sound_alloc_pool_init(&gBankLoadedPool.temporary.pool, SOUND_ALLOC_FUNC(&gTemporaryCommonPool, a->wantBank), a->wantBank);
+    sound_alloc_pool_init(&gSeqLoadedPool.temporary.pool,
+                          SOUND_ALLOC_FUNC(&gTemporaryCommonPool, a->wantSeq), a->wantSeq);
+    sound_alloc_pool_init(&gBankLoadedPool.temporary.pool,
+                          SOUND_ALLOC_FUNC(&gTemporaryCommonPool, a->wantBank), a->wantBank);
 #ifdef VERSION_SH
-    sound_alloc_pool_init(&gUnusedLoadedPool.temporary.pool, SOUND_ALLOC_FUNC(&gTemporaryCommonPool, a->wantUnused), a->wantUnused);
+    sound_alloc_pool_init(&gUnusedLoadedPool.temporary.pool,
+                          SOUND_ALLOC_FUNC(&gTemporaryCommonPool, a->wantUnused), a->wantUnused);
 #endif
     temporary_pool_clear(&gSeqLoadedPool.temporary);
     temporary_pool_clear(&gBankLoadedPool.temporary);
@@ -375,467 +445,220 @@ void temporary_pools_init(struct PoolSplit *a) {
 #undef SOUND_ALLOC_FUNC
 
 #ifdef VERSION_SH
-void *alloc_bank_or_seq(s32 poolIdx, s32 size, s32 arg3, s32 id) {
-#else
-void *alloc_bank_or_seq(struct SoundMultiPool *arg0, s32 arg1, s32 size, s32 arg3, s32 id) {
-#endif
-    // arg3 = 0, 1 or 2?
-
-#ifdef VERSION_SH
-    struct SoundMultiPool *arg0 = NULL;
-#define isSound poolIdx
-#endif
-    struct TemporaryPool *tp;
-    struct SoundAllocPool *pool;
-    void *ret;
-#if defined(VERSION_JP) || defined(VERSION_US)
-    u16 UNUSED _firstVal;
-    u16 UNUSED _secondVal;
-#else
-    u16 firstVal;
-    u16 secondVal;
-#endif
-    u32 nullID = -1;
-    UNUSED s32 i;
-    u8 *table = NULL;
-#ifndef VERSION_SH
-    u8 isSound = FALSE;
-#endif
-#if defined(VERSION_JP) || defined(VERSION_US)
-    u16 firstVal;
-    u16 secondVal;
-    u32 bothDiscardable;
-    u32 leftDiscardable, rightDiscardable;
-    u32 leftNotLoaded, rightNotLoaded;
-    u32 leftAvail, rightAvail;
-#endif
-
-size = ALIGN16(size);
-
-#ifdef VERSION_SH
-    switch (poolIdx) {
+static struct SoundMultiPool *sound_pool_by_index(s32 index) {
+    switch (index) {
         case 0:
-            arg0 = &gSeqLoadedPool;
-            table = gSeqLoadStatus;
-            break;
-
+            return &gSeqLoadedPool;
         case 1:
-            arg0 = &gBankLoadedPool;
-            table = gBankLoadStatus;
-            break;
-
+            return &gBankLoadedPool;
         case 2:
-            arg0 = &gUnusedLoadedPool;
-            table = gUnkLoadStatus;
-            break;
-    }
-#endif
-
-    if (arg3 == 0) {
-        tp = &arg0->temporary;
-#ifndef VERSION_SH
-        if (arg0 == &gSeqLoadedPool) {
-            table = gSeqLoadStatus;
-            isSound = FALSE;
-        } else if (arg0 == &gBankLoadedPool) {
-            table = gBankLoadStatus;
-            isSound = TRUE;
-        }
-#endif
-
-#ifdef VERSION_SH
-        if (tp->entries[0].id == (s8)nullID) {
-            firstVal = SOUND_LOAD_STATUS_NOT_LOADED;
-        } else {
-            firstVal = table[tp->entries[0].id];
-        }
-        if (tp->entries[1].id == (s8)nullID) {
-            secondVal = SOUND_LOAD_STATUS_NOT_LOADED;
-        } else {
-            secondVal = table[tp->entries[1].id];
-        }
-#else
-        firstVal  = (tp->entries[0].id == (s8)nullID ? SOUND_LOAD_STATUS_NOT_LOADED : table[tp->entries[0].id]);
-        secondVal = (tp->entries[1].id == (s8)nullID ? SOUND_LOAD_STATUS_NOT_LOADED : table[tp->entries[1].id]);
-#endif
-
-#if defined(VERSION_JP) || defined(VERSION_US)
-        leftNotLoaded    = (firstVal  == SOUND_LOAD_STATUS_NOT_LOADED );
-        leftDiscardable  = (firstVal  == SOUND_LOAD_STATUS_DISCARDABLE);
-        leftAvail        = (firstVal  != SOUND_LOAD_STATUS_IN_PROGRESS);
-        rightNotLoaded   = (secondVal == SOUND_LOAD_STATUS_NOT_LOADED );
-        rightDiscardable = (secondVal == SOUND_LOAD_STATUS_DISCARDABLE);
-        rightAvail       = (secondVal != SOUND_LOAD_STATUS_IN_PROGRESS);
-        bothDiscardable  = (leftDiscardable && rightDiscardable);
-
-        if (leftNotLoaded) {
-            tp->nextSide = 0;
-        } else if (rightNotLoaded) {
-            tp->nextSide = 1;
-        } else if (bothDiscardable) {
-            // Use the opposite side from last time.
-        } else if (firstVal == SOUND_LOAD_STATUS_DISCARDABLE) { // ??! (I blame copt)
-            tp->nextSide = 0;
-        } else if (rightDiscardable) {
-            tp->nextSide = 1;
-        } else if (leftAvail) {
-            tp->nextSide = 0;
-        } else if (rightAvail) {
-            tp->nextSide = 1;
-        } else {
-            // Both left and right sides are being loaded into.
+            return &gUnusedLoadedPool;
+        default:
             return NULL;
-        }
-#else
-
-#ifdef VERSION_SH
-        if (poolIdx == 1) {
-            if (firstVal == SOUND_LOAD_STATUS_4) {
-                for (i = 0; i < gMaxSimultaneousNotes; i++) {
-                    if (gNotes[i].bankId == tp->entries[0].id && gNotes[i].noteSubEu.enabled) {
-                        break;
-                    }
-                }
-                if (i == gMaxSimultaneousNotes) {
-                    if (gBankLoadStatus[tp->entries[0].id] != SOUND_LOAD_STATUS_5) {
-                        gBankLoadStatus[tp->entries[0].id] = SOUND_LOAD_STATUS_DISCARDABLE;
-                    }
-                    firstVal = SOUND_LOAD_STATUS_DISCARDABLE;
-                }
-            }
-            if (secondVal == SOUND_LOAD_STATUS_4) {
-                for (i = 0; i < gMaxSimultaneousNotes; i++) {
-                    if (gNotes[i].bankId == tp->entries[1].id && gNotes[i].noteSubEu.enabled) {
-                        break;
-                    }
-                }
-                if (i == gMaxSimultaneousNotes) {
-                    if (gBankLoadStatus[tp->entries[1].id] != SOUND_LOAD_STATUS_5) {
-                        gBankLoadStatus[tp->entries[1].id] = SOUND_LOAD_STATUS_DISCARDABLE;
-                    }
-                    secondVal = SOUND_LOAD_STATUS_DISCARDABLE;
-                }
-            }
-        }
-#endif
-
-        if (firstVal == SOUND_LOAD_STATUS_NOT_LOADED) {
-            tp->nextSide = 0;
-        } else if (secondVal == SOUND_LOAD_STATUS_NOT_LOADED) {
-            tp->nextSide = 1;
-        } else {
-            eu_stubbed_printf_0("WARNING: NO FREE AUTOSEQ AREA.\n");
-            if ((firstVal == SOUND_LOAD_STATUS_DISCARDABLE) && (secondVal == SOUND_LOAD_STATUS_DISCARDABLE)) {
-                // Use the opposite side from last time.
-            } else if (firstVal == SOUND_LOAD_STATUS_DISCARDABLE) {
-                tp->nextSide = 0;
-            } else if (secondVal == SOUND_LOAD_STATUS_DISCARDABLE) {
-                tp->nextSide = 1;
-            } else {
-#ifdef VERSION_EU
-                eu_stubbed_printf_0("WARNING: NO STOP AUTO AREA.\n");
-                eu_stubbed_printf_0("         AND TRY FORCE TO STOP SIDE \n");
-                if (firstVal != SOUND_LOAD_STATUS_IN_PROGRESS) {
-                    tp->nextSide = 0;
-                } else if (secondVal != SOUND_LOAD_STATUS_IN_PROGRESS) {
-                    tp->nextSide = 1;
-                } else {
-                    // Both left and right sides are being loaded into.
-                    eu_stubbed_printf_0("TWO SIDES ARE LOADING... ALLOC CANCELED.\n");
-                    return NULL;
-                }
-#else
-                if (poolIdx == 0) {
-                    if (firstVal == SOUND_LOAD_STATUS_COMPLETE) {
-                        for (i = 0; i < SEQUENCE_PLAYERS; i++) {
-                            if (gSequencePlayers[i].enabled && gSequencePlayers[i].seqId == tp->entries[0].id) {
-                                break;
-                            }
-                        }
-                        if (i == SEQUENCE_PLAYERS) {
-                            tp->nextSide = 0;
-                            goto out;
-                        }
-                    }
-                    if (secondVal == SOUND_LOAD_STATUS_COMPLETE) {
-                        for (i = 0; i < SEQUENCE_PLAYERS; i++) {
-                            if (gSequencePlayers[i].enabled && gSequencePlayers[i].seqId == tp->entries[1].id) {
-                                break;
-                            }
-                        }
-                        if (i == SEQUENCE_PLAYERS) {
-                            tp->nextSide = 1;
-                            goto out;
-                        }
-                    }
-                } else if (poolIdx == 1) {
-                    if (firstVal == SOUND_LOAD_STATUS_COMPLETE) {
-                        for (i = 0; i < gMaxSimultaneousNotes; i++) {
-                            if (gNotes[i].bankId == tp->entries[0].id && gNotes[i].noteSubEu.enabled) {
-                                break;
-                            }
-                        }
-                        if (i == gMaxSimultaneousNotes) {
-                            tp->nextSide = 0;
-                            goto out;
-                        }
-                    }
-                    if (secondVal == SOUND_LOAD_STATUS_COMPLETE) {
-                        for (i = 0; i < gMaxSimultaneousNotes; i++) {
-                            if (gNotes[i].bankId == tp->entries[1].id && gNotes[i].noteSubEu.enabled) {
-                                break;
-                            }
-                        }
-                        if (i == gMaxSimultaneousNotes) {
-                            tp->nextSide = 1;
-                            goto out;
-                        }
-                    }
-                }
-                if (tp->nextSide == 0) {
-                    if (firstVal == SOUND_LOAD_STATUS_IN_PROGRESS) {
-                        if (secondVal != SOUND_LOAD_STATUS_IN_PROGRESS) {
-                            tp->nextSide = 1;
-                            goto out;
-                        }
-                    } else {
-                        goto out;
-                    }
-                } else {
-                    if (secondVal == SOUND_LOAD_STATUS_IN_PROGRESS) {
-                        if (firstVal != SOUND_LOAD_STATUS_IN_PROGRESS) {
-                            tp->nextSide = 0;
-                            goto out;
-                        }
-                    } else {
-                        goto out;
-                    }
-                }
-                return NULL;
-                out:;
-#endif
-            }
-        }
-#endif
-
-        pool = &arg0->temporary.pool;
-        if (tp->entries[tp->nextSide].id != (s8)nullID) {
-            table[tp->entries[tp->nextSide].id] = SOUND_LOAD_STATUS_NOT_LOADED;
-            if (isSound == TRUE) {
-                discard_bank(tp->entries[tp->nextSide].id);
-            }
-        }
-
-        switch (tp->nextSide) {
-            case 0:
-                tp->entries[0].ptr = pool->start;
-                tp->entries[0].id = id;
-                tp->entries[0].size = size;
-
-                pool->cur = pool->start + size;
-
-#ifdef VERSION_SH
-                if (tp->entries[1].id != (s32)nullID)
-#endif
-                if (tp->entries[1].ptr < pool->cur) {
-                    eu_stubbed_printf_0("WARNING: Before Area Overlaid After.");
-
-                    // Throw out the entry on the other side if it doesn't fit.
-                    // (possible @bug: what if it's currently being loaded?)
-                    table[tp->entries[1].id] = SOUND_LOAD_STATUS_NOT_LOADED;
-                    if (isSound) {
-                        discard_bank(tp->entries[1].id);
-                    } else {
-                        discard_sequence(tp->entries[1].id);
-                    }
-
-                    tp->entries[1].id = (s32)nullID;
-                    tp->entries[1].ptr = pool->start + pool->size;
-                }
-
-                ret = tp->entries[0].ptr;
-                break;
-
-            case 1:
-#if defined(VERSION_SH)
-                tp->entries[1].ptr = (u8 *) ((uintptr_t) (pool->start + pool->size - size) & ~0x0f);
-#else
-                tp->entries[1].ptr = pool->start + pool->size - size;
-#endif
-                tp->entries[1].id = id;
-                tp->entries[1].size = size;
-
-#ifdef VERSION_SH
-                if (tp->entries[0].id != (s32)nullID)
-#endif
-                if (tp->entries[1].ptr < pool->cur) {
-                    eu_stubbed_printf_0("WARNING: After Area Overlaid Before.");
-
-                    table[tp->entries[0].id] = SOUND_LOAD_STATUS_NOT_LOADED;
-
-                    if (isSound) {
-                        discard_bank(tp->entries[0].id);
-                    } else {
-                        discard_sequence(tp->entries[0].id);
-                    }
-                    tp->entries[0].id = (s32)nullID;
-                    pool->cur = pool->start;
-                }
-
-                ret = tp->entries[1].ptr;
-                break;
-
-            default:
-                eu_stubbed_printf_1("MEMORY:SzHeapAlloc ERROR: sza->side %d\n", tp->nextSide);
-                return NULL;
-        }
-
-        // Switch sides for next time in case both entries are
-        // SOUND_LOAD_STATUS_DISCARDABLE.
-        tp->nextSide ^= 1;
-
-        return ret;
     }
-
-#if defined(VERSION_EU) || defined(VERSION_SH)
-#ifdef VERSION_SH
-    ret = sound_alloc_uninitialized(&arg0->persistent.pool, size);
-#else
-    ret = soundAlloc(&arg0->persistent.pool, arg1 * size);
-#endif
-    arg0->persistent.entries[arg0->persistent.numEntries].ptr = ret;
-
-    if (ret == NULL) {
-#else
-    arg0->persistent.entries[arg0->persistent.numEntries].ptr = soundAlloc(&arg0->persistent.pool, (arg1 * size));
-
-    if (arg0->persistent.entries[arg0->persistent.numEntries].ptr == NULL) {
-#endif
-        switch (arg3) {
-            case 2:
-#if defined(VERSION_EU)
-                eu_stubbed_printf_0("MEMORY:StayHeap OVERFLOW.");
-                return alloc_bank_or_seq(arg0, arg1, size, 0, id);
-#elif defined(VERSION_SH)
-                return alloc_bank_or_seq(poolIdx, size, 0, id);
-#else
-                // Prevent tail call optimization.
-                ret = alloc_bank_or_seq(arg0, arg1, size, 0, id);
-                return ret;
-#endif
-            case 1:
-#ifdef VERSION_SH
-            case 0:
-#endif
-#ifdef VERSION_EU
-                eu_stubbed_printf_1("MEMORY:StayHeap OVERFLOW (REQ:%d)", arg1 * size);
-#endif
-                return NULL;
-        }
-    }
-
-    // HACKERSM64_DO: why is this guaranteed to write <= 32 entries...?
-    // Because the buffer is small enough that more don't fit?
-    arg0->persistent.entries[arg0->persistent.numEntries].id = id;
-    arg0->persistent.entries[arg0->persistent.numEntries].size = size;
-#if defined(VERSION_EU) || defined(VERSION_SH)
-    return arg0->persistent.entries[arg0->persistent.numEntries++].ptr;
-#else
-    arg0->persistent.numEntries++;
-    return arg0->persistent.entries[arg0->persistent.numEntries - 1].ptr;
-#endif
-#ifdef VERSION_SH
-#undef isSound
-#endif
 }
 
-#ifdef VERSION_SH
-void *get_bank_or_seq(s32 poolIdx, s32 arg1, s32 id) {
-    void *ret = unk_pool1_lookup(poolIdx, id);
-    if (ret != NULL) {
-        return ret;
+static s32 sound_asset_in_use(const struct SoundMultiPool *pool, s32 id) {
+    if (pool == &gSeqLoadedPool) {
+        for (s32 i = 0; i < SEQUENCE_PLAYERS; i++) {
+            if (gSequencePlayers[i].enabled && gSequencePlayers[i].seqId == id) {
+                return TRUE;
+            }
+        }
+    } else if (pool == &gBankLoadedPool) {
+        for (s32 i = 0; i < gMaxSimultaneousNotes; i++) {
+            if (gNotes[i].bankId == id && gNotes[i].noteSubEu.enabled) {
+                return TRUE;
+            }
+        }
     }
-    if (arg1 == 3) {
+    return FALSE;
+}
+#endif
+
+// Prefer empty space, then discardable data. A lookup breaks ties by protecting
+// the last side used. A pending transfer always owns its destination.
+static s32 temporary_pool_side(struct SoundMultiPool *pool, u8 *status) {
+    struct TemporaryPool *temp = &pool->temporary;
+    s32 left = temp->entries[0].id;
+    s32 right = temp->entries[1].id;
+#ifdef VERSION_SH
+    if (pool == &gBankLoadedPool) {
+        for (s32 side = 0; side < 2; side++) {
+            s32 id = temp->entries[side].id;
+            if (id != -1 && status[id] == SOUND_LOAD_STATUS_4 && !sound_asset_in_use(pool, id)) {
+                status[id] = SOUND_LOAD_STATUS_DISCARDABLE;
+            }
+        }
+    }
+#endif
+    if (left == -1 || status[left] == SOUND_LOAD_STATUS_NOT_LOADED) {
+        return 0;
+    }
+    if (right == -1 || status[right] == SOUND_LOAD_STATUS_NOT_LOADED) {
+        return 1;
+    }
+    if (status[left] == SOUND_LOAD_STATUS_DISCARDABLE) {
+        return status[right] == SOUND_LOAD_STATUS_DISCARDABLE ? (s32) temp->nextSide : 0;
+    }
+    if (status[right] == SOUND_LOAD_STATUS_DISCARDABLE) {
+        return 1;
+    }
+#ifdef VERSION_SH
+    if (pool != &gUnusedLoadedPool) {
+        for (s32 side = 0; side < 2; side++) {
+            s32 id = temp->entries[side].id;
+            if (status[id] == SOUND_LOAD_STATUS_COMPLETE && !sound_asset_in_use(pool, id)) {
+                return side;
+            }
+        }
+    }
+    if (status[temp->entries[temp->nextSide].id] != SOUND_LOAD_STATUS_IN_PROGRESS) {
+        return temp->nextSide;
+    }
+#endif
+    if (status[left] != SOUND_LOAD_STATUS_IN_PROGRESS) {
+        return 0;
+    }
+    return status[right] != SOUND_LOAD_STATUS_IN_PROGRESS ? 1 : -1;
+}
+
+static void *allocate_temporary_asset(struct SoundMultiPool *pool, u32 size, s32 id) {
+    struct TemporaryPool *temp = &pool->temporary;
+    struct SoundAllocPool *space = &temp->pool;
+    if (size > space->size) {
         return NULL;
     }
-    return get_bank_or_seq_inner(poolIdx, arg1, id);
-}
-void *get_bank_or_seq_inner(s32 poolIdx, s32 arg1, s32 bankId) {
-    u32 i;
-    struct SoundMultiPool* loadedPool = NULL;
-    struct TemporaryPool* temporary;
-    struct PersistentPool* persistent;
-
-    switch (poolIdx) {
-        case 0:
-            loadedPool = &gSeqLoadedPool;
-            break;
-        case 1:
-            loadedPool = &gBankLoadedPool;
-            break;
-        case 2:
-            loadedPool = &gUnusedLoadedPool;
-            break;
+    u8 *status = pool == &gSeqLoadedPool ? gSeqLoadStatus : gBankLoadStatus;
+#ifdef VERSION_SH
+    if (pool == &gUnusedLoadedPool) {
+        status = gUnkLoadStatus;
+    }
+#endif
+    s32 side = temporary_pool_side(pool, status);
+    if (side < 0) {
+        return NULL;
     }
 
-    temporary = &loadedPool->temporary;
-    if (arg1 == 0) {
-        if (temporary->entries[0].id == bankId) {
-            temporary->nextSide = 1;
-            return temporary->entries[0].ptr;
-        } else if (temporary->entries[1].id == bankId) {
-            temporary->nextSide = 0;
-            return temporary->entries[1].ptr;
+    // The left asset grows up from start, the right down from the end.
+    // Check both destinations before discarding a note or publishing a new ID.
+    struct SeqOrBankEntry *entry = &temp->entries[side];
+    struct SeqOrBankEntry *other = &temp->entries[side ^ 1];
+    u8 *end = space->start + space->size;
+    u8 *start = side == 0 ? space->start : end - size;
+#ifdef VERSION_SH
+    start = (u8 *) ((uintptr_t) start & ~(uintptr_t) 15);
+#endif
+    s32 overlaps = side == 0 ? start + size > other->ptr : start < space->cur;
+    if (overlaps && other->id != -1 && status[other->id] == SOUND_LOAD_STATUS_IN_PROGRESS) {
+        return NULL;
+    }
+
+    if (entry->id != -1) {
+        status[entry->id] = SOUND_LOAD_STATUS_NOT_LOADED;
+        if (pool == &gBankLoadedPool) {
+            discard_bank(entry->id);
+        }
+    }
+    entry->ptr = start;
+    entry->id = id;
+    entry->size = size;
+    if (side == 0) {
+        space->cur = start + size;
+    }
+    if (overlaps && other->id != -1) {
+        status[other->id] = SOUND_LOAD_STATUS_NOT_LOADED;
+        if (pool == &gSeqLoadedPool) {
+            discard_sequence(other->id);
         } else {
-            return NULL;
+            discard_bank(other->id);
+        }
+        other->id = -1;
+        if (side == 0) {
+            other->ptr = end;
+        } else {
+            space->cur = space->start;
         }
     }
+    temp->nextSide = side ^ 1;
+    return start;
+}
 
-    persistent = &loadedPool->persistent;
-    for (i = 0; i < persistent->numEntries; i++) {
-        if (persistent->entries[i].id == bankId) {
-            return persistent->entries[i].ptr;
+#ifdef VERSION_SH
+void *alloc_bank_or_seq(s32 poolIdx, s32 size, s32 policy, s32 id) {
+    struct SoundMultiPool *pool = sound_pool_by_index(poolIdx);
+    if (pool == NULL) {
+        return NULL;
+    }
+#else
+void *alloc_bank_or_seq(struct SoundMultiPool *pool, s32 size, s32 policy, s32 id) {
+#endif
+    size = ALIGN16((u32) size);
+    if (size <= 0) {
+        return NULL;
+    }
+    struct PersistentPool *persistent = &pool->persistent;
+    if (policy != SOUND_POOL_TEMPORARY && persistent->numEntries < ARRAY_COUNT(persistent->entries)) {
+#ifdef SHARE_PERSISTENT_AUDIO_POOL
+        struct SoundAllocPool *space = &gPersistentCommonPool;
+#else
+        struct SoundAllocPool *space = &persistent->pool;
+#endif
+#ifdef VERSION_SH
+        void *data = sound_alloc_uninitialized(space, size);
+#else
+        void *data = soundAlloc(space, size);
+#endif
+        if (data != NULL) {
+            struct SeqOrBankEntry *entry = &persistent->entries[persistent->numEntries++];
+            entry->ptr = data;
+            entry->size = size;
+            entry->id = id;
+            return data;
         }
     }
-
-    if (arg1 == 2) {
-        return get_bank_or_seq(poolIdx, 0, bankId);
+    if (policy == SOUND_POOL_TEMPORARY || policy == SOUND_POOL_EITHER) {
+        return allocate_temporary_asset(pool, size, id);
     }
     return NULL;
 }
-#endif
-#ifndef VERSION_SH
-void *get_bank_or_seq(struct SoundMultiPool *arg0, s32 arg1, s32 id) {
-    u32 i;
-    struct TemporaryPool *temporary = &arg0->temporary;
 
-    if (arg1 == 0) {
-        // Try not to overwrite sound that we have just accessed, by setting nextSide appropriately.
-        if (temporary->entries[0].id == id) {
-            temporary->nextSide = 1;
-            return temporary->entries[0].ptr;
-        } else if (temporary->entries[1].id == id) {
-            temporary->nextSide = 0;
-            return temporary->entries[1].ptr;
-        }
-        eu_stubbed_printf_1("Auto Heap Unhit for ID %d\n", id);
+#ifdef VERSION_SH
+void *get_bank_or_seq(s32 poolIdx, s32 policy, s32 id) {
+    void *data = unk_pool1_lookup(poolIdx, id);
+    if (data != NULL || policy == SOUND_POOL_PERMANENT) {
+        return data;
+    }
+    struct SoundMultiPool *pool = sound_pool_by_index(poolIdx);
+    if (pool == NULL) {
         return NULL;
-    } else {
-        struct PersistentPool *persistent = &arg0->persistent;
-        for (i = 0; i < persistent->numEntries; i++) {
-            if (id == persistent->entries[i].id) {
-                //eu_stubbed_printf_2("Cache hit %d at stay %d\n", id, i);
+    }
+#else
+void *get_bank_or_seq(struct SoundMultiPool *pool, s32 policy, s32 id) {
+#endif
+    if (policy != SOUND_POOL_TEMPORARY) {
+        struct PersistentPool *persistent = &pool->persistent;
+        for (u32 i = 0; i < persistent->numEntries; i++) {
+            if (persistent->entries[i].id == id) {
                 return persistent->entries[i].ptr;
             }
         }
-
-        if (arg1 == 2) {
-            return get_bank_or_seq(arg0, 0, id);
+        if (policy != SOUND_POOL_EITHER) {
+            return NULL;
         }
-        return NULL;
     }
+
+    struct TemporaryPool *temp = &pool->temporary;
+    if (temp->entries[0].id == id) {
+        temp->nextSide = 1;
+        return temp->entries[0].ptr;
+    }
+    if (temp->entries[1].id == id) {
+        temp->nextSide = 0;
+        return temp->entries[1].ptr;
+    }
+    return NULL;
 }
-#endif
 
 #if defined(VERSION_EU) || defined(VERSION_SH)
 UNUSED void func_eu_802e27e4_unused(f32 arg0, f32 arg1, u16 *arg2) {
@@ -961,7 +784,7 @@ s32 audio_shut_down_and_reset_step(void) {
             bzero(&gAiBuffers[0][0], (AIBUFFER_LEN * NUMAIBUFFERS));
             gAudioResetStatus--;
 #ifdef VERSION_SH
-            func_sh_802f23ec();
+            restore_session_samples();
 #endif
             break;
         case 1:
@@ -983,19 +806,24 @@ void init_reverb_eu(void) {
     struct ReverbSettingsEU *reverbSettings;
     s32 i, j;
 
-    // This is called 4 times for numReverbs to work at higher values. This does eat up some memory though.
+    // This is called 4 times for numReverbs to work at higher values. This does eat up some memory
+    // though.
     for (j = 0; j < 4; j++) {
         gSynthesisReverbs[j].useReverb = FALSE;
 
-        // Both left and right channels are allocated/cleared together, then separated based on the reverb window size
+        // Both left and right channels are allocated/cleared together, then separated based on the
+        // reverb window size
         if (!sAudioIsInitialized) {
-            gSynthesisReverbs[j].ringBuffer.left = soundAlloc(&gNotesAndBuffersPool, REVERB_WINDOW_SIZE_MAX * 4);
+            gSynthesisReverbs[j].ringBuffer.left =
+                soundAlloc(&gNotesAndBuffersPool, REVERB_WINDOW_SIZE_MAX * 4);
         }
     }
     gNumSynthesisReverbs = preset->numReverbs;
     for (j = 0; j < gNumSynthesisReverbs; j++) {
         reverb = &gSynthesisReverbs[j];
-        reverbSettings = &sReverbSettings[MIN((u32)(gAudioResetPresetIdToLoad + j), (sizeof(sReverbSettings) / sizeof(struct ReverbSettingsEU)) - 1)];
+        reverbSettings =
+            &sReverbSettings[MIN((u32) (gAudioResetPresetIdToLoad + j),
+                                 (sizeof(sReverbSettings) / sizeof(struct ReverbSettingsEU)) - 1)];
         reverb->windowSize = (reverbSettings->windowSize * 0x40);
         reverb->downsampleRate = reverbSettings->downsampleRate;
         reverb->reverbGain = reverbSettings->gain;
@@ -1007,16 +835,16 @@ void init_reverb_eu(void) {
             bzero(reverb->ringBuffer.left, (REVERB_WINDOW_SIZE_MAX * 4));
         } else {
             reverb->resampleRate = (0x8000 / reverb->downsampleRate);
-            reverb->resampleStateLeft  = soundAlloc(&gNotesAndBuffersPool, (16 * sizeof(s16)));
+            reverb->resampleStateLeft = soundAlloc(&gNotesAndBuffersPool, (16 * sizeof(s16)));
             reverb->resampleStateRight = soundAlloc(&gNotesAndBuffersPool, (16 * sizeof(s16)));
             reverb->unk24 = soundAlloc(&gNotesAndBuffersPool, (16 * sizeof(s16)));
             reverb->unk28 = soundAlloc(&gNotesAndBuffersPool, (16 * sizeof(s16)));
             for (i = 0; i < gAudioBufferParameters.updatesPerFrame; i++) {
                 mem = soundAlloc(&gNotesAndBuffersPool, DEFAULT_LEN_2CH);
-                reverb->items[0][i].toBeDownsampledLeft  = mem;
+                reverb->items[0][i].toBeDownsampledLeft = mem;
                 reverb->items[0][i].toBeDownsampledRight = (mem + (DEFAULT_LEN_1CH / sizeof(s16)));
                 mem = soundAlloc(&gNotesAndBuffersPool, DEFAULT_LEN_2CH);
-                reverb->items[1][i].toBeDownsampledLeft  = mem;
+                reverb->items[1][i].toBeDownsampledLeft = mem;
                 reverb->items[1][i].toBeDownsampledRight = (mem + (DEFAULT_LEN_1CH / sizeof(s16)));
             }
         }
@@ -1030,13 +858,15 @@ void init_reverb_eu(void) {
         if (reverb->downsampleRate != 1) {
             reverb->resampleRate = (0x8000 / reverb->downsampleRate);
             if (sAudioIsInitialized) {
-                bzero(reverb->resampleStateLeft,  (16 * sizeof(s16)));
+                bzero(reverb->resampleStateLeft, (16 * sizeof(s16)));
                 bzero(reverb->resampleStateRight, (16 * sizeof(s16)));
                 bzero(reverb->unk24, (16 * sizeof(s16)));
                 bzero(reverb->unk28, (16 * sizeof(s16)));
 
-                // All reverb downsample buffers are adjacent in memory, so clear them all in a single call
-                bzero(reverb->items[0][0].toBeDownsampledLeft, (DEFAULT_LEN_1CH * 4 * gAudioBufferParameters.updatesPerFrame));
+                // All reverb downsample buffers are adjacent in memory, so clear them all in a single
+                // call
+                bzero(reverb->items[0][0].toBeDownsampledLeft,
+                      (DEFAULT_LEN_1CH * 4 * gAudioBufferParameters.updatesPerFrame));
             }
         }
     }
@@ -1052,15 +882,18 @@ void init_reverb_us(s32 presetId) {
     struct BetterReverbSettings *betterReverbPreset = &gBetterReverbSettings[gBetterReverbPresetValue];
 
 #ifdef PUPPYPRINT_DEBUG
-    if ((s8) gBetterReverbPresetValue < 0 && (s8) gBetterReverbPresetValue >= -ARRAY_COUNT(gDebugBetterReverbSettings)) {
-        betterReverbPreset = &gDebugBetterReverbSettings[ARRAY_COUNT(gDebugBetterReverbSettings) + (s8) gBetterReverbPresetValue];
+    if ((s8) gBetterReverbPresetValue < 0
+        && (s8) gBetterReverbPresetValue >= -ARRAY_COUNT(gDebugBetterReverbSettings)) {
+        betterReverbPreset = &gDebugBetterReverbSettings[ARRAY_COUNT(gDebugBetterReverbSettings)
+                                                         + (s8) gBetterReverbPresetValue];
     } else if (gBetterReverbPresetValue >= gBetterReverbPresetCount) {
 #else
     if (gBetterReverbPresetValue >= gBetterReverbPresetCount) {
 #endif
         aggressf(gBetterReverbPresetCount > 0, "No BETTER_REVERB presets exist!");
 
-        assertf(gBetterReverbPresetValue < gBetterReverbPresetCount, "BETTER_REVERB preset value exceeds total number of available presets!");
+        assertf(gBetterReverbPresetValue < gBetterReverbPresetCount,
+                "BETTER_REVERB preset value exceeds total number of available presets!");
         betterReverbPreset = &gBetterReverbSettings[0];
     }
 
@@ -1077,61 +910,67 @@ void init_reverb_us(s32 presetId) {
 
     if (betterReverbDownsampleRate <= 0) {
         toggleBetterReverb = FALSE;
-        if (betterReverbWindowsSize >= 0)
+        if (betterReverbWindowsSize >= 0) {
             reverbWindowSize = betterReverbWindowsSize;
+        }
     } else {
         toggleBetterReverb = TRUE;
         gReverbDownsampleRate = (1 << (betterReverbDownsampleRate - 1));
 
         if (betterReverbWindowsSize >= 0) {
             reverbWindowSize = betterReverbWindowsSize;
-            if (reverbWindowSize < (DEFAULT_LEN_2CH * 2) && betterReverbWindowsSize != 0) // Minimum window size to not overflow
+            if (reverbWindowSize < (DEFAULT_LEN_2CH * 2)
+                && betterReverbWindowsSize != 0) { // Minimum window size to not overflow
                 reverbWindowSize = (DEFAULT_LEN_2CH * 2);
+            }
             reverbWindowSize /= gReverbDownsampleRate;
             reverbWindowSize = ALIGN16(reverbWindowSize);
         }
     }
 
     reverbFilterCount -= reverbFilterCount % 3;
-    
+
     if (reverbFilterCount > NUM_ALLPASS) {
         reverbFilterCount = NUM_ALLPASS;
     } else if (reverbFilterCount < 3) {
         reverbFilterCount = 3;
     }
 #endif
-    if (reverbWindowSize > 0)
+    if (reverbWindowSize > 0) {
         gSynthesisReverb.useReverb = TRUE;
-    else
+    } else {
         gSynthesisReverb.useReverb = FALSE;
+    }
 
     if (reverbWindowSize > REVERB_WINDOW_SIZE_MAX) {
         reverbWindowSize = REVERB_WINDOW_SIZE_MAX;
     }
-    // Both left and right channels are allocated/cleared together, then separated based on the reverb window size
+    // Both left and right channels are allocated/cleared together, then separated based on the reverb
+    // window size
     if (!sAudioIsInitialized) {
-        gSynthesisReverb.ringBuffer.left    = soundAlloc(&gNotesAndBuffersPool, REVERB_WINDOW_SIZE_MAX * 2 * sizeof(s16));
+        gSynthesisReverb.ringBuffer.left =
+            soundAlloc(&gNotesAndBuffersPool, REVERB_WINDOW_SIZE_MAX * 2 * sizeof(s16));
 
-        gSynthesisReverb.resampleStateLeft  = soundAlloc(&gNotesAndBuffersPool, (16 * sizeof(s16)));
+        gSynthesisReverb.resampleStateLeft = soundAlloc(&gNotesAndBuffersPool, (16 * sizeof(s16)));
         gSynthesisReverb.resampleStateRight = soundAlloc(&gNotesAndBuffersPool, (16 * sizeof(s16)));
         gSynthesisReverb.unk24 = soundAlloc(&gNotesAndBuffersPool, (16 * sizeof(s16)));
         gSynthesisReverb.unk28 = soundAlloc(&gNotesAndBuffersPool, (16 * sizeof(s16)));
         for (i = 0; i < gAudioUpdatesPerFrame; i++) {
             mem = soundAlloc(&gNotesAndBuffersPool, DEFAULT_LEN_2CH);
-            gSynthesisReverb.items[0][i].toBeDownsampledLeft  = mem;
+            gSynthesisReverb.items[0][i].toBeDownsampledLeft = mem;
             gSynthesisReverb.items[0][i].toBeDownsampledRight = (mem + (DEFAULT_LEN_1CH / sizeof(s16)));
             mem = soundAlloc(&gNotesAndBuffersPool, DEFAULT_LEN_2CH);
-            gSynthesisReverb.items[1][i].toBeDownsampledLeft  = mem;
+            gSynthesisReverb.items[1][i].toBeDownsampledLeft = mem;
             gSynthesisReverb.items[1][i].toBeDownsampledRight = (mem + (DEFAULT_LEN_1CH / sizeof(s16)));
         }
     } else {
         bzero(gSynthesisReverb.ringBuffer.left, (REVERB_WINDOW_SIZE_MAX * 2 * sizeof(s16)));
     }
 
-    gSynthesisReverb.ringBuffer.right  = &gSynthesisReverb.ringBuffer.left[reverbWindowSize];
+    gSynthesisReverb.ringBuffer.right = &gSynthesisReverb.ringBuffer.left[reverbWindowSize];
     gSynthesisReverb.nextRingBufferPos = 0;
-    gSynthesisReverb.unkC              = 0;
-    gSynthesisReverb.curFrame          = 0;
+    gSynthesisReverb.unkC = 0;
+    gSynthesisReverb.curFrame = 0;
     gSynthesisReverb.bufSizePerChannel = reverbWindowSize;
     gSynthesisReverb.reverbGain = gReverbSettings[presetId].gain;
     gSynthesisReverb.framesLeftToIgnore = 2;
@@ -1139,33 +978,52 @@ void init_reverb_us(s32 presetId) {
         gSynthesisReverb.resampleFlags = A_INIT;
         gSynthesisReverb.resampleRate = (0x8000 / gReverbDownsampleRate);
         if (sAudioIsInitialized) {
-            bzero(gSynthesisReverb.resampleStateLeft,  (16 * sizeof(s16)));
+            bzero(gSynthesisReverb.resampleStateLeft, (16 * sizeof(s16)));
             bzero(gSynthesisReverb.resampleStateRight, (16 * sizeof(s16)));
             bzero(gSynthesisReverb.unk24, (16 * sizeof(s16)));
             bzero(gSynthesisReverb.unk28, (16 * sizeof(s16)));
 
             // All reverb downsample buffers are adjacent in memory, so clear them all in a single call
-            bzero(gSynthesisReverb.items[0][0].toBeDownsampledLeft, (DEFAULT_LEN_1CH * 4 * gAudioUpdatesPerFrame));
+            bzero(gSynthesisReverb.items[0][0].toBeDownsampledLeft,
+                  (DEFAULT_LEN_1CH * 4 * gAudioUpdatesPerFrame));
         }
     }
 
 #ifdef BETTER_REVERB
-    if (!gSynthesisReverb.useReverb)
+    if (!gSynthesisReverb.useReverb) {
         toggleBetterReverb = FALSE;
+    }
 
-    if (betterReverbPreset->gain >= 0)
+    if (betterReverbPreset->gain >= 0) {
         gSynthesisReverb.reverbGain = (u16) betterReverbPreset->gain;
+    }
 
-    if (!sAudioIsInitialized)
+    if (!sAudioIsInitialized) {
         initialize_better_reverb_buffers();
+    }
 
-    // This does not have to be reset after being initialized for the first time, which would help speed up load times.
-    // However, resetting this allows for proper clearing of the reverb buffers, as well as dynamic customization of the delays array.
+    // This does not have to be reset after being initialized for the first time, which would help speed
+    // up load times. However, resetting this allows for proper clearing of the reverb buffers, as well
+    // as dynamic customization of the delays array.
     set_better_reverb_buffers(betterReverbPreset->delaysL, betterReverbPreset->delaysR);
 #endif
 }
 #endif
 
+static void select_audio_note_limit(void) {
+    // Cache-emulating systems such as ares use the console's shared note budget.
+    if ((gEmulator & EMU_CONSOLE) || (gSystemCapabilities & SUPPORTS_CACHING)) {
+        gMaxSimultaneousNotes = MAX_SIMULTANEOUS_NOTES_CONSOLE;
+    } else {
+        gMaxSimultaneousNotes = MAX_SIMULTANEOUS_NOTES_EMULATOR;
+    }
+
+    if (gMaxSimultaneousNotes > MAX_SIMULTANEOUS_NOTES) {
+        gMaxSimultaneousNotes = MAX_SIMULTANEOUS_NOTES;
+    } else if (gMaxSimultaneousNotes < 0) {
+        gMaxSimultaneousNotes = 0;
+    }
+}
 
 #if defined(VERSION_JP) || defined(VERSION_US)
 void audio_reset_session(s32 reverbPresetId) {
@@ -1173,16 +1031,21 @@ void audio_reset_session(s32 reverbPresetId) {
         if (gAudioLoadLock != AUDIO_LOCK_UNINITIALIZED) {
             s32 loadLock = gAudioLoadLock;
             gAudioLoadLock = AUDIO_LOCK_LOADING;
+            // Finish sample DMA and RSP consumers before clearing their note and pool state.
             audio_wait_for_frame_tasks();
 
             for (s32 i = 0; i < gMaxSimultaneousNotes; i++) {
                 gNotes[i].enabled = FALSE;
             }
 
+#ifdef SHARE_PERSISTENT_AUDIO_POOL
+            gPersistentCommonPool.cur = gPersistentCommonPool.start;
+            gPersistentCommonPool.numAllocatedEntries = 0;
+#endif
             persistent_pool_clear(&gSeqLoadedPool.persistent);
             persistent_pool_clear(&gBankLoadedPool.persistent);
-            temporary_pool_clear( &gSeqLoadedPool.temporary);
-            temporary_pool_clear( &gBankLoadedPool.temporary);
+            temporary_pool_clear(&gSeqLoadedPool.temporary);
+            temporary_pool_clear(&gBankLoadedPool.temporary);
             reset_bank_and_seq_load_status();
 
             init_reverb_us(reverbPresetId);
@@ -1230,88 +1093,97 @@ void audio_reset_session(void) {
 #ifdef VERSION_EU
     eu_stubbed_printf_1("Heap Reconstruct Start %x\n", gAudioResetPresetIdToLoad);
 #endif
-/*
-#if defined(VERSION_JP) || defined(VERSION_US)
-    if (gAudioLoadLock != AUDIO_LOCK_UNINITIALIZED) {
-        decrease_reverb_gain();
-        for (i = 0; i < gMaxSimultaneousNotes; i++) {
-            if (gNotes[i].enabled && gNotes[i].adsr.state != ADSR_STATE_DISABLED) {
-                gNotes[i].adsr.fadeOutVel = 0x8000 / gAudioUpdatesPerFrame;
-                gNotes[i].adsr.action |= ADSR_ACTION_RELEASE;
-            }
-        }
-
-        // Wait for all notes to stop playing
-        frames = 0;
-        for (;;) {
-            wait_for_audio_frames(1);
-            frames++;
-            if (frames > 4 * 60) {
-                // Break after 4 seconds
-                break;
-            }
-
+    /*
+    #if defined(VERSION_JP) || defined(VERSION_US)
+        if (gAudioLoadLock != AUDIO_LOCK_UNINITIALIZED) {
+            decrease_reverb_gain();
             for (i = 0; i < gMaxSimultaneousNotes; i++) {
-                if (gNotes[i].enabled)
+                if (gNotes[i].enabled && gNotes[i].adsr.state != ADSR_STATE_DISABLED) {
+                    gNotes[i].adsr.fadeOutVel = 0x8000 / gAudioUpdatesPerFrame;
+                    gNotes[i].adsr.action |= ADSR_ACTION_RELEASE;
+                }
+            }
+
+            // Wait for all notes to stop playing
+            frames = 0;
+            for (;;) {
+                wait_for_audio_frames(1);
+                frames++;
+                if (frames > 4 * 60) {
+                    // Break after 4 seconds
                     break;
+                }
+
+                for (i = 0; i < gMaxSimultaneousNotes; i++) {
+                    if (gNotes[i].enabled)
+                        break;
+                }
+
+                if (i == gMaxSimultaneousNotes) {
+                    // All zero, break early
+                    break;
+                }
             }
 
-            if (i == gMaxSimultaneousNotes) {
-                // All zero, break early
-                break;
+            // Wait for the reverb to finish as well
+            decrease_reverb_gain();
+            wait_for_audio_frames(3);
+
+            // The audio interface is double buffered; thus, we have to take the
+            // load lock for 2 frames for the buffers to free up before we can
+            // repurpose memory. Make that 3 frames, just in case.
+            gAudioLoadLock = AUDIO_LOCK_LOADING;
+            wait_for_audio_frames(3);
+
+            remainingDmas = gCurrAudioFrameDmaCount;
+            while (remainingDmas > 0) {
+                for (i = 0; i < gCurrAudioFrameDmaCount; i++) {
+                    if (osRecvMesg(&gCurrAudioFrameDmaQueue, NULL, OS_MESG_NOBLOCK) == 0)
+                        remainingDmas--;
+                }
             }
+            gCurrAudioFrameDmaCount = 0;
+
+            bzero(&gAiBuffers[0][0], (AIBUFFER_LEN * NUMAIBUFFERS));
         }
-
-        // Wait for the reverb to finish as well
-        decrease_reverb_gain();
-        wait_for_audio_frames(3);
-
-        // The audio interface is double buffered; thus, we have to take the
-        // load lock for 2 frames for the buffers to free up before we can
-        // repurpose memory. Make that 3 frames, just in case.
-        gAudioLoadLock = AUDIO_LOCK_LOADING;
-        wait_for_audio_frames(3);
-
-        remainingDmas = gCurrAudioFrameDmaCount;
-        while (remainingDmas > 0) {
-            for (i = 0; i < gCurrAudioFrameDmaCount; i++) {
-                if (osRecvMesg(&gCurrAudioFrameDmaQueue, NULL, OS_MESG_NOBLOCK) == 0)
-                    remainingDmas--;
-            }
-        }
-        gCurrAudioFrameDmaCount = 0;
-
-        bzero(&gAiBuffers[0][0], (AIBUFFER_LEN * NUMAIBUFFERS));
-    }
-#endif
-*/
+    #endif
+    */
     gSampleDmaNumListItems = 0;
 #if defined(VERSION_EU) || defined(VERSION_SH)
     gAudioBufferParameters.frequency = preset->frequency;
     gAudioBufferParameters.aiFrequency = osAiSetFrequency(gAudioBufferParameters.frequency);
-    gAudioBufferParameters.samplesPerFrameTarget = ALIGN16(gAudioBufferParameters.frequency / gRefreshRate);
+    gAudioBufferParameters.samplesPerFrameTarget =
+        ALIGN16(gAudioBufferParameters.frequency / gRefreshRate);
     gAudioBufferParameters.minAiBufferLength = gAudioBufferParameters.samplesPerFrameTarget - 0x10;
     gAudioBufferParameters.maxAiBufferLength = gAudioBufferParameters.samplesPerFrameTarget + 0x10;
 #ifdef VERSION_SH
-    gAudioBufferParameters.updatesPerFrame = (gAudioBufferParameters.samplesPerFrameTarget + 0x10) / 192 + 1;
-    gAudioBufferParameters.samplesPerUpdate = (gAudioBufferParameters.samplesPerFrameTarget / gAudioBufferParameters.updatesPerFrame) & -8;
+    gAudioBufferParameters.updatesPerFrame =
+        (gAudioBufferParameters.samplesPerFrameTarget + 0x10) / 192 + 1;
+    gAudioBufferParameters.samplesPerUpdate =
+        (gAudioBufferParameters.samplesPerFrameTarget / gAudioBufferParameters.updatesPerFrame) & -8;
 #else
-    gAudioBufferParameters.updatesPerFrame = (gAudioBufferParameters.samplesPerFrameTarget + 0x10) / 160 + 1;
-    gAudioBufferParameters.samplesPerUpdate = (gAudioBufferParameters.samplesPerFrameTarget / gAudioBufferParameters.updatesPerFrame) & 0xfff8;
+    gAudioBufferParameters.updatesPerFrame =
+        (gAudioBufferParameters.samplesPerFrameTarget + 0x10) / 160 + 1;
+    gAudioBufferParameters.samplesPerUpdate =
+        (gAudioBufferParameters.samplesPerFrameTarget / gAudioBufferParameters.updatesPerFrame)
+        & 0xfff8;
 #endif
     gAudioBufferParameters.samplesPerUpdateMax = gAudioBufferParameters.samplesPerUpdate + 8;
     gAudioBufferParameters.samplesPerUpdateMin = gAudioBufferParameters.samplesPerUpdate - 8;
     gAudioBufferParameters.resampleRate = 32000.0f / FLOAT_CAST(gAudioBufferParameters.frequency);
 #ifdef VERSION_SH
-    gAudioBufferParameters.unkUpdatesPerFrameScaled = (1.0f / 256.0f) / gAudioBufferParameters.updatesPerFrame;
+    gAudioBufferParameters.unkUpdatesPerFrameScaled =
+        (1.0f / 256.0f) / gAudioBufferParameters.updatesPerFrame;
 #else
-    gAudioBufferParameters.unkUpdatesPerFrameScaled = (3.0f / 1280.0f) / gAudioBufferParameters.updatesPerFrame;
+    gAudioBufferParameters.unkUpdatesPerFrameScaled =
+        (3.0f / 1280.0f) / gAudioBufferParameters.updatesPerFrame;
 #endif
     gAudioBufferParameters.updatesPerFrameInv = 1.0f / gAudioBufferParameters.updatesPerFrame;
 
     gMaxSimultaneousNotes = preset->maxSimultaneousNotes;
     gVolume = preset->volume;
-    gTempoInternalToExternal = (u32) (gAudioBufferParameters.updatesPerFrame * 2880000.0f / gTatumsPerBeat / D_EU_802298D0);
+    gTempoInternalToExternal =
+        (u32) (gAudioBufferParameters.updatesPerFrame * 2880000.0f / gTatumsPerBeat / D_EU_802298D0);
 
     gAudioBufferParameters.presetUnk4 = preset->unk1;
     gAudioBufferParameters.samplesPerFrameTarget *= gAudioBufferParameters.presetUnk4;
@@ -1319,67 +1191,42 @@ void audio_reset_session(void) {
     gAudioBufferParameters.minAiBufferLength *= gAudioBufferParameters.presetUnk4;
     gAudioBufferParameters.updatesPerFrame *= gAudioBufferParameters.presetUnk4;
 
-    // Cache-emulating systems such as ares use the console's shared note budget.
-    if ((gEmulator & EMU_CONSOLE) || (gSystemCapabilities & SUPPORTS_CACHING)) {
-        gMaxSimultaneousNotes = MAX_SIMULTANEOUS_NOTES_CONSOLE;
-    } else {
-        gMaxSimultaneousNotes = MAX_SIMULTANEOUS_NOTES_EMULATOR;
-    }
-
-    if (gMaxSimultaneousNotes > MAX_SIMULTANEOUS_NOTES) {
-        gMaxSimultaneousNotes = MAX_SIMULTANEOUS_NOTES;
-    } else if (gMaxSimultaneousNotes < 0) {
-        gMaxSimultaneousNotes = 0;
-    }
+    select_audio_note_limit();
 
 #ifdef VERSION_SH
     if (gAudioBufferParameters.presetUnk4 >= 2) {
         gAudioBufferParameters.maxAiBufferLength -= 0x10;
     }
-    gMaxAudioCmds = gMaxSimultaneousNotes * 0x14 * gAudioBufferParameters.updatesPerFrame + preset->numReverbs * 0x20 + 0x1E0;
+    gMaxAudioCmds = gMaxSimultaneousNotes * 0x14 * gAudioBufferParameters.updatesPerFrame
+                    + preset->numReverbs * 0x20 + 0x1E0;
 #else
-    gMaxAudioCmds = gMaxSimultaneousNotes * 0x10 * gAudioBufferParameters.updatesPerFrame + preset->numReverbs * 0x20 + 0x300;
+    gMaxAudioCmds = gMaxSimultaneousNotes * 0x10 * gAudioBufferParameters.updatesPerFrame
+                    + preset->numReverbs * 0x20 + 0x300;
 #endif
 #else
-    gAiFrequency = osAiSetFrequency(gAudioSessionSettings.frequency);
-    gAiFrequencyScale = 32000.0f / (f32) gAiFrequency;
+    audio_set_video_rate(gPal50);
+    updatesPerFrame = gAudioUpdatesPerFrame;
     gMaxSimultaneousNotes = gAudioSessionSettings.maxSimultaneousNotes;
-    gSamplesPerFrameTarget = ALIGN16(gAiFrequency / 60);
-
     gVolume = gAudioSessionSettings.volume;
-    gMinAiBufferLength = gSamplesPerFrameTarget - 0x10;
-    gAudioUpdatesPerFrame = updatesPerFrame = gSamplesPerFrameTarget / 160 + 1;
-
-    // Cache-emulating systems such as ares use the console's shared note budget.
-    if ((gEmulator & EMU_CONSOLE) || (gSystemCapabilities & SUPPORTS_CACHING)) {
-        gMaxSimultaneousNotes = MAX_SIMULTANEOUS_NOTES_CONSOLE;
-    } else {
-        gMaxSimultaneousNotes = MAX_SIMULTANEOUS_NOTES_EMULATOR;
-    }
-
-    if (gMaxSimultaneousNotes > MAX_SIMULTANEOUS_NOTES) {
-        gMaxSimultaneousNotes = MAX_SIMULTANEOUS_NOTES;
-    } else if (gMaxSimultaneousNotes < 0) {
-        gMaxSimultaneousNotes = 0;
-    }
-
-    // Compute conversion ratio from the internal unit tatums/tick to the
-    // external beats/minute (JP) or tatums/minute (US). In practice this is
-    // 300 on JP and 14360 on US.
-#ifdef VERSION_JP
-    gTempoInternalToExternal = updatesPerFrame * 3600 / gTatumsPerBeat;
-#else
-    gTempoInternalToExternal = (u32)(updatesPerFrame * 2880000.0f / gTatumsPerBeat / 16.713f);
-#endif
+    select_audio_note_limit();
     gMaxAudioCmds = gMaxSimultaneousNotes * 20 * updatesPerFrame + 320;
 #endif
 
-#if defined(VERSION_SH)
-    persistentMem = DOUBLE_SIZE_ON_64_BIT(preset->persistentSeqMem + preset->persistentBankMem + preset->unk18 + preset->unkMem28 + 0x10);
-    temporaryMem = DOUBLE_SIZE_ON_64_BIT(preset->temporarySeqMem + preset->temporaryBankMem + preset->unk24 + preset->unkMem2C + 0x10);
+#if defined(VERSION_EU) || defined(VERSION_SH)
+    struct AudioSessionSettingsEU *sessionSettings = preset;
 #else
-    persistentMem = DOUBLE_SIZE_ON_64_BIT(gAudioSessionSettings.persistentSeqMem + gAudioSessionSettings.persistentBankMem);
-    temporaryMem = DOUBLE_SIZE_ON_64_BIT(gAudioSessionSettings.temporarySeqMem + gAudioSessionSettings.temporaryBankMem);
+    struct AudioSessionSettings *sessionSettings = &gAudioSessionSettings;
+#endif
+#if defined(VERSION_SH)
+    persistentMem = DOUBLE_SIZE_ON_64_BIT(preset->persistentSeqMem + preset->persistentBankMem
+                                          + preset->unk18 + preset->unkMem28 + 0x10);
+    temporaryMem = DOUBLE_SIZE_ON_64_BIT(preset->temporarySeqMem + preset->temporaryBankMem
+                                         + preset->unk24 + preset->unkMem2C + 0x10);
+#else
+    persistentMem =
+        DOUBLE_SIZE_ON_64_BIT(sessionSettings->persistentSeqMem + sessionSettings->persistentBankMem);
+    temporaryMem =
+        DOUBLE_SIZE_ON_64_BIT(sessionSettings->temporarySeqMem + sessionSettings->temporaryBankMem);
 #endif
     totalMem = persistentMem + temporaryMem;
     wantMisc = gAudioSessionPool.size - totalMem - BETTER_REVERB_SIZE;
@@ -1389,16 +1236,16 @@ void audio_reset_session(void) {
     sSeqAndBankPoolSplit.wantPersistent = persistentMem;
     sSeqAndBankPoolSplit.wantTemporary = temporaryMem;
     seq_and_bank_pool_init(&sSeqAndBankPoolSplit);
-    sPersistentCommonPoolSplit.wantSeq = DOUBLE_SIZE_ON_64_BIT(gAudioSessionSettings.persistentSeqMem);
-    sPersistentCommonPoolSplit.wantBank = DOUBLE_SIZE_ON_64_BIT(gAudioSessionSettings.persistentBankMem);
+    sPersistentCommonPoolSplit.wantSeq = DOUBLE_SIZE_ON_64_BIT(sessionSettings->persistentSeqMem);
+    sPersistentCommonPoolSplit.wantBank = DOUBLE_SIZE_ON_64_BIT(sessionSettings->persistentBankMem);
 #ifdef VERSION_SH
     sPersistentCommonPoolSplit.wantUnused = preset->unk18;
 #else
     sPersistentCommonPoolSplit.wantUnused = 0;
 #endif
     persistent_pools_init(&sPersistentCommonPoolSplit);
-    sTemporaryCommonPoolSplit.wantSeq = DOUBLE_SIZE_ON_64_BIT(gAudioSessionSettings.temporarySeqMem);
-    sTemporaryCommonPoolSplit.wantBank = DOUBLE_SIZE_ON_64_BIT(gAudioSessionSettings.temporaryBankMem);
+    sTemporaryCommonPoolSplit.wantSeq = DOUBLE_SIZE_ON_64_BIT(sessionSettings->temporarySeqMem);
+    sTemporaryCommonPoolSplit.wantBank = DOUBLE_SIZE_ON_64_BIT(sessionSettings->temporaryBankMem);
 #ifdef VERSION_SH
     sTemporaryCommonPoolSplit.wantUnused = preset->unk24;
 #else
@@ -1422,7 +1269,9 @@ void audio_reset_session(void) {
 
 #if defined(VERSION_EU) || defined(VERSION_SH)
     // NOTE: Cannot be computed automatically in the audio heap define; approximation to be used instead
-    gNoteSubsEu = soundAlloc(&gNotesAndBuffersPool, ALIGN16((gAudioBufferParameters.updatesPerFrame * gMaxSimultaneousNotes) * sizeof(struct NoteSubEu)));
+    gNoteSubsEu = soundAlloc(&gNotesAndBuffersPool,
+                             ALIGN16((gAudioBufferParameters.updatesPerFrame * gMaxSimultaneousNotes)
+                                     * sizeof(struct NoteSubEu)));
 
     for (j = 0; j != 2; j++) {
         gAudioCmdBuffers[j] = soundAlloc(&gNotesAndBuffersPool, ALIGN16(gMaxAudioCmds * sizeof(u64)));
@@ -1451,256 +1300,173 @@ void audio_reset_session(void) {
         gAudioLoadLock = AUDIO_LOCK_NOT_LOADING;
     }
 #endif
-    append_puppyprint_log("Audio Initialised in %d" PP_CYCLE_STRING ".", (s32)PP_CYCLE_CONV(osGetTime() - first));
+    append_puppyprint_log("Audio Initialised in %d" PP_CYCLE_STRING ".",
+                          (s32) PP_CYCLE_CONV(osGetTime() - first));
 
     sAudioIsInitialized = TRUE;
 }
 
 #ifdef VERSION_SH
 void *unk_pool1_lookup(s32 poolIdx, s32 id) {
-    s32 i;
-
-    for (i = 0; i < gUnkPool1.pool.numAllocatedEntries; i++) {
-        if (gUnkPool1.entries[i].poolIndex == poolIdx && gUnkPool1.entries[i].id == id) {
-            return gUnkPool1.entries[i].ptr;
+    for (s32 i = 0; i < gUnkPool1.pool.numAllocatedEntries; i++) {
+        const struct SeqOrBankEntry *entry = &gUnkPool1.entries[i];
+        if (entry->poolIndex == poolIdx && entry->id == id) {
+            return entry->ptr;
         }
     }
     return NULL;
 }
 
-void *unk_pool1_alloc(s32 poolIndex, s32 arg1, u32 size) {
-    s32 pos = gUnkPool1.pool.numAllocatedEntries;
-    void *ret = sound_alloc_uninitialized(&gUnkPool1.pool, size);
-    gUnkPool1.entries[pos].ptr = ret;
-    if (ret == NULL) {
+void *unk_pool1_alloc(s32 poolIndex, s32 id, u32 size) {
+    s32 index = gUnkPool1.pool.numAllocatedEntries;
+    if (index >= ARRAY_COUNT(gUnkPool1.entries)) {
         return NULL;
     }
-    gUnkPool1.entries[pos].poolIndex = poolIndex;
-    gUnkPool1.entries[pos].id = arg1;
-    gUnkPool1.entries[pos].size = size;
-
-    return ret;
+    void *data = sound_alloc_uninitialized(&gUnkPool1.pool, size);
+    if (data != NULL) {
+        struct SeqOrBankEntry *entry = &gUnkPool1.entries[index];
+        entry->ptr = data;
+        entry->poolIndex = poolIndex;
+        entry->id = id;
+        entry->size = size;
+    }
+    return data;
 }
 
-u8 *func_sh_802f1d40(u32 size, s32 bank, u8 *arg2, s8 medium) {
-    struct UnkEntry *ret = func_sh_802f1ec4(size);
-    if (ret != NULL) {
-        ret->bankId = bank;
-        ret->dstAddr = arg2;
-        ret->medium = medium;
-        return ret->srcAddr;
-    }
-    return NULL;
+static void unk_pools_init(u32 persistentSize, u32 temporarySize) {
+    void *persistent = sound_alloc_uninitialized(&gPersistentCommonPool, persistentSize);
+    void *temporary = sound_alloc_uninitialized(&gTemporaryCommonPool, temporarySize);
+    sound_alloc_pool_init(&sPersistentSamples.pool, persistent, persistent ? persistentSize : 0);
+    sound_alloc_pool_init(&sTemporarySamples.pool, temporary, temporary ? temporarySize : 0);
+    sPersistentSamples.numEntries = 0;
+    sTemporarySamples.numEntries = 0;
 }
 
-u8 *func_sh_802f1d90(u32 size, s32 bank, u8 *arg2, s8 medium) {
-    struct UnkEntry *ret = unk_pool2_alloc(size);
-    if (ret != NULL) {
-        ret->bankId = bank;
-        ret->dstAddr = arg2;
-        ret->medium = medium;
-        return ret->srcAddr;
-    }
-    return NULL;
-}
-
-void unk_pools_init(u32 size1, u32 size2) {
-    void *mem = sound_alloc_uninitialized(&gPersistentCommonPool, size1);
-    if (mem == NULL) {
-        gUnkPool2.pool.size = 0;
-    } else {
-        sound_alloc_pool_init(&gUnkPool2.pool, mem, size1);
-    }
-    mem = sound_alloc_uninitialized(&gTemporaryCommonPool, size2);
-
-    if (mem == NULL) {
-        gUnkPool3.pool.size = 0;
-    } else {
-        sound_alloc_pool_init(&gUnkPool3.pool, mem, size2);
-    }
-
-    gUnkPool2.numEntries = 0;
-    gUnkPool3.numEntries = 0;
-}
-
-struct UnkEntry *func_sh_802f1ec4(u32 size) {
-    u8 *cur;
-
-    s32 i;
-
-    struct UnkStructSH8034EC88 *unkStruct;
-    struct UnkPool *pool = &gUnkPool3;
-
-    u8 *itemStart;
-    u8 *itemEnd;
-
-    u8 *phi_s3 = pool->pool.cur;
-    u8 *memLocation = sound_alloc_uninitialized(&pool->pool, size);
-    if (memLocation == NULL) {
-        cur = pool->pool.cur;
-        pool->pool.cur = pool->pool.start;
-        memLocation = sound_alloc_uninitialized(&pool->pool, size);
-        if (memLocation == NULL) {
-            pool->pool.cur = cur;
-            return NULL;
-        }
-        phi_s3 = pool->pool.start;
-    }
-    u8 *temp_s2 = pool->pool.cur;
-
-    s32 chosenIndex = -1;
-    for (i = 0; i < D_SH_8034F68C; i++) {
-        unkStruct = &D_SH_8034EC88[i];
-        if (unkStruct->isFree == FALSE) {
-            itemStart = unkStruct->ramAddr;
-            itemEnd = unkStruct->ramAddr + unkStruct->sample->size - 1;
-            if (itemEnd < phi_s3 && itemStart < phi_s3) {
-                continue;
-
-            }
-            if (itemEnd >= temp_s2 && itemStart >= temp_s2) {
-                continue;
-
-            }
-
-            unkStruct->isFree = TRUE;
-        }
-    }
-
-    for (i = 0; i < pool->numEntries; i++) {
-        if (pool->entries[i].used == FALSE) {
-            continue;
-        }
-        itemStart = pool->entries[i].srcAddr;
-        itemEnd = ((itemStart + pool->entries[i].size) - 1);
-
-        if (itemEnd < phi_s3 && itemStart < phi_s3) {
-            continue;
-        }
-
-        if (itemEnd >= temp_s2 && itemStart >= temp_s2) {
-            continue;
-        }
-
-        func_sh_802f2158(&pool->entries[i]);
-        if (chosenIndex == -1) {
-            chosenIndex = i;
-        }
-    }
-
-    if (chosenIndex == -1) {
-        chosenIndex = pool->numEntries++;
-    }
-    pool->entries[chosenIndex].used = TRUE;
-    pool->entries[chosenIndex].srcAddr = memLocation;
-    pool->entries[chosenIndex].size = size;
-
-    return &pool->entries[chosenIndex];
-}
-
-void func_sh_802f2158(struct UnkEntry *entry) {
-    s32 idx;
-    s32 seqCount;
-    s32 bankId1, bankId2;
-    s32 instId, drumId;
-    struct Drum *drum;
-    struct Instrument *inst;
-
-    seqCount = gAlCtlHeader->seqCount;
-    for (idx = 0; idx < seqCount; idx++) {
-        bankId1 = gCtlEntries[idx].bankId1;
-        bankId2 = gCtlEntries[idx].bankId2;
-        if ((bankId1 != 0xff && entry->bankId == bankId1) || (bankId2 != 0xff && entry->bankId == bankId2) || entry->bankId == 0) {
-            if (get_bank_or_seq(1, 2, idx) != NULL) {
-                if (IS_BANK_LOAD_COMPLETE(idx)) {
-                    for (instId = 0; instId < gCtlEntries[idx].numInstruments; instId++) {
-                        inst = get_instrument_inner(idx, instId);
-                        if (inst != NULL) {
-                            if (inst->normalRangeLo != 0) {
-                                func_sh_802F2320(entry, inst->lowNotesSound.sample);
-                            }
-                            if (inst->normalRangeHi != 127) {
-                                func_sh_802F2320(entry, inst->highNotesSound.sample);
-                            }
-                            func_sh_802F2320(entry, inst->normalNotesSound.sample);
-                        }
-                    }
-                    for (drumId = 0; drumId < gCtlEntries[idx].numDrums; drumId++) {
-                        drum = get_drum(idx, drumId);
-                        if (drum != NULL) {
-                            func_sh_802F2320(entry, drum->sound.sample);
-                        }
-                    }
-                }
-            }
-        }
-    }
-}
-
-void func_sh_802F2320(struct UnkEntry *entry, struct AudioBankSample *sample) {
-    if (sample != NULL && sample->sampleAddr == entry->srcAddr) {
-        sample->sampleAddr = entry->dstAddr;
+// Cached samples point into RAM. Restore their original medium and address
+// only if the bank still refers to the allocation being retired.
+static void restore_sample_address(const struct SampleCacheEntry *entry,
+                                   struct AudioBankSample *sample) {
+    if (sample != NULL && sample->sampleAddr == entry->cachedAddr) {
+        sample->sampleAddr = entry->originalAddr;
         sample->medium = entry->medium;
     }
 }
 
-struct UnkEntry *unk_pool2_alloc(u32 size) {
-    void *data;
-    struct UnkEntry *ret;
-    s32 *numEntries = &gUnkPool2.numEntries;
-
-    data = sound_alloc_uninitialized(&gUnkPool2.pool, size);
-    if (data == NULL) {
-        return NULL;
+static void restore_sample_references(const struct SampleCacheEntry *entry, s32 policy) {
+    // Sample bank zero is shared. A missing bank ID is encoded as 0xff.
+    if (entry->bankId == 0xff) {
+        return;
     }
-    ret = &gUnkPool2.entries[*numEntries];
-    ret->used = TRUE;
-    ret->srcAddr = data;
-    ret->size = size;
-    (*numEntries)++;
-    return ret;
-}
+    for (s32 id = 0; id < gAlCtlHeader->seqCount; id++) {
+        const struct CtlEntry *bank = &gCtlEntries[id];
+        if (entry->bankId != 0 && bank->bankId1 != entry->bankId && bank->bankId2 != entry->bankId) {
+            continue;
+        }
+        if (get_bank_or_seq(1, policy, id) == NULL || !IS_BANK_LOAD_COMPLETE(id)) {
+            continue;
+        }
 
-void func_sh_802f23ec(void) {
-    s32 i, idx;
-    s32 seqCount;
-    s32 bankId1, bankId2;
-    s32 instId, drumId;
-    struct Drum *drum;
-    struct Instrument *inst;
-    struct UnkEntry *entry = NULL; //! @bug: not initialized but nevertheless used
-
-    seqCount = gAlCtlHeader->seqCount;
-    for (idx = 0; idx < seqCount; idx++) {
-        bankId1 = gCtlEntries[idx].bankId1;
-        bankId2 = gCtlEntries[idx].bankId2;
-        if ((bankId1 != 0xffu && entry->bankId == bankId1) || (bankId2 != 0xff && entry->bankId == bankId2) || entry->bankId == 0) {
-            if (get_bank_or_seq(1, 3, idx) != NULL) {
-                if (IS_BANK_LOAD_COMPLETE(idx)) {
-                    for (i = 0; i < gUnkPool2.numEntries; i++) {
-                        entry = &gUnkPool2.entries[i];
-                        for (instId = 0; instId < gCtlEntries[idx].numInstruments; instId++) {
-                            inst = get_instrument_inner(idx, instId);
-                            if (inst != NULL) {
-                                if (inst->normalRangeLo != 0) {
-                                    func_sh_802F2320(entry, inst->lowNotesSound.sample);
-                                }
-                                if (inst->normalRangeHi != 127) {
-                                    func_sh_802F2320(entry, inst->highNotesSound.sample);
-                                }
-                                func_sh_802F2320(entry, inst->normalNotesSound.sample);
-                            }
-                        }
-                        for (drumId = 0; drumId < gCtlEntries[idx].numDrums; drumId++) {
-                            drum = get_drum(idx, drumId);
-                            if (drum != NULL) {
-                                func_sh_802F2320(entry, drum->sound.sample);
-                            }
-                        }
-                    }
-                }
+        for (s32 i = 0; i < bank->numInstruments; i++) {
+            struct Instrument *instrument = get_instrument_inner(id, i);
+            if (instrument == NULL) {
+                continue;
+            }
+            if (instrument->normalRangeLo != 0) {
+                restore_sample_address(entry, instrument->lowNotesSound.sample);
+            }
+            if (instrument->normalRangeHi != 127) {
+                restore_sample_address(entry, instrument->highNotesSound.sample);
+            }
+            restore_sample_address(entry, instrument->normalNotesSound.sample);
+        }
+        for (s32 i = 0; i < bank->numDrums; i++) {
+            struct Drum *drum = get_drum(id, i);
+            if (drum != NULL) {
+                restore_sample_address(entry, drum->sound.sample);
             }
         }
     }
+}
+
+static void restore_session_samples(void) {
+    // Only banks in the permanent pool survive the session reset.
+    for (s32 i = 0; i < sPersistentSamples.numEntries; i++) {
+        restore_sample_references(&sPersistentSamples.entries[i], SOUND_POOL_PERMANENT);
+    }
+}
+
+static s32 sample_overlaps(const u8 *start, const u8 *end, const u8 *sample, u32 size) {
+    // Transfers may belong to separate pools. Compare half-open address ranges.
+    return (uintptr_t) sample < (uintptr_t) end && (uintptr_t) sample + size > (uintptr_t) start;
+}
+
+static u8 *cache_sample(struct SampleCacheEntry *entry, u8 *data, u32 size, s32 bank, u8 *source,
+                        s8 medium) {
+    entry->used = TRUE;
+    entry->cachedAddr = data;
+    entry->size = size;
+    entry->bankId = bank;
+    entry->originalAddr = source;
+    entry->medium = medium;
+    return data;
+}
+
+u8 *func_sh_802f1d40(u32 size, s32 bank, u8 *source, s8 medium) {
+    // The temporary cache wraps. Reserve on a copy until both the bytes and
+    // a directory entry are available, so a failed request leaves the cursor intact.
+    struct SampleCache *pool = &sTemporarySamples;
+    struct SoundAllocPool space = pool->pool;
+    u8 *data = sound_alloc_uninitialized(&space, size);
+    if (data == NULL) {
+        space.cur = space.start;
+        data = sound_alloc_uninitialized(&space, size);
+        if (data == NULL) {
+            return NULL;
+        }
+    }
+
+    struct SampleCacheEntry *slot = NULL;
+    for (s32 i = 0; i < pool->numEntries; i++) {
+        struct SampleCacheEntry *entry = &pool->entries[i];
+        if (entry->used) {
+            if (!sample_overlaps(data, space.cur, entry->cachedAddr, entry->size)) {
+                continue;
+            }
+            restore_sample_references(entry, SOUND_POOL_EITHER);
+            entry->used = FALSE;
+        }
+        if (slot == NULL) {
+            slot = entry;
+        }
+    }
+    if (slot == NULL) {
+        if (pool->numEntries >= ARRAY_COUNT(pool->entries)) {
+            return NULL;
+        }
+        slot = &pool->entries[pool->numEntries++];
+    }
+
+    // A completion for an overwritten reservation must not republish its old address.
+    for (s32 i = 0; i < D_SH_8034F68C; i++) {
+        struct UnkStructSH8034EC88 *request = &D_SH_8034EC88[i];
+        if (!request->isFree
+            && sample_overlaps(data, space.cur, request->ramAddr, request->sample->size)) {
+            request->isFree = TRUE;
+        }
+    }
+    pool->pool = space;
+    return cache_sample(slot, data, size, bank, source, medium);
+}
+
+u8 *func_sh_802f1d90(u32 size, s32 bank, u8 *source, s8 medium) {
+    struct SampleCache *pool = &sPersistentSamples;
+    if (pool->numEntries >= ARRAY_COUNT(pool->entries)) {
+        return NULL;
+    }
+    u8 *data = sound_alloc_uninitialized(&pool->pool, size);
+    if (data == NULL) {
+        return NULL;
+    }
+    return cache_sample(&pool->entries[pool->numEntries++], data, size, bank, source, medium);
 }
 #endif

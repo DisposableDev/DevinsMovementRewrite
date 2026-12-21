@@ -62,7 +62,7 @@ struct SPTask *create_next_audio_frame_task(void) {
     samplesRemainingInAI = osAiGetLength() / 4;
 
     if (gAiBufferLengths[index] != 0) {
-        audio_options_output_submit(index);
+        audio_options_output_prepare(index);
         osAiSetNextBuffer(gAiBuffers[index], gAiBufferLengths[index] * 4);
     }
 
@@ -89,10 +89,12 @@ struct SPTask *create_next_audio_frame_task(void) {
     audio_options_output_begin(index);
     currAiBuffer = gAiBuffers[index];
 
-    gAiBufferLengths[index] = ((gAudioBufferParameters.samplesPerFrameTarget - samplesRemainingInAI +
-         EXTRA_BUFFERED_AI_SAMPLES_TARGET) & ~0xf) + SAMPLES_TO_OVERPRODUCE;
+    gAiBufferLengths[index] = ((gAudioBufferParameters.samplesPerFrameTarget - samplesRemainingInAI
+                                + EXTRA_BUFFERED_AI_SAMPLES_TARGET)
+                               & ~0xf)
+                              + SAMPLES_TO_OVERPRODUCE;
     gAiBufferLengths[index] = CLAMP(gAiBufferLengths[index], gAudioBufferParameters.minAiBufferLength,
-                                                             gAudioBufferParameters.maxAiBufferLength);
+                                    gAudioBufferParameters.maxAiBufferLength);
 
     if (osRecvMesg(OSMesgQueues[1], &sp2C, OS_MESG_NOBLOCK) != -1) {
         func_802ad7ec((u32) sp2C);
@@ -142,6 +144,10 @@ void eu_process_audio_cmd(struct EuAudioCmd *cmd) {
             break;
 
         case 0x83:
+            if (cmd->u.s.arg1 == SEQ_PLAYER_LEVEL && cmd->u.s.arg2 == AUDIO_BBH_BACKGROUND_STOP
+                && !audio_should_stop_bbh_background_music()) {
+                break;
+            }
             if (gSequencePlayers[cmd->u.s.arg1].enabled) {
                 if (cmd->u2.as_s32 == 0) {
                     sequence_player_disable(&gSequencePlayers[cmd->u.s.arg1]);
@@ -152,7 +158,8 @@ void eu_process_audio_cmd(struct EuAudioCmd *cmd) {
             break;
 
         case 0xf0:
-            // gSoundMode = cmd->u2.as_s32; // Commenting this out, as the way to reset this has been removed.
+            // gSoundMode = cmd->u2.as_s32; // Commenting this out, as the way to reset this has been
+            // removed.
             break;
 
         case 0xf7:
@@ -191,7 +198,6 @@ void seq_player_fade_to_zero_volume(s32 player, FadeT fadeOutTime) {
     gSequencePlayers[player].fadeVelocity = -(gSequencePlayers[player].fadeVolume / fadeOutTime);
     gSequencePlayers[player].state = 2;
     gSequencePlayers[player].fadeRemainingFrames = fadeOutTime;
-
 }
 
 void func_8031D690(s32 player, FadeT fadeInTime) {
@@ -221,11 +227,11 @@ void func_802ad6f0(s32 arg0, s32 *arg1) {
 }
 
 void func_802ad728(u32 arg0, f32 arg1) {
-    func_802ad6f0(arg0, (s32*) &arg1);
+    func_802ad6f0(arg0, (s32 *) &arg1);
 }
 
 void func_802ad74c(u32 arg0, u32 arg1) {
-    func_802ad6f0(arg0, (s32*) &arg1);
+    func_802ad6f0(arg0, (s32 *) &arg1);
 }
 
 void func_802ad770(u32 arg0, s8 arg1) {
@@ -234,9 +240,8 @@ void func_802ad770(u32 arg0, s8 arg1) {
 }
 
 void func_802ad7a0(void) {
-    osSendMesg(OSMesgQueues[1],
-            (OSMesg)(u32)((D_EU_80302014 & 0xff) << 8 | (D_EU_80302010 & 0xff)),
-            OS_MESG_NOBLOCK);
+    osSendMesg(OSMesgQueues[1], (OSMesg) (u32) ((D_EU_80302014 & 0xff) << 8 | (D_EU_80302010 & 0xff)),
+               OS_MESG_NOBLOCK);
     D_EU_80302014 = D_EU_80302010;
 }
 
@@ -248,7 +253,9 @@ void func_802ad7ec(u32 arg0) {
     u8 i = (arg0 >> 8) & 0xff;
 
     for (;;) {
-        if (i == end) break;
+        if (i == end) {
+            break;
+        }
         cmd = &sAudioCmd[i++ & 0xff];
 
         if (cmd->u.s.arg1 < SEQUENCE_PLAYERS) {

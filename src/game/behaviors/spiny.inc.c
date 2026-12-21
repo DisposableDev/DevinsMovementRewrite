@@ -74,12 +74,13 @@ static void spiny_act_walk(void) {
                 o->oSpinyTurningAwayFromWall =
                     obj_resolve_collisions_and_turn(o->oSpinyTargetYaw, 0x80);
             } else {
-                if (!(o->oSpinyTurningAwayFromWall = obj_bounce_off_walls_edges_objects(&o->oSpinyTargetYaw))) {
+                if (!(o->oSpinyTurningAwayFromWall =
+                          obj_bounce_off_walls_edges_objects(&o->oSpinyTargetYaw))) {
                     // Walk and occasionally randomly change direction
                     if (o->oSpinyTimeUntilTurn != 0) {
                         o->oSpinyTimeUntilTurn--;
                     } else {
-                        o->oSpinyTargetYaw = o->oMoveAngleYaw + (s16) random_sign() * 0x2000;
+                        o->oSpinyTargetYaw = o->oMoveAngleYaw + (s16) rng_sign(RNG_ENEMY) * 0x2000;
                         o->oSpinyTimeUntilTurn = random_linear_offset(100, 100);
                     }
                 }
@@ -161,7 +162,9 @@ static void spiny_act_thrown_by_lakitu(void) {
 
         cur_obj_move_standard(-78);
 
-        if (obj_check_attacks(&sSpinyHitbox, o->oAction) != 0 && o->parentObj != o) {
+        // Lakitu's slot may have been reused while this Spiny was still alive.
+        if (obj_check_attacks(&sSpinyHitbox, o->oAction) != 0 && o->parentObj != o
+            && obj_has_behavior(o->parentObj, bhvEnemyLakitu)) {
             o->parentObj->oEnemyLakituNumSpinies--;
         }
     }

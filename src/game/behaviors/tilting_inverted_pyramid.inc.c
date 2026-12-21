@@ -13,8 +13,8 @@ void bhv_platform_normals_init(void) {
 }
 
 /**
- * Main behavior for the tilting pyramids in LLL/BitFS. These platforms calculate rough normals from Mario's position,
- * then gradually tilt back moving Mario with them.
+ * Main behavior for the tilting pyramids in LLL/BitFS. These platforms calculate rough normals from
+ * Mario's position, then gradually tilt back moving Mario with them.
  */
 void bhv_tilting_inverted_pyramid_loop(void) {
     Vec3f targetNormal;
@@ -31,8 +31,9 @@ void bhv_tilting_inverted_pyramid_loop(void) {
         vec3f_set(targetNormal, 0.0f, 1.0f, 0.0f);
     }
 
-    // Approach the normals by 0.01f towards the new goal, then create a transform matrix and orient the object. 
-    // Outside of the other conditionals since it needs to tilt regardless of whether Mario is on.
+    // Approach the normals by 0.01f towards the new goal, then create a transform matrix and orient the
+    // object. Outside of the other conditionals since it needs to tilt regardless of whether Mario is
+    // on.
     approach_f32_symmetric_bool(&o->oTiltingPyramidNormalX, targetNormal[0], 0.01f);
     approach_f32_symmetric_bool(&o->oTiltingPyramidNormalY, targetNormal[1], 0.01f);
     approach_f32_symmetric_bool(&o->oTiltingPyramidNormalZ, targetNormal[2], 0.01f);

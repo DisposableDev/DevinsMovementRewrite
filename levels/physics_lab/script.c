@@ -31,7 +31,7 @@
 const LevelScript level_physics_lab_entry[] = {
     INIT_LEVEL(),
     LOAD_YAY0(0x07, _physics_lab_segment_7SegmentRomStart, _physics_lab_segment_7SegmentRomEnd),
-    LOAD_YAY0_TEXTURE(0x09, _generic_yay0SegmentRomStart, _generic_yay0SegmentRomEnd),
+    LOAD_COURSE_TEXTURES(physics_lab),
     LOAD_YAY0(0x0A, _water_skybox_yay0SegmentRomStart, _water_skybox_yay0SegmentRomEnd),
     LOAD_YAY0(0x08, _common0_yay0SegmentRomStart, _common0_yay0SegmentRomEnd),
     LOAD_RAW(0x0F, _common0_geoSegmentRomStart, _common0_geoSegmentRomEnd),

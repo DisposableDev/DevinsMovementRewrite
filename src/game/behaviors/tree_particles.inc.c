@@ -28,8 +28,10 @@ void bhv_tree_snow_or_leaf_loop(void) {
         o->oForwardVel = 0.0f;
     }
 
-    o->oPosX += sins(o->oMoveAngleYaw) * sins(o->oTreeSnowOrLeafSidewardAngle) * o->oTreeSnowOrLeafSidewardVel;
-    o->oPosZ += coss(o->oMoveAngleYaw) * sins(o->oTreeSnowOrLeafSidewardAngle) * o->oTreeSnowOrLeafSidewardVel;
+    o->oPosX +=
+        sins(o->oMoveAngleYaw) * sins(o->oTreeSnowOrLeafSidewardAngle) * o->oTreeSnowOrLeafSidewardVel;
+    o->oPosZ +=
+        coss(o->oMoveAngleYaw) * sins(o->oTreeSnowOrLeafSidewardAngle) * o->oTreeSnowOrLeafSidewardVel;
     o->oTreeSnowOrLeafSidewardAngle += o->oTreeSnowOrLeafSidewardAngleVel;
     o->oPosY += o->oVelY;
 }
@@ -41,12 +43,14 @@ void bhv_snow_leaf_particle_spawn_init(void) {
 
     particle_budget_clear_parent_flags(o, ACTIVE_PARTICLE_LEAF);
 
-    // Whether a tree uses snow particles or not is decided via the model IDs instead of the course number
+    // Whether a tree uses snow particles or not is decided via the model IDs instead of the course
+    // number
     struct Object *nearestTree = cur_obj_nearest_object_with_behavior(bhvTree);
-    if (nearestTree == NULL) return;
-    isSnow =
-        nearestTree->header.gfx.sharedChild == gLoadedGraphNodes[MODEL_CCM_SNOW_TREE]
-        || nearestTree->header.gfx.sharedChild == gLoadedGraphNodes[MODEL_SL_SNOW_TREE];
+    if (nearestTree == NULL) {
+        return;
+    }
+    isSnow = nearestTree->header.gfx.sharedChild == gLoadedGraphNodes[MODEL_CCM_SNOW_TREE]
+             || nearestTree->header.gfx.sharedChild == gLoadedGraphNodes[MODEL_SL_SNOW_TREE];
 
     if (isSnow) {
         if (random_float() < 0.5f) {

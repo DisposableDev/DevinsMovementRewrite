@@ -15,17 +15,29 @@ ALIGNED8 const Texture mountain_09000800[] = {
 
 // 0x09001800
 ALIGNED8 const Texture mountain_09001800[] = {
-#include "textures/mountain/ttm_textures.01800.rgba16.inc.c"
+#include "textures/mountain/ttm_textures.01800.rgba16.lossless_ci8.inc.c"
+};
+
+ALIGNED8 const Texture mountain_09001800_tlut[] = {
+#include "textures/mountain/ttm_textures.01800.rgba16.lossless_ci8.pal"
 };
 
 // 0x09002800
 ALIGNED8 const Texture mountain_09002800[] = {
-#include "textures/mountain/ttm_textures.02800.rgba16.inc.c"
+#include "textures/mountain/ttm_textures.02800.rgba16.lossless_ci8.inc.c"
+};
+
+ALIGNED8 const Texture mountain_09002800_tlut[] = {
+#include "textures/mountain/ttm_textures.02800.rgba16.lossless_ci8.pal"
 };
 
 // 0x09003000
 ALIGNED8 const Texture mountain_09003000[] = {
-#include "textures/mountain/ttm_textures.03000.rgba16.inc.c"
+#include "textures/mountain/ttm_textures.03000.rgba16.lossless_ci8.inc.c"
+};
+
+ALIGNED8 const Texture mountain_09003000_tlut[] = {
+#include "textures/mountain/ttm_textures.03000.rgba16.lossless_ci8.pal"
 };
 
 // 0x09003800
@@ -65,7 +77,11 @@ ALIGNED8 const Texture mountain_09007000[] = {
 
 // 0x09007800
 ALIGNED8 const Texture mountain_09007800[] = {
-#include "textures/mountain/ttm_textures.07800.rgba16.inc.c"
+#include "textures/mountain/ttm_textures.07800.rgba16.lossless_ci8.inc.c"
+};
+
+ALIGNED8 const Texture mountain_09007800_tlut[] = {
+#include "textures/mountain/ttm_textures.07800.rgba16.lossless_ci8.pal"
 };
 
 // 0x09008000
@@ -95,7 +111,11 @@ ALIGNED8 const Texture mountain_0900A800[] = {
 
 // 0x0900B000
 ALIGNED8 const Texture mountain_0900B000[] = {
-#include "textures/mountain/ttm_textures.0B000.rgba16.inc.c"
+#include "textures/mountain/ttm_textures.0B000.rgba16.lossless_ci8.inc.c"
+};
+
+ALIGNED8 const Texture mountain_0900B000_tlut[] = {
+#include "textures/mountain/ttm_textures.0B000.rgba16.lossless_ci8.pal"
 };
 
 // 0x0900B800
@@ -105,5 +125,9 @@ ALIGNED8 const Texture mountain_0900B800[] = {
 
 // 0x0900C000
 ALIGNED8 const Texture mountain_0900C000[] = {
-#include "textures/mountain/ttm_textures.0C000.rgba16.inc.c"
+#include "textures/mountain/ttm_textures.0C000.rgba16.lossless_ci4.inc.c"
+};
+
+ALIGNED8 const Texture mountain_0900C000_tlut[] = {
+#include "textures/mountain/ttm_textures.0C000.rgba16.lossless_ci4.pal"
 };

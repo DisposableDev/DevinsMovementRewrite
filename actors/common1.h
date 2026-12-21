@@ -267,6 +267,9 @@ extern const Gfx mario_cap_seg3_dl_03023298[];
 // mist
 extern const GeoLayout mist_geo[];
 extern const GeoLayout white_puff_geo[];
+extern const Gfx mist_batch_begin[];
+extern const Gfx mist_batch_quad[];
+extern const Gfx mist_batch_end[];
 extern const Gfx mist_seg3_dl_03000880[];
 extern const Gfx mist_seg3_dl_03000920[];
 extern const Gfx mist_seg3_dl_03000880_reuse[];

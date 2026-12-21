@@ -38,12 +38,14 @@ static const char sLevelSelectStageNames[][32] = {
 #undef STUB_LEVEL
 #undef DEFINE_LEVEL
 
+// The special Toad game-over screen also runs without the optional Mario head.
+static s16 sPlayMarioGameOver = TRUE;
+
 #ifdef KEEP_MARIO_HEAD
 #ifndef DISABLE_DEMO
 static u16 sDemoCountdown = 0;
 #endif
 static s16 sPlayMarioGreeting = TRUE;
-static s16 sPlayMarioGameOver = TRUE;
 
 #ifndef DISABLE_DEMO
 #define PRESS_START_DEMO_TIMER 800
@@ -75,7 +77,7 @@ s32 run_level_id_or_demo(s32 level) {
                 // Use the first 4 bytes to store level ID,
                 // then use the rest of the values for inputs
                 gCurrDemoInput = ((struct DemoInput *) gDemoInputsBuf.bufTarget) + 1;
-                level = (s8)((struct DemoInput *) gDemoInputsBuf.bufTarget)->timer;
+                level = (s8) ((struct DemoInput *) gDemoInputsBuf.bufTarget)->timer;
                 gCurrSaveFileNum = 1;
                 gCurrActNum = 1;
             }
@@ -87,7 +89,6 @@ s32 run_level_id_or_demo(s32 level) {
 }
 #endif
 #endif
-
 
 u8 gLevelSelectHoldKeyIndex = 0;
 u8 gLevelSelectHoldKeyTimer = 0;
@@ -130,18 +131,14 @@ s32 intro_level_select(void) {
 
     u32 index = 0;
     s32 selected = level_select_index(gCurrLevelNum);
-    if (gPlayer1Controller->rawStickY < -60
-        || gPlayer1Controller->rawStickX < -60
-        || gPlayer1Controller->buttonDown & (D_CBUTTONS | D_JPAD | L_CBUTTONS | L_JPAD)
-    ) {
-            index++;
+    if (gPlayer1Controller->rawStickY < -60 || gPlayer1Controller->rawStickX < -60
+        || gPlayer1Controller->buttonDown & (D_CBUTTONS | D_JPAD | L_CBUTTONS | L_JPAD)) {
+        index++;
     }
 
-    if (gPlayer1Controller->rawStickY > 60
-        || gPlayer1Controller->rawStickX > 60
-        || gPlayer1Controller->buttonDown & (U_CBUTTONS | U_JPAD | R_CBUTTONS | R_JPAD)
-    ) {
-            index += 2;
+    if (gPlayer1Controller->rawStickY > 60 || gPlayer1Controller->rawStickX > 60
+        || gPlayer1Controller->buttonDown & (U_CBUTTONS | U_JPAD | R_CBUTTONS | R_JPAD)) {
+        index += 2;
     }
 
     u8 manual =
@@ -168,10 +165,6 @@ s32 intro_level_select(void) {
         selected = MAX(0, MIN(selected, LEVEL_SELECT_COUNT - 1));
     }
     gCurrLevelNum = sLevelSelectOrder[selected];
-    // Use file 4 and last act as a test
-    gCurrSaveFileNum = 4;
-    gCurrActNum = 6;
-
     print_text_centered(160, 80, "SELECT STAGE");
     print_text_centered(160, 20, "PRESS START BUTTON");
     print_text_fmt_int((SCREEN_WIDTH / 2) - 12, 110, "%2d", gCurrLevelNum);
@@ -181,10 +174,15 @@ s32 intro_level_select(void) {
     if (gPlayer1Controller->buttonPressed & (START_BUTTON | A_BUTTON)) {
         // ... the level select quit combo is being pressed, which uses START. If this
         // is the case, quit the menu instead.
-        if (gPlayer1Controller->buttonDown == (Z_TRIG | START_BUTTON | L_CBUTTONS)) { // quit level select
+        if (gPlayer1Controller->buttonDown
+            == (Z_TRIG | START_BUTTON | L_CBUTTONS)) { // quit level select
             gDebugLevelSelect = FALSE;
             return LEVEL_RESTART_GAME;
         }
+        // Keep the permission-owning file while browsing; bind File D only for launch.
+        gCurrSaveFileNum = 4;
+        gCurrActNum = 6;
+        game_options_select_file(gCurrSaveFileNum - 1);
         play_sound(SOUND_MENU_STAR_SOUND, gGlobalSoundSource);
         return gCurrLevelNum;
     }
@@ -233,6 +231,8 @@ s32 intro_regular(void) {
 #endif
 }
 
+#endif
+
 /**
  * Game over intro function that handles Mario's game over voice and game start.
  */
@@ -262,8 +262,6 @@ s32 intro_game_over(void) {
 #endif
 }
 
-#endif
-
 /**
  * Plays the casual "It's a me mario" when the game stars.
  */
@@ -278,10 +276,11 @@ s32 intro_play_its_a_me_mario(void) {
  */
 s32 lvl_intro_update(s16 arg, UNUSED s32 unusedArg) {
     switch (arg) {
-        case LVL_INTRO_PLAY_ITS_A_ME_MARIO: return intro_play_its_a_me_mario();
+        case LVL_INTRO_PLAY_ITS_A_ME_MARIO:
+            return intro_play_its_a_me_mario();
 #ifdef KEEP_MARIO_HEAD
-        case LVL_INTRO_REGULAR:             return intro_regular();
-        case LVL_INTRO_GAME_OVER:           return intro_game_over();
+        case LVL_INTRO_REGULAR:
+            return intro_regular();
 #else
         case LVL_INTRO_REGULAR:
 #ifdef DEBUG_LEVEL_SELECT
@@ -289,10 +288,18 @@ s32 lvl_intro_update(s16 arg, UNUSED s32 unusedArg) {
                 gDebugLevelSelect = TRUE;
             }
 #endif
-            // fallthrough
-        case LVL_INTRO_GAME_OVER:           return (LEVEL_FILE_SELECT + gDebugLevelSelect);
+            return (LEVEL_FILE_SELECT + gDebugLevelSelect);
 #endif
-        case LVL_INTRO_LEVEL_SELECT:        return intro_level_select();
-        default: return LEVEL_NONE;
+        case LVL_INTRO_GAME_OVER:
+#ifndef KEEP_MARIO_HEAD
+            if (!jrb_simpleflips_is_game_over()) {
+                return (LEVEL_FILE_SELECT + gDebugLevelSelect);
+            }
+#endif
+            return intro_game_over();
+        case LVL_INTRO_LEVEL_SELECT:
+            return intro_level_select();
+        default:
+            return LEVEL_NONE;
     }
 }

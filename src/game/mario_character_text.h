@@ -14,6 +14,10 @@ u8 mario_character_text_glyph(enum MarioTextStyle style, enum MarioTextEncoding 
                               u8 original, const u8 *following);
 
 // Size includes the terminator; unchanged text needs only a one-byte scratch buffer.
+// Text must be terminated for its encoding. Pass the same style, encoding and text
+// to replace_name with separate writable output storage of at least this size.
+// Replacement returns output; an unchanged style returns the original text pointer.
+// The caller owns both buffers and must keep the returned storage alive while used.
 u32 mario_character_text_name_size(enum MarioTextStyle style, enum MarioTextEncoding encoding,
                                    const u8 *text);
 const u8 *mario_character_text_replace_name(enum MarioTextStyle style, enum MarioTextEncoding encoding,

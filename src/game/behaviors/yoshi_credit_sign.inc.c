@@ -27,9 +27,10 @@ static void yoshi_credit_sign_finish_crush(void) {
     mario_stop_riding_and_holding(gMarioState);
     mario_extinguish_fire(gMarioState);
     player_stats_damage();
-    player_stats_health(gMarioState->health, 0xFF);
-    gMarioState->health = 0xFF;
+    player_stats_health(gMarioState->health, 0);
+    gMarioState->health = 0;
     gMarioState->hurtCounter = 0;
+    gMarioState->wallBlastHurtTicks = 0;
     gMarioState->healCounter = 0;
     gMarioState->respawnHealCounter = 0;
     gMarioState->yoshiCoinDeathPending = FALSE;

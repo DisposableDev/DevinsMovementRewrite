@@ -2,10 +2,10 @@
 
 struct ObjectHitbox sBreakableBoxHitbox = {
     /* interactType:      */ INTERACT_BREAKABLE,
-    /* downOffset:        */  20,
-    /* damageOrCoinValue: */   0,
-    /* health:            */   1,
-    /* numLootCoins:      */   0,
+    /* downOffset:        */ 20,
+    /* damageOrCoinValue: */ 0,
+    /* health:            */ 1,
+    /* numLootCoins:      */ 0,
     /* radius:            */ 150,
     /* height:            */ 200,
     /* hurtboxRadius:     */ 150,
@@ -16,19 +16,29 @@ void breakable_box_init(void) {
     o->oHiddenObjectSwitchObj = NULL;
     o->oAnimState = BREAKABLE_BOX_ANIM_STATE_CORK_BOX;
     switch (o->oBehParams2ndByte) {
-        case BREAKABLE_BOX_BP_NO_COINS: o->oNumLootCoins = 0; break;
-        case BREAKABLE_BOX_BP_3_COINS:  o->oNumLootCoins = 3; break;
-        case BREAKABLE_BOX_BP_5_COINS:  o->oNumLootCoins = 5; break;
-        case BREAKABLE_BOX_BP_LARGE:    cur_obj_scale(1.5f);  break;
+        case BREAKABLE_BOX_BP_NO_COINS:
+            o->oNumLootCoins = 0;
+            break;
+        case BREAKABLE_BOX_BP_3_COINS:
+            o->oNumLootCoins = 3;
+            break;
+        case BREAKABLE_BOX_BP_5_COINS:
+            o->oNumLootCoins = 5;
+            break;
+        case BREAKABLE_BOX_BP_LARGE:
+            cur_obj_scale(1.5f);
+            break;
     }
 }
 
 static s32 hidden_box_switch_is_valid(struct Object *switchObj) {
+    // WDW platforms can bind before their switch script sets its reveal parameter.
+    // Only the generic switch needs the parameter to identify its purpose.
     return switchObj != NULL && switchObj->activeFlags != ACTIVE_FLAG_DEACTIVATED
-           && switchObj->oBehParams2ndByte == PURPLE_SWITCH_BP_REVEAL_HIDDEN
            && (obj_has_behavior(switchObj, bhvFloorSwitchHiddenObjects)
                || obj_has_behavior(switchObj, bhvPurpleSwitchHiddenBoxes)
-               || obj_has_behavior(switchObj, bhvFloorSwitchHardcodedModel));
+               || (switchObj->oBehParams2ndByte == PURPLE_SWITCH_BP_REVEAL_HIDDEN
+                   && obj_has_behavior(switchObj, bhvFloorSwitchHardcodedModel)));
 }
 
 static struct Object *find_hidden_box_switch(void) {
@@ -76,20 +86,20 @@ static s32 hidden_box_update_lifetime(void) {
     }
 
     // Keep collision during all 90 warning updates, including dim ones.
-    obj_set_blink_phase(o, warningAge >= 0 && (warningAge & 1));
+    obj_set_disappearing_box_blink(o, warningAge);
     return FALSE;
 }
 
 void hidden_breakable_box_actions(void) {
     obj_set_hitbox(o, &sBreakableBoxHitbox);
-    cur_obj_set_model(MODEL_BREAKABLE_BOX);
     if (!o->oHiddenObjectInitialized) {
+        cur_obj_set_model(MODEL_BREAKABLE_BOX);
         breakable_box_init();
         o->oHiddenObjectInitialized = TRUE;
     }
     if (hidden_box_new_switch_press()) {
-        o->oAction = BREAKABLE_BOX_ACT_ACTIVE;
-        o->oTimer = 0;
+        // Count the reveal update once instead of repeating age zero after the action change.
+        cur_obj_change_action(BREAKABLE_BOX_ACT_ACTIVE);
         o->oInteractStatus = INT_STATUS_NONE;
         cur_obj_enable_rendering();
         cur_obj_unhide();
@@ -107,7 +117,8 @@ void hidden_breakable_box_actions(void) {
             cur_obj_become_tangible();
             if (cur_obj_was_attacked_or_ground_pounded()) {
                 spawn_mist_particles();
-                spawn_triangle_break_particles(30, MODEL_DIRT_ANIMATION, 3.0f, TINY_DIRT_PARTICLE_ANIM_STATE_YELLOW);
+                spawn_triangle_break_particles(30, MODEL_DIRT_ANIMATION, 3.0f,
+                                               TINY_DIRT_PARTICLE_ANIM_STATE_YELLOW);
                 o->oAction = BREAKABLE_BOX_ACT_BROKEN;
                 cur_obj_play_sound_2(SOUND_GENERAL_BREAK_BOX);
                 cur_obj_become_intangible();
@@ -125,10 +136,12 @@ void hidden_breakable_box_actions(void) {
 }
 
 void hidden_unbreakable_box_actions(void) {
-    obj_set_collision_data(o, wdw_seg7_collision_hidden_platform);
+    if (!o->oHiddenObjectInitialized) {
+        obj_set_collision_data(o, wdw_seg7_collision_hidden_platform);
+        o->oHiddenObjectInitialized = TRUE;
+    }
     if (hidden_box_new_switch_press()) {
-        o->oAction = BREAKABLE_BOX_ACT_ACTIVE;
-        o->oTimer = 0;
+        cur_obj_change_action(BREAKABLE_BOX_ACT_ACTIVE);
         cur_obj_enable_rendering();
         cur_obj_unhide();
     }
@@ -157,8 +170,10 @@ void bhv_hidden_object_loop(void) {
 
 void bhv_breakable_box_loop(void) {
     obj_set_hitbox(o, &sBreakableBoxHitbox);
-    cur_obj_set_model(MODEL_BREAKABLE_BOX);
-    if (o->oTimer == 0) breakable_box_init();
+    if (o->oTimer == 0) {
+        cur_obj_set_model(MODEL_BREAKABLE_BOX);
+        breakable_box_init();
+    }
     if (cur_obj_was_attacked_or_ground_pounded()) {
         obj_explode_and_spawn_coins(46.0f, COIN_TYPE_YELLOW);
         create_sound_spawner(SOUND_GENERAL_BREAK_BOX);

@@ -22,9 +22,14 @@ ALIGNED8 static const Texture chain_chomp_seg6_texture_060223D0[] = {
 };
 
 // 0x06022BD0
+#ifdef PHYSICS_LAB_SHARED_ENEMY_TEXTURES
+#include "texture_storage_alias.h"
+TEXTURE_STORAGE_ALIAS(chain_chomp_seg6_texture_06022BD0, mad_piano_seg5_texture_05006AF0);
+#else
 ALIGNED8 static const Texture chain_chomp_seg6_texture_06022BD0[] = {
 #include "actors/chain_chomp/chain_chomp_tooth.rgba16.inc.c"
 };
+#endif
 
 // 0x060233D0
 ALIGNED8 static const Texture chain_chomp_seg6_texture_060233D0[] = {

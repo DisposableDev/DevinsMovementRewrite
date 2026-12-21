@@ -1,16 +1,15 @@
 #include "game_options_menu.h"
-#include "game_timing.h"
 
-#include <string.h>
 #include "sm64.h"
 #include "game_init.h"
 #include "ingame_menu.h"
+#include "libc/stdio.h"
 #include "player_stats_menu.h"
 #include "segment2.h"
-#include "area.h"
-#include "level_table.h"
 
 #define OPTIONS_ROWS 4
+#define OPTIONS_HELP_GRAY 192
+#define OPTIONS_RIGHT_X (SCREEN_WIDTH - 24)
 
 // Native input/graphics adapters keep the menu state independent of engine services.
 s32 game_options_menu_update_controller(void) {
@@ -19,7 +18,7 @@ s32 game_options_menu_update_controller(void) {
     u16 held = 0;
     u16 pressed = 0;
     u8 stick = 0;
-    for (s32 i = 0; i < 9; i++) {
+    for (s32 i = 0; i < ARRAY_COUNT(nativeButtons); i++) {
         if (gPlayer1Controller->buttonDown & nativeButtons[i]) {
             held |= 1 << i;
         }
@@ -41,13 +40,15 @@ s32 game_options_menu_update_controller(void) {
 }
 
 static void render_version(void) {
-    player_stats_menu_text(228, 214, "v" GAME_OPTIONS_VERSION_TEXT);
+    gDPSetEnvColor(gDisplayListHead++, OPTIONS_HELP_GRAY, OPTIONS_HELP_GRAY, OPTIONS_HELP_GRAY,
+                   gDialogTextAlpha);
+    player_stats_menu_text_right_aligned(OPTIONS_RIGHT_X, 9, "v" GAME_OPTIONS_VERSION_TEXT);
+    gDPSetEnvColor(gDisplayListHead++, 255, 255, 255, gDialogTextAlpha);
 }
 
 static void render_warning(void) {
     s32 debug = gOptionsMenu.warningId == GO_DEBUG_MODE;
     player_stats_menu_text(24, 214, debug ? "Enable debug mode?" : "Enable cheats?");
-    render_version();
     if (debug) {
         player_stats_menu_text(24, 181, "While enabled, press D-pad Up + L.");
         player_stats_menu_text(24, 157, "Records and statistics are not");
@@ -68,60 +69,35 @@ static void render_warning(void) {
     player_stats_menu_text(138, 17, progress);
 }
 
-static void render_best_times(void) {
-    s32 course = gOptionsMenu.recordCourse;
-    player_stats_menu_text(24, 214, "Best times per star");
-    render_version();
-    player_stats_menu_text(24, 190, player_stats_menu_course_name(course));
-    for (s32 star = 0; star < game_timing_star_count(course); star++) {
-        char label[] = "Star 1";
-        char time[24];
-        label[5] += star;
-        u32 ticks = game_timing_best(gOptionsMenu.file, course, star);
-        s16 y = 165 - star * 17;
-        const char *name = label;
-        if (course == COURSE_PSS) {
-            name = star ? "Fast slide" : "Slide box";
-        } else if (course > COURSE_STAGES_MAX) {
-            name = "8 red coins";
-        } else if (star == 6) {
-            name = "100 coins";
-        }
-        player_stats_menu_text(24, y, name);
-        if (ticks) {
-            game_timing_format(ticks, time);
-        } else {
-            memcpy(time, "--", 3);
-        }
-        player_stats_menu_text(156, y, time);
-    }
-    player_stats_menu_text(24, 42,
-                           game_timing_storage_failed(gOptionsMenu.file)
-                               ? "Record storage unavailable"
-                               : "Times exclude pauses and dialogue.");
-    player_stats_menu_text(24, 25, "Left-Right: Course   B: Back");
-    player_stats_menu_text(24, 9, "Cheat/debug attempts are excluded.");
-}
-
 void game_options_menu_render(void) {
-    static const char *const categories[GO_CATEGORY_COUNT] = { "Settings",     "Controls",
-                                                               "Presentation", "Accessibility",
-                                                               "Gameplay",     "Cheats" };
+    static const char *const categories[GO_CATEGORY_COUNT] = {
+        [GO_SETTINGS] = "Settings",         [GO_CONTROLS] = "Controls",
+        [GO_KEYBOARD] = "Keyboard",         [GO_AUDIO] = "Audio",
+        [GO_PRESENTATION] = "Presentation", [GO_ACCESSIBILITY] = "Accessibility",
+        [GO_GAMEPLAY] = "Gameplay",         [GO_CHEATS] = "Cheats",
+    };
     gSPDisplayList(gDisplayListHead++, dl_ia_text_begin);
     gDPSetEnvColor(gDisplayListHead++, 255, 255, 255, gDialogTextAlpha);
     if (gOptionsMenu.warning) {
         render_warning();
-    } else if (gOptionsMenu.records) {
-        render_best_times();
     } else {
         player_stats_menu_text(24, 214, categories[gOptionsMenu.category]);
-        render_version();
-        s32 first = gOptionsMenu.selected / OPTIONS_ROWS * OPTIONS_ROWS;
-        for (s32 row = 0; row < OPTIONS_ROWS && first + row < gOptionsMenu.count; row++) {
+        s32 compactPage = gOptionsMenu.category == GO_KEYBOARD || gOptionsMenu.category == GO_AUDIO;
+        s32 rows = compactPage ? 5 : OPTIONS_ROWS;
+        s32 page = gOptionsMenu.selected / rows;
+        s32 first = page * rows;
+        if (gOptionsMenu.count > 0) {
+            char pageText[16];
+            s32 pageCount = (gOptionsMenu.count + rows - 1) / rows;
+            sprintf(pageText, "Page %d/%d", page + 1, pageCount);
+            player_stats_menu_text_right_aligned(OPTIONS_RIGHT_X, 192, pageText);
+        }
+        for (s32 row = 0; row < rows && first + row < gOptionsMenu.count; row++) {
             enum GameOptionId id = gOptionsMenu.ids[first + row];
             s32 selected = first + row == gOptionsMenu.selected;
             s32 disabled = id == GO_HELD_TWIRL && !game_options_get(GO_TWIRLS);
-            s16 y = 179 - row * 36;
+            s16 y = compactPage ? 183 - row * 28 : 179 - row * 36;
+            s16 valueY = y - (compactPage ? 14 : 16);
             char value[32];
             game_options_menu_value(id, value);
             if (disabled) {
@@ -132,19 +108,60 @@ void game_options_menu_render(void) {
                 gDPSetEnvColor(gDisplayListHead++, 255, 255, 255, gDialogTextAlpha);
             }
             player_stats_menu_text(24, y, gGameOptionDefinitions[id].label);
-            player_stats_menu_text(40, y - 16, disabled ? "Unavailable here" : value);
+            player_stats_menu_text(40, valueY, disabled ? "Unavailable" : value);
+            if (id == GO_CONTROLLER_NUMBERS && !game_options_get(GO_CONTROLLER_DISPLAY)) {
+                player_stats_menu_text(68, valueY, "Only with controller display.");
+            }
             if (selected) {
                 player_stats_menu_text(14, y, "*");
             }
         }
-        gDPSetEnvColor(gDisplayListHead++, 255, 255, 255, gDialogTextAlpha);
+        gDPSetEnvColor(gDisplayListHead++, OPTIONS_HELP_GRAY, OPTIONS_HELP_GRAY, OPTIONS_HELP_GRAY,
+                       gDialogTextAlpha);
         enum GameOptionId selectedId = gOptionsMenu.ids[gOptionsMenu.selected];
-        if (game_options_requires_restart(selectedId)
-            && game_options_get(selectedId) != game_options_get_file(gOptionsMenu.file, selectedId)) {
+        if (selectedId == GO_CAMERA_STICK) {
+            static const char *const help[] = {
+                "Uses an available GameCube C-stick.",
+                "Uses the stick on controller port 2.",
+                "Disables analogue camera input.",
+            };
+            player_stats_menu_text(
+                24, 43, help[game_options_get(GO_CAMERA_STICK) - GAME_OPTIONS_CAMERA_STICK_GAMECUBE]);
+        } else if (selectedId == GO_IGNORE_C_STICK_BUTTONS) {
+            player_stats_menu_text(24, 43, "Ignores C buttons with a camera stick active.");
+        } else if (selectedId == GO_CAMERA_STICK_R_SHORTCUTS) {
+            player_stats_menu_text(24, 43, "Hold R to use the camera stick as C buttons.");
+        } else if (selectedId == GO_BADGE_ELIGIBILITY) {
+            player_stats_menu_text(24, 43, "Shows eligible badges for the current mission.");
+        } else if (selectedId == GO_INVERT_BADGE_VISIBILITY) {
+            player_stats_menu_text(24, 43, "Shows only ineligible badges when enabled.");
+        } else if (selectedId == GO_STAR_SELECT_BADGES) {
+            player_stats_menu_text(24, 43, "Requires Badge eligibility HUD.");
+        } else if (game_options_get(GO_KEYBOARD_MODE)
+                   && (selectedId == GO_DEADZONE || selectedId == GO_CAMERA_DEADZONE
+                       || selectedId == GO_MOVEMENT_FULL_INPUT || selectedId == GO_CAMERA_FULL_INPUT)) {
+            player_stats_menu_text(24, 43, "Ignored while Keyboard mode is on.");
+        } else if (selectedId == GO_MOVEMENT_FULL_INPUT || selectedId == GO_CAMERA_FULL_INPUT) {
+            player_stats_menu_text(24, 43, "Raw stick value for full input on one axis.");
+        } else if (selectedId == GO_MOVEMENT_GATE_NOTCHES) {
+            player_stats_menu_text(24, 43, "Snaps near eight directions at high tilt.");
+        } else if (selectedId == GO_KEYBOARD_MODE) {
+            player_stats_menu_text(24, 43, "Snaps Mario's movement to eight directions.");
+        } else if (selectedId == GO_KEYBOARD_CLUTCH) {
+            player_stats_menu_text(24, 43, "Hold the toggle button to use the preset.");
+        } else if (selectedId == GO_KEYBOARD_DPAD_SPEED && game_options_get(GO_DEBUG_MODE)
+                   && game_options_get(GO_FREE_MOVE)) {
+            player_stats_menu_text(24, 43, "Ignored in debug mode when flying or in menu.");
+        } else if ((selectedId != GO_BOWSER_FIGHTS || game_options_get(GO_CHEATS_ENABLED))
+                   && game_options_requires_restart(selectedId)
+                   && game_options_get(selectedId)
+                          != game_options_get_file(gOptionsMenu.file, selectedId)) {
             player_stats_menu_text(24, 43, "Change applies on course restart.");
         }
+        gDPSetEnvColor(gDisplayListHead++, 255, 255, 255, gDialogTextAlpha);
         player_stats_menu_text(24, 25, "L-R: Category  Z: Default  B: Back");
-        player_stats_menu_text(24, 9, "Up-Down: Select    Left-Right or A: Change");
+        player_stats_menu_text(24, 9, "Up-Down: Select    Left-Right: Change");
     }
+    render_version();
     gSPDisplayList(gDisplayListHead++, dl_ia_text_end);
 }

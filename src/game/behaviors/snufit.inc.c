@@ -31,13 +31,14 @@ struct ObjectHitbox sSnufitBulletHitbox = {
 };
 
 /**
- * This geo function shifts snufit's mask when it shrinks down, 
+ * This geo function shifts snufit's mask when it shrinks down,
  * since the parts move independently.
  */
 Gfx *geo_snufit_move_mask(s32 callContext, struct GraphNode *node, UNUSED Mat4 *mtx) {
     if (callContext == GEO_CONTEXT_RENDER) {
         struct Object *obj = (struct Object *) gCurGraphNodeObject;
-        struct GraphNodeTranslationRotation *transNode = (struct GraphNodeTranslationRotation *) node->next;
+        struct GraphNodeTranslationRotation *transNode =
+            (struct GraphNodeTranslationRotation *) node->next;
         transNode->translation[0] = 0;
         transNode->translation[1] = -32;
         transNode->translation[2] = obj->oSnufitRecoil + 180;
@@ -67,15 +68,13 @@ Gfx *geo_snufit_scale_body(s32 callContext, struct GraphNode *node, UNUSED Mat4 
 void snufit_act_idle(void) {
     // This line would could cause a crash in certain PU situations,
     // if the game would not have already crashed.
-    s32 marioDist = (s32)(o->oDistanceToMario / 10.0f);
+    s32 marioDist = (s32) (o->oDistanceToMario / 10.0f);
 
-    if (o->oTimer > marioDist && o->oDistanceToMario < 800.0f) {
+    if (o->oTimer > marioDist && o->oDistanceToMario < 800.0f && !mario_is_using_door()) {
 
         // Controls an alternating scaling factor in a cos.
-        o->oSnufitBodyScalePeriod
-            = approach_s16_symmetric(o->oSnufitBodyScalePeriod, 0, 1500);
-        o->oSnufitBodyBaseScale
-            = approach_s16_symmetric(o->oSnufitBodyBaseScale, 600, 15);
+        o->oSnufitBodyScalePeriod = approach_s16_symmetric(o->oSnufitBodyScalePeriod, 0, 1500);
+        o->oSnufitBodyBaseScale = approach_s16_symmetric(o->oSnufitBodyBaseScale, 600, 15);
 
         if ((s16) o->oSnufitBodyScalePeriod == 0 && o->oSnufitBodyBaseScale == 600) {
             o->oAction = SNUFIT_ACT_SHOOT;
@@ -90,14 +89,12 @@ void snufit_act_idle(void) {
  * Controls the literal shooting action, spawning three bhvSnufitBalls.
  */
 void snufit_act_shoot(void) {
-    o->oSnufitBodyScalePeriod
-        = approach_s16_symmetric(o->oSnufitBodyScalePeriod, -0x8000, 3000);
-    o->oSnufitBodyBaseScale
-        = approach_s16_symmetric(o->oSnufitBodyBaseScale, 167, 20);
+    o->oSnufitBodyScalePeriod = approach_s16_symmetric(o->oSnufitBodyScalePeriod, -0x8000, 3000);
+    o->oSnufitBodyBaseScale = approach_s16_symmetric(o->oSnufitBodyBaseScale, 167, 20);
 
     if ((u16) o->oSnufitBodyScalePeriod == 0x8000 && o->oSnufitBodyBaseScale == 167) {
         o->oAction = SNUFIT_ACT_IDLE;
-    } else if (o->oSnufitBullets < 3 && o->oTimer >= 3) {
+    } else if (o->oSnufitBullets < 3 && o->oTimer >= 3 && !mario_is_using_door()) {
         o->oSnufitBullets++;
         cur_obj_play_sound_2(SOUND_OBJ_SNUFIT_SHOOT);
         spawn_object_relative(0, 0, -20, 40, o, MODEL_BOWLING_BALL, bhvSnufitBalls);
@@ -113,10 +110,20 @@ void snufit_act_shoot(void) {
 void bhv_snufit_loop(void) {
     // Only update if Mario is in the current room.
     if (!(o->activeFlags & ACTIVE_FLAG_IN_DIFFERENT_ROOM)) {
+        s32 resumedFromStun = o->oGroundTwirlStunDuration != 0;
         o->oDeathSound = SOUND_OBJ_SNUFIT_SKEETER_DEATH;
 
+        if (resumedFromStun) {
+            // Resolve the interrupted hit or hazard at the displaced position, before orbit AI.
+            obj_check_attacks(&sSnufitHitbox, o->oAction);
+            if (o->activeFlags == ACTIVE_FLAG_DEACTIVATED) {
+                o->oGroundTwirlStunDuration = 0;
+                return;
+            }
+        }
+
         // Face Mario if he is within range.
-        if (o->oDistanceToMario < 800.0f) {
+        if (o->oDistanceToMario < 800.0f && !mario_is_using_door()) {
             obj_turn_pitch_toward_mario(120.0f, 2000);
 
             if ((s16) o->oMoveAnglePitch > 0x2000) {
@@ -142,16 +149,12 @@ void bhv_snufit_loop(void) {
                 break;
         }
 
-        if (o->oGroundTwirlStunDuration != 0) {
+        if (resumedFromStun) {
             // Native AI has advanced the orbit phase. Anchor that phase at the
             // displaced position once, rather than returning to the old orbit.
-            if (!(o->oInteractStatus & INT_STATUS_WAS_ATTACKED)
-                && !(o->oMoveFlags
-                     & (OBJ_MOVE_MASK_IN_WATER | OBJ_MOVE_ABOVE_LAVA | OBJ_MOVE_ABOVE_DEATH_BARRIER))) {
-                o->oHomeX = o->oPosX - 100.0f * coss(o->oSnufitCircularPeriod);
-                o->oHomeY = o->oPosY - 8.0f * coss(4000 * gGlobalTimer);
-                o->oHomeZ = o->oPosZ - 100.0f * sins(o->oSnufitCircularPeriod);
-            }
+            o->oHomeX = o->oPosX - 100.0f * coss(o->oSnufitCircularPeriod);
+            o->oHomeY = o->oPosY - 8.0f * coss(4000 * gGlobalTimer);
+            o->oHomeZ = o->oPosZ - 100.0f * sins(o->oSnufitCircularPeriod);
             o->oGroundTwirlStunDuration = 0;
         }
 
@@ -164,15 +167,17 @@ void bhv_snufit_loop(void) {
 
         f32 orbitX = o->oPosX;
         f32 orbitZ = o->oPosZ;
-        f32_find_wall_collision(&o->oPosX, &o->oPosY, &o->oPosZ, 10.0f, o->oWallHitboxRadius);
+        if (o->bowserArenaOwner == NULL || o->oPosY < 700.0f || o->oWallHitboxRadius > 100.0f
+            || sqr(o->oPosX) + sqr(o->oPosZ) >= sqr(1000.0f)) {
+            f32_find_wall_collision(&o->oPosX, &o->oPosY, &o->oPosZ, 10.0f, o->oWallHitboxRadius);
+        }
         // Edge pushes can separate the body without reporting an interactive wall.
         // Shift the orbit for every correction so later steps stay on that side.
         o->oHomeX += o->oPosX - orbitX;
         o->oHomeZ += o->oPosZ - orbitZ;
 
-        o->oSnufitBodyScale
-            = (s16)(o->oSnufitBodyBaseScale + 666
-            + o->oSnufitBodyBaseScale * coss(o->oSnufitBodyScalePeriod));
+        o->oSnufitBodyScale = (s16) (o->oSnufitBodyBaseScale + 666
+                                     + o->oSnufitBodyBaseScale * coss(o->oSnufitBodyScalePeriod));
 
         if (o->oSnufitBodyScale > 1000) {
             o->oSnufitScale = (o->oSnufitBodyScale - 1000) / 1000.0f + 1.0f;
@@ -182,7 +187,12 @@ void bhv_snufit_loop(void) {
         }
 
         cur_obj_scale(o->oSnufitScale);
-        obj_check_attacks(&sSnufitHitbox, o->oAction);
+        if (resumedFromStun) {
+            // Refresh dimensions after native scaling without handling the same hit twice.
+            obj_set_hitbox(o, &sSnufitHitbox);
+        } else {
+            obj_check_attacks(&sSnufitHitbox, o->oAction);
+        }
     }
 }
 
@@ -201,7 +211,7 @@ void bhv_snufit_balls_loop(void) {
         cur_obj_update_floor_and_walls();
 
         obj_compute_vel_from_move_pitch(40.0f);
-        if (obj_check_attacks(&sSnufitBulletHitbox, 1)) {
+        if (obj_check_attacks(&sSnufitBulletHitbox, SNUFIT_BALL_ACT_HIT_MARIO)) {
             // We hit Mario while he is metal!
             // Bounce off, and fall until the first check is true.
             o->oMoveAngleYaw += 0x8000;
@@ -210,8 +220,10 @@ void bhv_snufit_balls_loop(void) {
             o->oGravity = -4.0f;
 
             cur_obj_become_intangible();
-        } else if (o->oAction == 1 
-                   || (o->oMoveFlags & (OBJ_MOVE_MASK_ON_GROUND | OBJ_MOVE_HIT_WALL))) {
+        } else if (o->activeFlags != ACTIVE_FLAG_DEACTIVATED
+                   && (o->oAction == SNUFIT_BALL_ACT_HIT_MARIO
+                       || (o->oMoveFlags & (OBJ_MOVE_MASK_ON_GROUND | OBJ_MOVE_HIT_WALL)))) {
+            // Attack handling may already have emitted the bullet's death effect.
             // The Snufit shot Mario and has fulfilled its lonely existance.
             //! The above check could theoretically be avoided by finding a geometric
             //! situation that does not trigger those flags (Water?). If found,

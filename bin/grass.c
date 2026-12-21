@@ -5,7 +5,11 @@
 
 // 0x09000000
 ALIGNED8 const Texture grass_09000000[] = {
-#include "textures/grass/wf_textures.00000.rgba16.inc.c"
+#include "textures/grass/wf_textures.00000.rgba16.lossless_ci8.inc.c"
+};
+
+ALIGNED8 const Texture grass_09000000_tlut[] = {
+#include "textures/grass/wf_textures.00000.rgba16.lossless_ci8.pal"
 };
 
 // 0x09000800
@@ -90,7 +94,11 @@ ALIGNED8 const Texture grass_09008000[] = {
 
 // 0x09008800
 ALIGNED8 const Texture grass_09008800[] = {
-#include "textures/grass/wf_textures.08800.rgba16.inc.c"
+#include "textures/grass/wf_textures.08800.rgba16.lossless_ci8.inc.c"
+};
+
+ALIGNED8 const Texture grass_09008800_tlut[] = {
+#include "textures/grass/wf_textures.08800.rgba16.lossless_ci8.pal"
 };
 
 // 0x09009000
@@ -105,7 +113,11 @@ ALIGNED8 const Texture grass_09009800[] = {
 
 // 0x0900A000
 ALIGNED8 const Texture grass_0900A000[] = {
-#include "textures/grass/wf_textures.0A000.rgba16.inc.c"
+#include "textures/grass/wf_textures.0A000.rgba16.lossless_ci8.inc.c"
+};
+
+ALIGNED8 const Texture grass_0900A000_tlut[] = {
+#include "textures/grass/wf_textures.0A000.rgba16.lossless_ci8.pal"
 };
 
 // 0x0900A800

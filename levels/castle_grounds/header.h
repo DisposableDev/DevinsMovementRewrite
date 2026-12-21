@@ -22,6 +22,7 @@ extern const Gfx castle_grounds_seg7_dl_0700BB80[];
 extern const Gfx castle_grounds_seg7_dl_0700BC68[];
 extern const Gfx castle_grounds_seg7_dl_0700C210[];
 extern const Gfx castle_grounds_seg7_dl_0700C430[];
+extern const Gfx castle_grounds_front_door_trim_dl[];
 extern const Gfx castle_grounds_seg7_dl_0700C670[];
 extern const Gfx castle_grounds_seg7_dl_0700C6A8[];
 extern const Gfx castle_grounds_seg7_dl_0700C6E8[];
@@ -41,8 +42,6 @@ extern const Gfx castle_grounds_dl_waterfall[];
 // script
 extern const LevelScript level_castle_grounds_entry[];
 
-#endif
-
 extern const GeoLayout castle_secret_window_geo[];
 extern const GeoLayout castle_secret_room_geo[];
 extern const Gfx castle_secret_window_dl[];
@@ -55,3 +54,5 @@ extern struct Painting castle_secret_lab_painting;
 extern const Collision castle_secret_painting_room_collision[];
 extern const Collision castle_secret_window_collision[];
 extern const Collision castle_secret_room_collision[];
+
+#endif

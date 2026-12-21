@@ -13,7 +13,7 @@ enum Preloads {
     PRELOAD_BANKS,
 };
 
-#define IS_SEQUENCE_CHANNEL_VALID(ptr) ((uintptr_t)(ptr) != (uintptr_t)&gSequenceChannelNone)
+#define IS_SEQUENCE_CHANNEL_VALID(ptr) ((uintptr_t) (ptr) != (uintptr_t) & gSequenceChannelNone)
 
 extern struct Note *gNotes;
 extern u8 sAudioIsInitialized;
@@ -83,14 +83,18 @@ struct PatchStruct {
 extern struct UnkStructSH8034EC88 D_SH_8034EC88[0x80];
 #endif
 
-void audio_dma_partial_copy_async(uintptr_t *devAddr, u8 **vAddr, ssize_t *remaining, OSMesgQueue *queue, OSIoMesg *mesg);
+void audio_dma_partial_copy_async(uintptr_t *devAddr, u8 **vAddr, ssize_t *remaining,
+                                  OSMesgQueue *queue, OSIoMesg *mesg);
 /* Drain accepted sample transfers before reusing their request descriptors. */
 void audio_wait_for_sample_dmas(void);
 void decrease_sample_dma_ttls(void);
+// Borrowed sample-cache storage; size is in bytes and dmaIndexRef tracks its slot.
+// preferLongCache selects the long-lived reuse pool when available. New transfers
+// may still be pending; drain accepted sample DMAs before a task consumes the data.
 #ifdef VERSION_SH
-void *dma_sample_data(uintptr_t devAddr, u32 size, s32 arg2, u8 *dmaIndexRef, s32 medium);
+void *dma_sample_data(uintptr_t devAddr, u32 size, s32 preferLongCache, u8 *dmaIndexRef, s32 medium);
 #else
-void *dma_sample_data(uintptr_t devAddr, u32 size, s32 arg2, u8 *dmaIndexRef);
+void *dma_sample_data(uintptr_t devAddr, u32 size, s32 preferLongCache, u8 *dmaIndexRef);
 #endif
 void init_sample_dma_buffers();
 #if defined(VERSION_SH)
@@ -102,6 +106,9 @@ void patch_audio_bank(struct AudioBank *mem, u8 *offset, u32 numInstruments, u32
 void preload_sequence(u32 seqId, s32 preloadMask);
 #else
 void preload_sequence(u32 seqId, u8 preloadMask);
+// Call only for a player with pending DMA, even after playback stops.
+// Returns TRUE if an enabled player may interpret its script on this update.
+s32 audio_advance_player_dma(struct SequencePlayer *player);
 #endif
 void load_sequence(u32 player, u32 seqId, s32 loadAsync);
 

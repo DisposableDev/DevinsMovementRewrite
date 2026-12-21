@@ -13,12 +13,8 @@
  */
 #define PEACH_SKIP
 
-/**
- * Skips the title/splash screen (Super Mario 64 logo).
- */
-// #define SKIP_TITLE_SCREEN
-
-/**
- * Skips the File Select screen
- */
-// #define SKIP_FILE_SELECT
+// Keep direct startup for developer and aplay builds.
+#if !defined(DISABLE_ALL) || defined(APLAY_BUILD)
+#define SKIP_TITLE_SCREEN
+#define SKIP_FILE_SELECT
+#endif

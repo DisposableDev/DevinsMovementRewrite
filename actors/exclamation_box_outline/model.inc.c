@@ -139,14 +139,19 @@ static const Vtx exclamation_box_outline_seg8_vertex_080250E8[] = {
 
 // 0x08025168
 ALIGNED8 static const Texture exclamation_box_outline_seg8_texture_08025168[] = {
-#include "actors/exclamation_box_outline/exclamation_box_outline.rgba16.inc.c"
+#include "actors/exclamation_box_outline/exclamation_box_outline.rgba16.lossless_ci4.inc.c"
+};
+
+ALIGNED8 static const Texture exclamation_box_outline_seg8_texture_08025168_tlut[] = {
+#include "actors/exclamation_box_outline/exclamation_box_outline.rgba16.lossless_ci4.pal"
 };
 
 // 0x08025968 - 0x080259F8
 const Gfx exclamation_box_outline_seg8_dl_08025968[] = {
-    gsDPSetTextureImage(G_IM_FMT_RGBA, G_IM_SIZ_16b, 1, exclamation_box_outline_seg8_texture_08025168),
-    gsDPLoadSync(),
-    gsDPLoadBlock(G_TX_LOADTILE, 0, 0, 32 * 32 - 1, CALC_DXT(32, G_IM_SIZ_16b_BYTES)),
+    gsDPPipeSync(),
+    gsDPLoadTLUT_pal16(0, exclamation_box_outline_seg8_texture_08025168_tlut),
+    gsDPSetTextureLUT(G_TT_RGBA16),
+    gsDPLoadTextureBlock_4b(exclamation_box_outline_seg8_texture_08025168, G_IM_FMT_CI, 32, 32, 0, G_TX_CLAMP, G_TX_CLAMP, 5, 5, G_TX_NOLOD, G_TX_NOLOD),
     gsSPVertex(exclamation_box_outline_seg8_vertex_08025008, 14, 0),
     gsSP2Triangles( 0,  1,  2, 0x0,  0,  2,  3, 0x0),
     gsSP2Triangles( 4,  1,  5, 0x0,  4,  5,  6, 0x0),
@@ -155,6 +160,10 @@ const Gfx exclamation_box_outline_seg8_dl_08025968[] = {
     gsSPVertex(exclamation_box_outline_seg8_vertex_080250E8, 8, 0),
     gsSP2Triangles( 0,  1,  2, 0x0,  0,  2,  3, 0x0),
     gsSP2Triangles( 4,  5,  6, 0x0,  4,  6,  7, 0x0),
+    gsDPPipeSync(),
+    gsDPSetTextureLUT(G_TT_NONE),
+    gsDPSetTile(G_IM_FMT_RGBA, G_IM_SIZ_16b, 0, 0, G_TX_LOADTILE, 0, G_TX_WRAP | G_TX_NOMIRROR, G_TX_NOMASK, G_TX_NOLOD, G_TX_WRAP | G_TX_NOMIRROR, G_TX_NOMASK, G_TX_NOLOD),
+    gsDPSetTile(G_IM_FMT_RGBA, G_IM_SIZ_16b, 8, 0, G_TX_RENDERTILE, 0, G_TX_CLAMP, 5, G_TX_NOLOD, G_TX_CLAMP, 5, G_TX_NOLOD),
     gsSPEndDisplayList(),
 };
 

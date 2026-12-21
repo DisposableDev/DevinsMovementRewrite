@@ -27,13 +27,6 @@
  * called from geo_envfx_main in level_geo.c
  */
 
-// Might be duplicate
-struct SnowFlakeVertex {
-    s16 x;
-    s16 y;
-    s16 z;
-};
-
 struct EnvFxParticle *gEnvFxBuffer;
 Vec3i gSnowCylinderLastPos;
 s16 gSnowParticleCount;
@@ -42,15 +35,12 @@ s16 gSnowParticleMaxCount;
 /* DATA */
 s8 gEnvFxMode = ENVFX_MODE_NONE;
 
-/// Template for a snow particle triangle
-Vtx gSnowTempVtx[3] = { { { { -5, 5, 0 }, 0, { 0, 0 }, { 0x7F, 0x7F, 0x7F, 0xFF } } },
-                        { { { -5, -5, 0 }, 0, { 0, 960 }, { 0x7F, 0x7F, 0x7F, 0xFF } } },
-                        { { { 5, 5, 0 }, 0, { 960, 0 }, { 0x7F, 0x7F, 0x7F, 0xFF } } } };
-
-// Change these to make snowflakes smaller or bigger
-struct SnowFlakeVertex gSnowFlakeVertex1 = { -5, 5, 0 };
-struct SnowFlakeVertex gSnowFlakeVertex2 = { -5, -5, 0 };
-struct SnowFlakeVertex gSnowFlakeVertex3 = { 5, 5, 0 };
+// Rotate the three offsets once per draw. Each flake keeps the template's UVs and color.
+static const Vtx sSnowTempVtx[3] = {
+    { { { -5, 5, 0 }, 0, { 0, 0 }, { 0x7F, 0x7F, 0x7F, 0xFF } } },
+    { { { -5, -5, 0 }, 0, { 0, 960 }, { 0x7F, 0x7F, 0x7F, 0xFF } } },
+    { { { 5, 5, 0 }, 0, { 960, 0 }, { 0x7F, 0x7F, 0x7F, 0xFF } } },
+};
 
 /**
  * Initialize snow particles by allocating a buffer for storing their state
@@ -58,9 +48,6 @@ struct SnowFlakeVertex gSnowFlakeVertex3 = { 5, 5, 0 };
  */
 s32 envfx_init_snow(s32 mode) {
     switch (mode) {
-        case ENVFX_MODE_NONE:
-            return FALSE;
-
         case ENVFX_SNOW_NORMAL:
             gSnowParticleMaxCount = 110;
             gSnowParticleCount = 5;
@@ -75,10 +62,13 @@ s32 envfx_init_snow(s32 mode) {
             gSnowParticleMaxCount = 110;
             gSnowParticleCount = 110;
             break;
+
+        default:
+            return FALSE;
     }
 
-    gEnvFxBuffer = mem_pool_alloc(gEffectsMemoryPool,
-                                  gSnowParticleMaxCount * sizeof(struct EnvFxParticle));
+    gEnvFxBuffer =
+        mem_pool_alloc(gEffectsMemoryPool, gSnowParticleMaxCount * sizeof(struct EnvFxParticle));
     if (gEnvFxBuffer == NULL) {
         return FALSE;
     }
@@ -93,7 +83,7 @@ s32 envfx_init_snow(s32 mode) {
  * Update the amount of snow particles on screen.
  * Normal snow starts with few flakes and slowly increases to the maximum.
  * For water snow, this is dependent on how deep underwater you are.
- * Blizzard snows starts at the maximum amount and doesn't change.
+ * Blizzard snow stays at the maximum.
  */
 void envfx_update_snowflake_count(s32 mode, Vec3s marioPos) {
     s32 globalTimer = gGlobalTimer;
@@ -101,18 +91,16 @@ void envfx_update_snowflake_count(s32 mode, Vec3s marioPos) {
 
     switch (mode) {
         case ENVFX_SNOW_NORMAL:
-            if (gSnowParticleMaxCount > gSnowParticleCount) {
-                if (!(globalTimer & 63)) {
-                    gSnowParticleCount += 5;
-                }
+            if (gSnowParticleMaxCount > gSnowParticleCount && !(globalTimer & 63)) {
+                gSnowParticleCount += 5;
             }
             break;
 
         case ENVFX_SNOW_WATER:
             waterLevel = find_water_level(marioPos[0], marioPos[2]);
 
-            gSnowParticleCount =
-                (((s32)((waterLevel - 400.0f - (f32) marioPos[1]) * 0.001f) << 0x10) >> 0x10) * 5;
+            // Five flakes per whole 1000 units below the 400-unit surface layer.
+            gSnowParticleCount = (s32) ((waterLevel - 400.0f - (f32) marioPos[1]) * 0.001f) * 5;
 
             if (gSnowParticleCount < 0) {
                 gSnowParticleCount = 0;
@@ -129,15 +117,11 @@ void envfx_update_snowflake_count(s32 mode, Vec3s marioPos) {
     }
 }
 
-/**
- * Deallocate the buffer storing snow particles and set the environment effect
- * to none.
- */
-void envfx_cleanup_snow(void *snowParticleArray) {
+// Snow and bubbles share one effects-pool allocation. Area cleanup can run more than once.
+void envfx_reset(void) {
     if (gEnvFxMode != ENVFX_MODE_NONE) {
-        if (snowParticleArray) {
-            mem_pool_free(gEffectsMemoryPool, snowParticleArray);
-        }
+        mem_pool_free(gEffectsMemoryPool, gEnvFxBuffer);
+        gEnvFxBuffer = NULL;
         gEnvFxMode = ENVFX_MODE_NONE;
     }
 }
@@ -172,19 +156,15 @@ void pos_from_orbit(Vec3s origin, Vec3s result, s16 radius, s16 pitch, s16 yaw) 
  * x, y and z.
  */
 s32 envfx_is_snowflake_alive(s32 index, s32 snowCylinderX, s32 snowCylinderY, s32 snowCylinderZ) {
-    s32 x = (gEnvFxBuffer + index)->xPos;
-    s32 y = (gEnvFxBuffer + index)->yPos;
-    s32 z = (gEnvFxBuffer + index)->zPos;
+    s32 dx = gEnvFxBuffer[index].xPos - snowCylinderX;
+    s32 dy = gEnvFxBuffer[index].yPos - snowCylinderY;
+    s32 dz = gEnvFxBuffer[index].zPos - snowCylinderZ;
 
-    if (sqr(x - snowCylinderX) + sqr(z - snowCylinderZ) > sqr(300)) {
+    // A camera jump can exceed the range that can be squared in an s32.
+    if (dx < -300 || dx > 300 || dz < -300 || dz > 300 || dy < -201 || dy > 201) {
         return FALSE;
     }
-
-    if ((y < snowCylinderY - 201) || (snowCylinderY + 201 < y)) {
-        return FALSE;
-    }
-
-    return TRUE;
+    return sqr(dx) + sqr(dz) <= sqr(300);
 }
 
 /**
@@ -208,9 +188,10 @@ void envfx_update_snow_normal(s32 snowCylinderX, s32 snowCylinderY, s32 snowCyli
     s32 deltaZ = snowCylinderZ - gSnowCylinderLastPos[2];
     s16 spawnOffsetX = (s16) (deltaX * 2);
     s16 spawnOffsetZ = (s16) (deltaZ * 2);
-    s16 driftX = (s16) (deltaX / 1.2);
-    s16 driftY = (s16) (deltaY * 0.8);
-    s16 driftZ = (s16) (deltaZ / 1.2);
+    // Camera jumps can exceed s16; convert through s32 before narrowing.
+    s16 driftX = (s16) (s32) (deltaX / 1.2);
+    s16 driftY = (s16) (s32) (deltaY * 0.8);
+    s16 driftZ = (s16) (s32) (deltaZ / 1.2);
 
     for (i = 0; i < gSnowParticleCount; i++) {
         (gEnvFxBuffer + i)->isAlive =
@@ -245,9 +226,9 @@ void envfx_update_snow_blizzard(s32 snowCylinderX, s32 snowCylinderY, s32 snowCy
     s32 deltaZ = snowCylinderZ - gSnowCylinderLastPos[2];
     s16 spawnOffsetX = (s16) (deltaX * 2);
     s16 spawnOffsetZ = (s16) (deltaZ * 2);
-    s16 driftX = (s16) (deltaX / 1.2);
-    s16 driftY = (s16) (deltaY * 0.8);
-    s16 driftZ = (s16) (deltaZ / 1.2);
+    s16 driftX = (s16) (s32) (deltaX / 1.2);
+    s16 driftY = (s16) (s32) (deltaY * 0.8);
+    s16 driftZ = (s16) (s32) (deltaZ / 1.2);
 
     for (i = 0; i < gSnowParticleCount; i++) {
         (gEnvFxBuffer + i)->isAlive =
@@ -349,23 +330,24 @@ void rotate_triangle_vertices(Vec3s vertex1, Vec3s vertex2, Vec3s vertex3, s16 p
  */
 static void append_snowflake_vertex_buffer(Gfx *gfx, Vtx *vertBuf, s32 index, Vec3s vertex1,
                                            Vec3s vertex2, Vec3s vertex3, s32 count) {
-    s32 i = 0;
+    for (s32 i = 0; i < count; i++) {
+        const struct EnvFxParticle *flake = &gEnvFxBuffer[index + i];
+        Vtx *triangle = &vertBuf[i * 3];
 
-    for (i = 0; i < count * 3; i += 3) {
-        vertBuf[i] = gSnowTempVtx[0];
-        (vertBuf + i)->v.ob[0] = (gEnvFxBuffer + (index + i / 3))->xPos + vertex1[0];
-        (vertBuf + i)->v.ob[1] = (gEnvFxBuffer + (index + i / 3))->yPos + vertex1[1];
-        (vertBuf + i)->v.ob[2] = (gEnvFxBuffer + (index + i / 3))->zPos + vertex1[2];
+        triangle[0] = sSnowTempVtx[0];
+        triangle[0].v.ob[0] = flake->xPos + vertex1[0];
+        triangle[0].v.ob[1] = flake->yPos + vertex1[1];
+        triangle[0].v.ob[2] = flake->zPos + vertex1[2];
 
-        vertBuf[i + 1] = gSnowTempVtx[1];
-        (vertBuf + i + 1)->v.ob[0] = (gEnvFxBuffer + (index + i / 3))->xPos + vertex2[0];
-        (vertBuf + i + 1)->v.ob[1] = (gEnvFxBuffer + (index + i / 3))->yPos + vertex2[1];
-        (vertBuf + i + 1)->v.ob[2] = (gEnvFxBuffer + (index + i / 3))->zPos + vertex2[2];
+        triangle[1] = sSnowTempVtx[1];
+        triangle[1].v.ob[0] = flake->xPos + vertex2[0];
+        triangle[1].v.ob[1] = flake->yPos + vertex2[1];
+        triangle[1].v.ob[2] = flake->zPos + vertex2[2];
 
-        vertBuf[i + 2] = gSnowTempVtx[2];
-        (vertBuf + i + 2)->v.ob[0] = (gEnvFxBuffer + (index + i / 3))->xPos + vertex3[0];
-        (vertBuf + i + 2)->v.ob[1] = (gEnvFxBuffer + (index + i / 3))->yPos + vertex3[1];
-        (vertBuf + i + 2)->v.ob[2] = (gEnvFxBuffer + (index + i / 3))->zPos + vertex3[2];
+        triangle[2] = sSnowTempVtx[2];
+        triangle[2].v.ob[0] = flake->xPos + vertex3[0];
+        triangle[2].v.ob[1] = flake->yPos + vertex3[1];
+        triangle[2].v.ob[2] = flake->zPos + vertex3[2];
     }
 
     gSPVertex(gfx, VIRTUAL_TO_PHYSICAL(vertBuf), count * 3, 0);
@@ -379,7 +361,7 @@ Gfx *envfx_update_snow(s32 snowMode, Vec3s marioPos, Vec3s camFrom, Vec3s camTo)
     s32 i;
     s16 radius, pitch, yaw;
     Vec3s snowCylinderPos;
-    struct SnowFlakeVertex vertex1, vertex2, vertex3;
+    Vec3s vertex1, vertex2, vertex3;
     Gfx *gfxStart;
     Gfx *gfx;
     Vtx *vertices;
@@ -389,10 +371,6 @@ Gfx *envfx_update_snow(s32 snowMode, Vec3s marioPos, Vec3s camFrom, Vec3s camTo)
 #else
     s32 flakesPerBatch = 5;
 #endif
-
-    vertex1 = gSnowFlakeVertex1;
-    vertex2 = gSnowFlakeVertex2;
-    vertex3 = gSnowFlakeVertex3;
 
     envfx_update_snowflake_count(snowMode, marioPos);
 
@@ -456,7 +434,10 @@ Gfx *envfx_update_snow(s32 snowMode, Vec3s marioPos, Vec3s camFrom, Vec3s camTo)
             break;
     }
 
-    rotate_triangle_vertices((s16 *) &vertex1, (s16 *) &vertex2, (s16 *) &vertex3, pitch, yaw);
+    vec3s_copy(vertex1, sSnowTempVtx[0].v.ob);
+    vec3s_copy(vertex2, sSnowTempVtx[1].v.ob);
+    vec3s_copy(vertex3, sSnowTempVtx[2].v.ob);
+    rotate_triangle_vertices(vertex1, vertex2, vertex3, pitch, yaw);
 
     if (snowMode == ENVFX_SNOW_NORMAL || snowMode == ENVFX_SNOW_BLIZZARD) {
         gSPDisplayList(gfx++, &tiny_bubble_dl_0B006A50); // snowflake with gray edge
@@ -468,8 +449,7 @@ Gfx *envfx_update_snow(s32 snowMode, Vec3s marioPos, Vec3s camFrom, Vec3s camTo)
         s32 count = MIN(flakesPerBatch, gSnowParticleCount - i);
         s32 flake;
 
-        append_snowflake_vertex_buffer(gfx++, vertices + i * 3, i, (s16 *) &vertex1, (s16 *) &vertex2,
-                                       (s16 *) &vertex3, count);
+        append_snowflake_vertex_buffer(gfx++, vertices + i * 3, i, vertex1, vertex2, vertex3, count);
         for (flake = 0; flake + 1 < count; flake += 2) {
             s32 vertex = flake * 3;
 
@@ -481,7 +461,8 @@ Gfx *envfx_update_snow(s32 snowMode, Vec3s marioPos, Vec3s camFrom, Vec3s camTo)
         }
     }
 
-    gSPDisplayList(gfx++, &tiny_bubble_dl_0B006AB0) gSPEndDisplayList(gfx++);
+    gSPDisplayList(gfx++, &tiny_bubble_dl_0B006AB0);
+    gSPEndDisplayList(gfx++);
 
     return gfxStart;
 }
@@ -491,45 +472,18 @@ Gfx *envfx_update_snow(s32 snowMode, Vec3s marioPos, Vec3s camFrom, Vec3s camTo)
  * and returns a display list drawing them.
  */
 Gfx *envfx_update_particles(s32 mode, Vec3s marioPos, Vec3s camTo, Vec3s camFrom) {
-    Gfx *gfx;
-
-    if (get_dialog_id() != DIALOG_NONE) {
+    if (gEnvFxMode != ENVFX_MODE_NONE && gEnvFxMode != mode) {
+        envfx_reset();
         return NULL;
     }
-
-    if (gEnvFxMode != ENVFX_MODE_NONE && gEnvFxMode != mode) {
-        mode = ENVFX_MODE_NONE;
+    if (mode == ENVFX_MODE_NONE || get_dialog_id() != DIALOG_NONE) {
+        return NULL;
     }
-
     if (mode >= ENVFX_BUBBLE_START) {
-        gfx = envfx_update_bubbles(mode, marioPos, camTo, camFrom);
-        return gfx;
+        return envfx_update_bubbles(mode, marioPos, camTo, camFrom);
     }
-
     if (gEnvFxMode == ENVFX_MODE_NONE && !envfx_init_snow(mode)) {
         return NULL;
     }
-
-    switch (mode) {
-        case ENVFX_MODE_NONE:
-            envfx_cleanup_snow(gEnvFxBuffer);
-            return NULL;
-
-        case ENVFX_SNOW_NORMAL:
-            gfx = envfx_update_snow(1, marioPos, camFrom, camTo);
-            break;
-
-        case ENVFX_SNOW_WATER:
-            gfx = envfx_update_snow(2, marioPos, camFrom, camTo);
-            break;
-
-        case ENVFX_SNOW_BLIZZARD:
-            gfx = envfx_update_snow(3, marioPos, camFrom, camTo);
-            break;
-
-        default:
-            return NULL;
-    }
-
-    return gfx;
+    return envfx_update_snow(mode, marioPos, camFrom, camTo);
 }

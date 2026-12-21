@@ -7,12 +7,20 @@ ALIGNED8 static const Texture dorrie_seg6_texture_06009BA0[] = {
 
 // 0x06009DA0
 ALIGNED8 static const Texture dorrie_seg6_texture_06009DA0[] = {
-#include "actors/dorrie/dorrie_skin.rgba16.inc.c"
+#include "actors/dorrie/dorrie_skin.rgba16.lossless_ci8.inc.c"
+};
+
+ALIGNED8 static const Texture dorrie_seg6_texture_06009DA0_tlut[] = {
+#include "actors/dorrie/dorrie_skin.rgba16.lossless_ci8.pal"
 };
 
 // 0x0600ADA0
 ALIGNED8 static const Texture dorrie_seg6_texture_0600ADA0[] = {
-#include "actors/dorrie/dorrie_tongue.rgba16.inc.c"
+#include "actors/dorrie/dorrie_tongue.rgba16.lossless_ci8.inc.c"
+};
+
+ALIGNED8 static const Texture dorrie_seg6_texture_0600ADA0_tlut[] = {
+#include "actors/dorrie/dorrie_tongue.rgba16.lossless_ci8.pal"
 };
 
 // 0x0600B5A0
@@ -86,22 +94,28 @@ static const Vtx dorrie_seg6_vertex_0600B808[] = {
 
 // 0x0600B8E8 - 0x0600B940
 const Gfx dorrie_seg6_dl_0600B8E8[] = {
-    gsDPSetTextureImage(G_IM_FMT_RGBA, G_IM_SIZ_16b, 1, dorrie_seg6_texture_0600ADA0),
-    gsDPLoadSync(),
-    gsDPLoadBlock(G_TX_LOADTILE, 0, 0, 32 * 32 - 1, CALC_DXT(32, G_IM_SIZ_16b_BYTES)),
+    gsDPPipeSync(),
+    gsDPLoadTLUT_pal256(dorrie_seg6_texture_0600ADA0_tlut),
+    gsDPSetTextureLUT(G_TT_RGBA16),
+    gsDPLoadTextureBlock(dorrie_seg6_texture_0600ADA0, G_IM_FMT_CI, G_IM_SIZ_8b, 32, 32, 0, G_TX_CLAMP, G_TX_CLAMP, 5, 5, G_TX_NOLOD, G_TX_NOLOD),
     gsSPLightColor(LIGHT_1, 0xffffffff),
     gsSPLightColor(LIGHT_2, 0x7f7f7fff),
     gsSPVertex(dorrie_seg6_vertex_0600B5B8, 6, 0),
     gsSP2Triangles( 0,  1,  2, 0x0,  0,  3,  1, 0x0),
     gsSP2Triangles( 1,  4,  5, 0x0,  1,  3,  4, 0x0),
+    gsDPPipeSync(),
+    gsDPSetTextureLUT(G_TT_NONE),
+    gsDPSetTile(G_IM_FMT_RGBA, G_IM_SIZ_16b, 0, 0, G_TX_LOADTILE, 0, G_TX_WRAP | G_TX_NOMIRROR, G_TX_NOMASK, G_TX_NOLOD, G_TX_WRAP | G_TX_NOMIRROR, G_TX_NOMASK, G_TX_NOLOD),
+    gsDPSetTile(G_IM_FMT_RGBA, G_IM_SIZ_16b, 8, 0, G_TX_RENDERTILE, 0, G_TX_CLAMP, 5, G_TX_NOLOD, G_TX_CLAMP, 5, G_TX_NOLOD),
     gsSPEndDisplayList(),
 };
 
 // 0x0600B940 - 0x0600BAF8
 const Gfx dorrie_seg6_dl_0600B940[] = {
-    gsDPSetTextureImage(G_IM_FMT_RGBA, G_IM_SIZ_16b, 1, dorrie_seg6_texture_06009DA0),
-    gsDPLoadSync(),
-    gsDPLoadBlock(G_TX_LOADTILE, 0, 0, 32 * 64 - 1, CALC_DXT(32, G_IM_SIZ_16b_BYTES)),
+    gsDPPipeSync(),
+    gsDPLoadTLUT_pal256(dorrie_seg6_texture_06009DA0_tlut),
+    gsDPSetTextureLUT(G_TT_RGBA16),
+    gsDPLoadTextureBlock(dorrie_seg6_texture_06009DA0, G_IM_FMT_CI, G_IM_SIZ_8b, 32, 64, 0, G_TX_WRAP | G_TX_NOMIRROR, G_TX_WRAP | G_TX_NOMIRROR, 5, 6, G_TX_NOLOD, G_TX_NOLOD),
     gsSPVertex(dorrie_seg6_vertex_0600B618, 16, 0),
     gsSP2Triangles( 0,  1,  2, 0x0,  3,  4,  1, 0x0),
     gsSP2Triangles( 2,  1,  4, 0x0,  1,  0,  5, 0x0),
@@ -130,6 +144,10 @@ const Gfx dorrie_seg6_dl_0600B940[] = {
     gsSP2Triangles( 8,  9, 12, 0x0,  8,  7,  5, 0x0),
     gsSP2Triangles(13,  9, 10, 0x0, 13, 12,  9, 0x0),
     gsSP1Triangle(11, 12, 13, 0x0),
+    gsDPPipeSync(),
+    gsDPSetTextureLUT(G_TT_NONE),
+    gsDPSetTile(G_IM_FMT_RGBA, G_IM_SIZ_16b, 0, 0, G_TX_LOADTILE, 0, G_TX_WRAP | G_TX_NOMIRROR, G_TX_NOMASK, G_TX_NOLOD, G_TX_WRAP | G_TX_NOMIRROR, G_TX_NOMASK, G_TX_NOLOD),
+    gsDPSetTile(G_IM_FMT_RGBA, G_IM_SIZ_16b, 8, 0, G_TX_RENDERTILE, 0, G_TX_WRAP | G_TX_NOMIRROR, 6, G_TX_NOLOD, G_TX_WRAP | G_TX_NOMIRROR, 5, G_TX_NOLOD),
     gsSPEndDisplayList(),
 };
 
@@ -219,9 +237,10 @@ static const Vtx dorrie_seg6_vertex_0600BD98[] = {
 
 // 0x0600BE68 - 0x0600BF10
 const Gfx dorrie_seg6_dl_0600BE68[] = {
-    gsDPSetTextureImage(G_IM_FMT_RGBA, G_IM_SIZ_16b, 1, dorrie_seg6_texture_0600ADA0),
-    gsDPLoadSync(),
-    gsDPLoadBlock(G_TX_LOADTILE, 0, 0, 32 * 32 - 1, CALC_DXT(32, G_IM_SIZ_16b_BYTES)),
+    gsDPPipeSync(),
+    gsDPLoadTLUT_pal256(dorrie_seg6_texture_0600ADA0_tlut),
+    gsDPSetTextureLUT(G_TT_RGBA16),
+    gsDPLoadTextureBlock(dorrie_seg6_texture_0600ADA0, G_IM_FMT_CI, G_IM_SIZ_8b, 32, 32, 0, G_TX_CLAMP, G_TX_CLAMP, 5, 5, G_TX_NOLOD, G_TX_NOLOD),
     gsSPLightColor(LIGHT_1, 0xffffffff),
     gsSPLightColor(LIGHT_2, 0x7f7f7fff),
     gsSPVertex(dorrie_seg6_vertex_0600BBD8, 12, 0),
@@ -232,14 +251,19 @@ const Gfx dorrie_seg6_dl_0600BE68[] = {
     gsSP2Triangles( 8,  2,  1, 0x0,  8,  9,  2, 0x0),
     gsSP2Triangles( 2, 10,  3, 0x0,  2,  9, 10, 0x0),
     gsSP2Triangles( 3, 10, 11, 0x0,  4,  3, 11, 0x0),
+    gsDPPipeSync(),
+    gsDPSetTextureLUT(G_TT_NONE),
+    gsDPSetTile(G_IM_FMT_RGBA, G_IM_SIZ_16b, 0, 0, G_TX_LOADTILE, 0, G_TX_WRAP | G_TX_NOMIRROR, G_TX_NOMASK, G_TX_NOLOD, G_TX_WRAP | G_TX_NOMIRROR, G_TX_NOMASK, G_TX_NOLOD),
+    gsDPSetTile(G_IM_FMT_RGBA, G_IM_SIZ_16b, 8, 0, G_TX_RENDERTILE, 0, G_TX_CLAMP, 5, G_TX_NOLOD, G_TX_CLAMP, 5, G_TX_NOLOD),
     gsSPEndDisplayList(),
 };
 
 // 0x0600BF10 - 0x0600C030
 const Gfx dorrie_seg6_dl_0600BF10[] = {
-    gsDPSetTextureImage(G_IM_FMT_RGBA, G_IM_SIZ_16b, 1, dorrie_seg6_texture_06009DA0),
-    gsDPLoadSync(),
-    gsDPLoadBlock(G_TX_LOADTILE, 0, 0, 32 * 64 - 1, CALC_DXT(32, G_IM_SIZ_16b_BYTES)),
+    gsDPPipeSync(),
+    gsDPLoadTLUT_pal256(dorrie_seg6_texture_06009DA0_tlut),
+    gsDPSetTextureLUT(G_TT_RGBA16),
+    gsDPLoadTextureBlock(dorrie_seg6_texture_06009DA0, G_IM_FMT_CI, G_IM_SIZ_8b, 32, 64, 0, G_TX_WRAP | G_TX_NOMIRROR, G_TX_WRAP | G_TX_NOMIRROR, 5, 6, G_TX_NOLOD, G_TX_NOLOD),
     gsSPVertex(dorrie_seg6_vertex_0600BC98, 16, 0),
     gsSP2Triangles( 0,  1,  2, 0x0,  3,  4,  5, 0x0),
     gsSP2Triangles( 6,  3,  5, 0x0,  7,  5,  8, 0x0),
@@ -257,6 +281,10 @@ const Gfx dorrie_seg6_dl_0600BF10[] = {
     gsSP2Triangles( 8,  9, 10, 0x0,  8, 10, 11, 0x0),
     gsSP2Triangles( 5,  1,  8, 0x0,  8, 11,  5, 0x0),
     gsSP2Triangles( 7,  3, 12, 0x0, 12,  3,  2, 0x0),
+    gsDPPipeSync(),
+    gsDPSetTextureLUT(G_TT_NONE),
+    gsDPSetTile(G_IM_FMT_RGBA, G_IM_SIZ_16b, 0, 0, G_TX_LOADTILE, 0, G_TX_WRAP | G_TX_NOMIRROR, G_TX_NOMASK, G_TX_NOLOD, G_TX_WRAP | G_TX_NOMIRROR, G_TX_NOMASK, G_TX_NOLOD),
+    gsDPSetTile(G_IM_FMT_RGBA, G_IM_SIZ_16b, 8, 0, G_TX_RENDERTILE, 0, G_TX_WRAP | G_TX_NOMIRROR, 6, G_TX_NOLOD, G_TX_WRAP | G_TX_NOMIRROR, 5, G_TX_NOLOD),
     gsSPEndDisplayList(),
 };
 
@@ -333,9 +361,10 @@ static const Vtx dorrie_seg6_vertex_0600C210[] = {
 
 // 0x0600C310 - 0x0600C468
 const Gfx dorrie_seg6_dl_0600C310[] = {
-    gsDPSetTextureImage(G_IM_FMT_RGBA, G_IM_SIZ_16b, 1, dorrie_seg6_texture_06009DA0),
-    gsDPLoadSync(),
-    gsDPLoadBlock(G_TX_LOADTILE, 0, 0, 32 * 64 - 1, CALC_DXT(32, G_IM_SIZ_16b_BYTES)),
+    gsDPPipeSync(),
+    gsDPLoadTLUT_pal256(dorrie_seg6_texture_06009DA0_tlut),
+    gsDPSetTextureLUT(G_TT_RGBA16),
+    gsDPLoadTextureBlock(dorrie_seg6_texture_06009DA0, G_IM_FMT_CI, G_IM_SIZ_8b, 32, 64, 0, G_TX_WRAP | G_TX_NOMIRROR, G_TX_WRAP | G_TX_NOMIRROR, 5, 6, G_TX_NOLOD, G_TX_NOLOD),
     gsSPLightColor(LIGHT_1, 0xffffffff),
     gsSPLightColor(LIGHT_2, 0x7f7f7fff),
     gsSPVertex(dorrie_seg6_vertex_0600C110, 16, 0),
@@ -358,6 +387,10 @@ const Gfx dorrie_seg6_dl_0600C310[] = {
     gsSP2Triangles( 9, 13,  8, 0x0, 12,  9, 14, 0x0),
     gsSP2Triangles(11, 10, 15, 0x0, 15, 13, 12, 0x0),
     gsSP1Triangle(15, 10, 13, 0x0),
+    gsDPPipeSync(),
+    gsDPSetTextureLUT(G_TT_NONE),
+    gsDPSetTile(G_IM_FMT_RGBA, G_IM_SIZ_16b, 0, 0, G_TX_LOADTILE, 0, G_TX_WRAP | G_TX_NOMIRROR, G_TX_NOMASK, G_TX_NOLOD, G_TX_WRAP | G_TX_NOMIRROR, G_TX_NOMASK, G_TX_NOLOD),
+    gsDPSetTile(G_IM_FMT_RGBA, G_IM_SIZ_16b, 8, 0, G_TX_RENDERTILE, 0, G_TX_WRAP | G_TX_NOMIRROR, 6, G_TX_NOLOD, G_TX_WRAP | G_TX_NOMIRROR, 5, G_TX_NOLOD),
     gsSPEndDisplayList(),
 };
 
@@ -437,9 +470,10 @@ static const Vtx dorrie_seg6_vertex_0600C728[] = {
 
 // 0x0600C758 - 0x0600C8B8
 const Gfx dorrie_seg6_dl_0600C758[] = {
-    gsDPSetTextureImage(G_IM_FMT_RGBA, G_IM_SIZ_16b, 1, dorrie_seg6_texture_06009DA0),
-    gsDPLoadSync(),
-    gsDPLoadBlock(G_TX_LOADTILE, 0, 0, 32 * 64 - 1, CALC_DXT(32, G_IM_SIZ_16b_BYTES)),
+    gsDPPipeSync(),
+    gsDPLoadTLUT_pal256(dorrie_seg6_texture_06009DA0_tlut),
+    gsDPSetTextureLUT(G_TT_RGBA16),
+    gsDPLoadTextureBlock(dorrie_seg6_texture_06009DA0, G_IM_FMT_CI, G_IM_SIZ_8b, 32, 64, 0, G_TX_WRAP | G_TX_NOMIRROR, G_TX_WRAP | G_TX_NOMIRROR, 5, 6, G_TX_NOLOD, G_TX_NOLOD),
     gsSPLightColor(LIGHT_1, 0xffffffff),
     gsSPLightColor(LIGHT_2, 0x7f7f7fff),
     gsSPVertex(dorrie_seg6_vertex_0600C528, 16, 0),
@@ -463,6 +497,10 @@ const Gfx dorrie_seg6_dl_0600C758[] = {
     gsSP2Triangles(14,  8,  3, 0x0, 12, 15,  1, 0x0),
     gsSPVertex(dorrie_seg6_vertex_0600C728, 3, 0),
     gsSP1Triangle( 0,  1,  2, 0x0),
+    gsDPPipeSync(),
+    gsDPSetTextureLUT(G_TT_NONE),
+    gsDPSetTile(G_IM_FMT_RGBA, G_IM_SIZ_16b, 0, 0, G_TX_LOADTILE, 0, G_TX_WRAP | G_TX_NOMIRROR, G_TX_NOMASK, G_TX_NOLOD, G_TX_WRAP | G_TX_NOMIRROR, G_TX_NOMASK, G_TX_NOLOD),
+    gsDPSetTile(G_IM_FMT_RGBA, G_IM_SIZ_16b, 8, 0, G_TX_RENDERTILE, 0, G_TX_WRAP | G_TX_NOMIRROR, 6, G_TX_NOLOD, G_TX_WRAP | G_TX_NOMIRROR, 5, G_TX_NOLOD),
     gsSPEndDisplayList(),
 };
 
@@ -586,9 +624,10 @@ static const Vtx dorrie_seg6_vertex_0600CD58[] = {
 
 // 0x0600CDE8 - 0x0600CFD0
 const Gfx dorrie_seg6_dl_0600CDE8[] = {
-    gsDPSetTextureImage(G_IM_FMT_RGBA, G_IM_SIZ_16b, 1, dorrie_seg6_texture_06009DA0),
-    gsDPLoadSync(),
-    gsDPLoadBlock(G_TX_LOADTILE, 0, 0, 32 * 64 - 1, CALC_DXT(32, G_IM_SIZ_16b_BYTES)),
+    gsDPPipeSync(),
+    gsDPLoadTLUT_pal256(dorrie_seg6_texture_06009DA0_tlut),
+    gsDPSetTextureLUT(G_TT_RGBA16),
+    gsDPLoadTextureBlock(dorrie_seg6_texture_06009DA0, G_IM_FMT_CI, G_IM_SIZ_8b, 32, 64, 0, G_TX_WRAP | G_TX_NOMIRROR, G_TX_WRAP | G_TX_NOMIRROR, 5, 6, G_TX_NOLOD, G_TX_NOLOD),
     gsSPLightColor(LIGHT_1, 0xffffffff),
     gsSPLightColor(LIGHT_2, 0x7f7f7fff),
     gsSPVertex(dorrie_seg6_vertex_0600C978, 15, 0),
@@ -622,6 +661,10 @@ const Gfx dorrie_seg6_dl_0600CDE8[] = {
     gsSPVertex(dorrie_seg6_vertex_0600CD58, 9, 0),
     gsSP2Triangles( 0,  1,  2, 0x0,  3,  4,  5, 0x0),
     gsSP1Triangle( 6,  7,  8, 0x0),
+    gsDPPipeSync(),
+    gsDPSetTextureLUT(G_TT_NONE),
+    gsDPSetTile(G_IM_FMT_RGBA, G_IM_SIZ_16b, 0, 0, G_TX_LOADTILE, 0, G_TX_WRAP | G_TX_NOMIRROR, G_TX_NOMASK, G_TX_NOLOD, G_TX_WRAP | G_TX_NOMIRROR, G_TX_NOMASK, G_TX_NOLOD),
+    gsDPSetTile(G_IM_FMT_RGBA, G_IM_SIZ_16b, 8, 0, G_TX_RENDERTILE, 0, G_TX_WRAP | G_TX_NOMIRROR, 6, G_TX_NOLOD, G_TX_WRAP | G_TX_NOMIRROR, 5, G_TX_NOLOD),
     gsSPEndDisplayList(),
 };
 
@@ -705,9 +748,10 @@ static const Vtx dorrie_seg6_vertex_0600D280[] = {
 
 // 0x0600D300 - 0x0600D440
 const Gfx dorrie_seg6_dl_0600D300[] = {
-    gsDPSetTextureImage(G_IM_FMT_RGBA, G_IM_SIZ_16b, 1, dorrie_seg6_texture_06009DA0),
-    gsDPLoadSync(),
-    gsDPLoadBlock(G_TX_LOADTILE, 0, 0, 32 * 64 - 1, CALC_DXT(32, G_IM_SIZ_16b_BYTES)),
+    gsDPPipeSync(),
+    gsDPLoadTLUT_pal256(dorrie_seg6_texture_06009DA0_tlut),
+    gsDPSetTextureLUT(G_TT_RGBA16),
+    gsDPLoadTextureBlock(dorrie_seg6_texture_06009DA0, G_IM_FMT_CI, G_IM_SIZ_8b, 32, 64, 0, G_TX_WRAP | G_TX_NOMIRROR, G_TX_WRAP | G_TX_NOMIRROR, 5, 6, G_TX_NOLOD, G_TX_NOLOD),
     gsSPLightColor(LIGHT_1, 0xffffffff),
     gsSPLightColor(LIGHT_2, 0x7f7f7fff),
     gsSPVertex(dorrie_seg6_vertex_0600D090, 15, 0),
@@ -729,6 +773,10 @@ const Gfx dorrie_seg6_dl_0600D300[] = {
     gsSP2Triangles( 0,  1,  2, 0x0,  2,  3,  0, 0x0),
     gsSP2Triangles( 0,  3,  4, 0x0,  0,  5,  1, 0x0),
     gsSP2Triangles( 5,  6,  1, 0x0,  1,  6,  7, 0x0),
+    gsDPPipeSync(),
+    gsDPSetTextureLUT(G_TT_NONE),
+    gsDPSetTile(G_IM_FMT_RGBA, G_IM_SIZ_16b, 0, 0, G_TX_LOADTILE, 0, G_TX_WRAP | G_TX_NOMIRROR, G_TX_NOMASK, G_TX_NOLOD, G_TX_WRAP | G_TX_NOMIRROR, G_TX_NOMASK, G_TX_NOLOD),
+    gsDPSetTile(G_IM_FMT_RGBA, G_IM_SIZ_16b, 8, 0, G_TX_RENDERTILE, 0, G_TX_WRAP | G_TX_NOMIRROR, 6, G_TX_NOLOD, G_TX_WRAP | G_TX_NOMIRROR, 5, G_TX_NOLOD),
     gsSPEndDisplayList(),
 };
 
@@ -787,9 +835,10 @@ static const Vtx dorrie_seg6_vertex_0600D5F0[] = {
 
 // 0x0600D620 - 0x0600D6D8
 const Gfx dorrie_seg6_dl_0600D620[] = {
-    gsDPSetTextureImage(G_IM_FMT_RGBA, G_IM_SIZ_16b, 1, dorrie_seg6_texture_06009DA0),
-    gsDPLoadSync(),
-    gsDPLoadBlock(G_TX_LOADTILE, 0, 0, 32 * 64 - 1, CALC_DXT(32, G_IM_SIZ_16b_BYTES)),
+    gsDPPipeSync(),
+    gsDPLoadTLUT_pal256(dorrie_seg6_texture_06009DA0_tlut),
+    gsDPSetTextureLUT(G_TT_RGBA16),
+    gsDPLoadTextureBlock(dorrie_seg6_texture_06009DA0, G_IM_FMT_CI, G_IM_SIZ_8b, 32, 64, 0, G_TX_WRAP | G_TX_NOMIRROR, G_TX_WRAP | G_TX_NOMIRROR, 5, 6, G_TX_NOLOD, G_TX_NOLOD),
     gsSPLightColor(LIGHT_1, 0xffffffff),
     gsSPLightColor(LIGHT_2, 0x7f7f7fff),
     gsSPVertex(dorrie_seg6_vertex_0600D500, 15, 0),
@@ -802,6 +851,10 @@ const Gfx dorrie_seg6_dl_0600D620[] = {
     gsSP2Triangles( 0,  6,  3, 0x0, 12, 13, 14, 0x0),
     gsSPVertex(dorrie_seg6_vertex_0600D5F0, 3, 0),
     gsSP1Triangle( 0,  1,  2, 0x0),
+    gsDPPipeSync(),
+    gsDPSetTextureLUT(G_TT_NONE),
+    gsDPSetTile(G_IM_FMT_RGBA, G_IM_SIZ_16b, 0, 0, G_TX_LOADTILE, 0, G_TX_WRAP | G_TX_NOMIRROR, G_TX_NOMASK, G_TX_NOLOD, G_TX_WRAP | G_TX_NOMIRROR, G_TX_NOMASK, G_TX_NOLOD),
+    gsDPSetTile(G_IM_FMT_RGBA, G_IM_SIZ_16b, 8, 0, G_TX_RENDERTILE, 0, G_TX_WRAP | G_TX_NOMIRROR, 6, G_TX_NOLOD, G_TX_WRAP | G_TX_NOMIRROR, 5, G_TX_NOLOD),
     gsSPEndDisplayList(),
 };
 
@@ -846,9 +899,10 @@ static const Vtx dorrie_seg6_vertex_0600D798[] = {
 
 // 0x0600D818 - 0x0600D8B0
 const Gfx dorrie_seg6_dl_0600D818[] = {
-    gsDPSetTextureImage(G_IM_FMT_RGBA, G_IM_SIZ_16b, 1, dorrie_seg6_texture_06009DA0),
-    gsDPLoadSync(),
-    gsDPLoadBlock(G_TX_LOADTILE, 0, 0, 32 * 64 - 1, CALC_DXT(32, G_IM_SIZ_16b_BYTES)),
+    gsDPPipeSync(),
+    gsDPLoadTLUT_pal256(dorrie_seg6_texture_06009DA0_tlut),
+    gsDPSetTextureLUT(G_TT_RGBA16),
+    gsDPLoadTextureBlock(dorrie_seg6_texture_06009DA0, G_IM_FMT_CI, G_IM_SIZ_8b, 32, 64, 0, G_TX_WRAP | G_TX_NOMIRROR, G_TX_WRAP | G_TX_NOMIRROR, 5, 6, G_TX_NOLOD, G_TX_NOLOD),
     gsSPLightColor(LIGHT_1, 0xffffffff),
     gsSPLightColor(LIGHT_2, 0x7f7f7fff),
     gsSPVertex(dorrie_seg6_vertex_0600D798, 8, 0),
@@ -858,6 +912,10 @@ const Gfx dorrie_seg6_dl_0600D818[] = {
     gsSP2Triangles( 6,  5,  0, 0x0,  0,  3,  6, 0x0),
     gsSP2Triangles( 0,  4,  3, 0x0,  1,  7,  5, 0x0),
     gsSP2Triangles( 5,  7,  0, 0x0,  0,  7,  1, 0x0),
+    gsDPPipeSync(),
+    gsDPSetTextureLUT(G_TT_NONE),
+    gsDPSetTile(G_IM_FMT_RGBA, G_IM_SIZ_16b, 0, 0, G_TX_LOADTILE, 0, G_TX_WRAP | G_TX_NOMIRROR, G_TX_NOMASK, G_TX_NOLOD, G_TX_WRAP | G_TX_NOMIRROR, G_TX_NOMASK, G_TX_NOLOD),
+    gsDPSetTile(G_IM_FMT_RGBA, G_IM_SIZ_16b, 8, 0, G_TX_RENDERTILE, 0, G_TX_WRAP | G_TX_NOMIRROR, 6, G_TX_NOLOD, G_TX_WRAP | G_TX_NOMIRROR, 5, G_TX_NOLOD),
     gsSPEndDisplayList(),
 };
 
@@ -902,9 +960,10 @@ static const Vtx dorrie_seg6_vertex_0600D970[] = {
 
 // 0x0600D9F0 - 0x0600DA88
 const Gfx dorrie_seg6_dl_0600D9F0[] = {
-    gsDPSetTextureImage(G_IM_FMT_RGBA, G_IM_SIZ_16b, 1, dorrie_seg6_texture_06009DA0),
-    gsDPLoadSync(),
-    gsDPLoadBlock(G_TX_LOADTILE, 0, 0, 32 * 64 - 1, CALC_DXT(32, G_IM_SIZ_16b_BYTES)),
+    gsDPPipeSync(),
+    gsDPLoadTLUT_pal256(dorrie_seg6_texture_06009DA0_tlut),
+    gsDPSetTextureLUT(G_TT_RGBA16),
+    gsDPLoadTextureBlock(dorrie_seg6_texture_06009DA0, G_IM_FMT_CI, G_IM_SIZ_8b, 32, 64, 0, G_TX_WRAP | G_TX_NOMIRROR, G_TX_WRAP | G_TX_NOMIRROR, 5, 6, G_TX_NOLOD, G_TX_NOLOD),
     gsSPLightColor(LIGHT_1, 0xffffffff),
     gsSPLightColor(LIGHT_2, 0x7f7f7fff),
     gsSPVertex(dorrie_seg6_vertex_0600D970, 8, 0),
@@ -914,6 +973,10 @@ const Gfx dorrie_seg6_dl_0600D9F0[] = {
     gsSP2Triangles( 4,  3,  0, 0x0,  6,  7,  2, 0x0),
     gsSP2Triangles( 4,  6,  2, 0x0,  2,  7,  0, 0x0),
     gsSP2Triangles( 6,  4,  0, 0x0,  0,  7,  6, 0x0),
+    gsDPPipeSync(),
+    gsDPSetTextureLUT(G_TT_NONE),
+    gsDPSetTile(G_IM_FMT_RGBA, G_IM_SIZ_16b, 0, 0, G_TX_LOADTILE, 0, G_TX_WRAP | G_TX_NOMIRROR, G_TX_NOMASK, G_TX_NOLOD, G_TX_WRAP | G_TX_NOMIRROR, G_TX_NOMASK, G_TX_NOLOD),
+    gsDPSetTile(G_IM_FMT_RGBA, G_IM_SIZ_16b, 8, 0, G_TX_RENDERTILE, 0, G_TX_WRAP | G_TX_NOMIRROR, 6, G_TX_NOLOD, G_TX_WRAP | G_TX_NOMIRROR, 5, G_TX_NOLOD),
     gsSPEndDisplayList(),
 };
 
@@ -958,9 +1021,10 @@ static const Vtx dorrie_seg6_vertex_0600DB48[] = {
 
 // 0x0600DBC8 - 0x0600DC60
 const Gfx dorrie_seg6_dl_0600DBC8[] = {
-    gsDPSetTextureImage(G_IM_FMT_RGBA, G_IM_SIZ_16b, 1, dorrie_seg6_texture_06009DA0),
-    gsDPLoadSync(),
-    gsDPLoadBlock(G_TX_LOADTILE, 0, 0, 32 * 64 - 1, CALC_DXT(32, G_IM_SIZ_16b_BYTES)),
+    gsDPPipeSync(),
+    gsDPLoadTLUT_pal256(dorrie_seg6_texture_06009DA0_tlut),
+    gsDPSetTextureLUT(G_TT_RGBA16),
+    gsDPLoadTextureBlock(dorrie_seg6_texture_06009DA0, G_IM_FMT_CI, G_IM_SIZ_8b, 32, 64, 0, G_TX_WRAP | G_TX_NOMIRROR, G_TX_WRAP | G_TX_NOMIRROR, 5, 6, G_TX_NOLOD, G_TX_NOLOD),
     gsSPLightColor(LIGHT_1, 0xffffffff),
     gsSPLightColor(LIGHT_2, 0x7f7f7fff),
     gsSPVertex(dorrie_seg6_vertex_0600DB48, 8, 0),
@@ -970,6 +1034,10 @@ const Gfx dorrie_seg6_dl_0600DBC8[] = {
     gsSP2Triangles( 5,  6,  4, 0x0,  0,  2,  4, 0x0),
     gsSP2Triangles( 4,  6,  0, 0x0,  5,  7,  6, 0x0),
     gsSP2Triangles( 0,  7,  5, 0x0,  6,  7,  0, 0x0),
+    gsDPPipeSync(),
+    gsDPSetTextureLUT(G_TT_NONE),
+    gsDPSetTile(G_IM_FMT_RGBA, G_IM_SIZ_16b, 0, 0, G_TX_LOADTILE, 0, G_TX_WRAP | G_TX_NOMIRROR, G_TX_NOMASK, G_TX_NOLOD, G_TX_WRAP | G_TX_NOMIRROR, G_TX_NOMASK, G_TX_NOLOD),
+    gsDPSetTile(G_IM_FMT_RGBA, G_IM_SIZ_16b, 8, 0, G_TX_RENDERTILE, 0, G_TX_WRAP | G_TX_NOMIRROR, 6, G_TX_NOLOD, G_TX_WRAP | G_TX_NOMIRROR, 5, G_TX_NOLOD),
     gsSPEndDisplayList(),
 };
 
@@ -1014,9 +1082,10 @@ static const Vtx dorrie_seg6_vertex_0600DD20[] = {
 
 // 0x0600DDA0 - 0x0600DE38
 const Gfx dorrie_seg6_dl_0600DDA0[] = {
-    gsDPSetTextureImage(G_IM_FMT_RGBA, G_IM_SIZ_16b, 1, dorrie_seg6_texture_06009DA0),
-    gsDPLoadSync(),
-    gsDPLoadBlock(G_TX_LOADTILE, 0, 0, 32 * 64 - 1, CALC_DXT(32, G_IM_SIZ_16b_BYTES)),
+    gsDPPipeSync(),
+    gsDPLoadTLUT_pal256(dorrie_seg6_texture_06009DA0_tlut),
+    gsDPSetTextureLUT(G_TT_RGBA16),
+    gsDPLoadTextureBlock(dorrie_seg6_texture_06009DA0, G_IM_FMT_CI, G_IM_SIZ_8b, 32, 64, 0, G_TX_WRAP | G_TX_NOMIRROR, G_TX_WRAP | G_TX_NOMIRROR, 5, 6, G_TX_NOLOD, G_TX_NOLOD),
     gsSPLightColor(LIGHT_1, 0xffffffff),
     gsSPLightColor(LIGHT_2, 0x7f7f7fff),
     gsSPVertex(dorrie_seg6_vertex_0600DD20, 8, 0),
@@ -1026,6 +1095,10 @@ const Gfx dorrie_seg6_dl_0600DDA0[] = {
     gsSP2Triangles( 2,  6,  5, 0x0,  2,  3,  6, 0x0),
     gsSP2Triangles( 1,  3,  2, 0x0,  4,  7,  5, 0x0),
     gsSP2Triangles( 5,  7,  2, 0x0,  2,  7,  4, 0x0),
+    gsDPPipeSync(),
+    gsDPSetTextureLUT(G_TT_NONE),
+    gsDPSetTile(G_IM_FMT_RGBA, G_IM_SIZ_16b, 0, 0, G_TX_LOADTILE, 0, G_TX_WRAP | G_TX_NOMIRROR, G_TX_NOMASK, G_TX_NOLOD, G_TX_WRAP | G_TX_NOMIRROR, G_TX_NOMASK, G_TX_NOLOD),
+    gsDPSetTile(G_IM_FMT_RGBA, G_IM_SIZ_16b, 8, 0, G_TX_RENDERTILE, 0, G_TX_WRAP | G_TX_NOMIRROR, 6, G_TX_NOLOD, G_TX_WRAP | G_TX_NOMIRROR, 5, G_TX_NOLOD),
     gsSPEndDisplayList(),
 };
 

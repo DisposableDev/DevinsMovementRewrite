@@ -317,3 +317,9 @@ const Gfx jrb_seg7_dl_0700FE48[] = {
     gsSPSetGeometryMode(G_CULL_BACK),
     gsSPEndDisplayList(),
 };
+
+const Gfx jrb_seg7_dl_0700FE48_room_lights[] = {
+    gsSPLightColor(LIGHT_1, 0x96ffffff),
+    gsSPLightColor(LIGHT_2, 0x3c6666ff),
+    gsSPEndDisplayList(),
+};

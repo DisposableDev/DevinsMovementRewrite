@@ -1,3 +1,5 @@
+// Geo commands encode a node tree; preserve its indentation.
+// clang-format off
 // 0x0C00021C
 const GeoLayout mr_blizzard_hidden_geo[] = {
    GEO_SCALE(0x00, 16384),
@@ -58,3 +60,4 @@ const GeoLayout mr_blizzard_geo[] = {
    GEO_CLOSE_NODE(),
    GEO_END(),
 };
+// clang-format on

@@ -42,20 +42,17 @@ static s16 sEndPeachAnimation;
 static s16 sEndToadAnims[2];
 ModelID32 gStarModelLastCollected = MODEL_STAR;
 
-Vp sEndCutsceneVp = {
-    {
-        { (SCREEN_WIDTH  * 2), (SCREEN_HEIGHT * 2), 511, 0 },
-        { (SCREEN_WIDTH  * 2), (SCREEN_HEIGHT * 2), 511, 0 }
-    }
-};
+Vp sEndCutsceneVp = { { { (SCREEN_WIDTH * 2), (SCREEN_HEIGHT * 2), 511, 0 },
+                        { (SCREEN_WIDTH * 2), (SCREEN_HEIGHT * 2), 511, 0 } } };
 struct CreditsEntry *sDispCreditsEntry = NULL;
 
-// related to peach gfx?
 static s8 sPeachManualBlinkTime = 0;
 static s8 sPeachIsBlinking = FALSE;
-static s8 sPeachBlinkTimes[7] = { 2, 3, 2, 1, 2, 3, 2 };
+static const s8 sPeachBlinkTimes[7] = { 2, 3, 2, 1, 2, 3, 2 };
 
-static u8 sStarsNeededForDialog[] = { 1, 3, 8, 30, 50, 70 };
+#ifndef DEBUG
+static const u8 sStarsNeededForDialog[] = { 1, 3, 8, 30, 50, 70 };
+#endif
 
 /**
  * Data for the jumbo star cutscene. It specifies the flight path after triple
@@ -97,7 +94,7 @@ s32 get_credits_str_width(char *str) {
     return length;
 }
 
-#define CREDIT_TEXT_MARGIN_X ((s32)(GFX_DIMENSIONS_ASPECT_RATIO * 21))
+#define CREDIT_TEXT_MARGIN_X ((s32) (GFX_DIMENSIONS_ASPECT_RATIO * 21))
 #define CREDIT_TEXT_X_LEFT GFX_DIMENSIONS_RECT_FROM_LEFT_EDGE(CREDIT_TEXT_MARGIN_X)
 #define CREDIT_TEXT_X_RIGHT GFX_DIMENSIONS_RECT_FROM_RIGHT_EDGE(CREDIT_TEXT_MARGIN_X)
 
@@ -151,7 +148,8 @@ void print_displaying_credits_entry(void) {
         }
 
         while (numLines-- > 0) {
-            print_credits_str_ascii(CREDIT_TEXT_X_RIGHT - get_credits_str_width(*currStrPtr), strY, *currStrPtr);
+            print_credits_str_ascii(CREDIT_TEXT_X_RIGHT - get_credits_str_width(*currStrPtr), strY,
+                                    *currStrPtr);
 
             strY += lineHeight;
 
@@ -167,7 +165,8 @@ void bhv_end_peach_loop(void) {
     cur_obj_init_animation_with_sound(sEndPeachAnimation);
     if (cur_obj_check_if_near_animation_end()) {
         // anims: 0-3, 4, 5, 6-8, 9, 10, 11
-        if (sEndPeachAnimation <  PEACH_ANIM_3 || sEndPeachAnimation == PEACH_ANIM_DIALOG_1_PART_1 || sEndPeachAnimation == PEACH_ANIM_DIALOG_1_PART_2) {
+        if (sEndPeachAnimation < PEACH_ANIM_3 || sEndPeachAnimation == PEACH_ANIM_DIALOG_1_PART_1
+            || sEndPeachAnimation == PEACH_ANIM_DIALOG_1_PART_2) {
             sEndPeachAnimation++;
         }
     }
@@ -179,7 +178,8 @@ void bhv_end_toad_loop(void) {
     cur_obj_init_animation_with_sound(sEndToadAnims[toadAnimIndex]);
     if (cur_obj_check_if_near_animation_end()) {
         // 0-1, 2-3, 4, 5, 6, 7
-        if (sEndToadAnims[toadAnimIndex] == TOAD_ANIM_WEST_WAVE_THEN_TURN || sEndToadAnims[toadAnimIndex] == TOAD_ANIM_EAST_NOD_THEN_TURN) {
+        if (sEndToadAnims[toadAnimIndex] == TOAD_ANIM_WEST_WAVE_THEN_TURN
+            || sEndToadAnims[toadAnimIndex] == TOAD_ANIM_EAST_NOD_THEN_TURN) {
             sEndToadAnims[toadAnimIndex]++;
         }
     }
@@ -207,15 +207,14 @@ Gfx *geo_switch_peach_eyes(s32 callContext, struct GraphNode *node, UNUSED s32 c
 }
 
 /**
- * get_star_collection_dialog: Determine what dialog should show when Mario
- * collects a star.
- * Determines if Mario has collected enough stars to get a dialog for it, and
- * if so, return the dialog ID. Otherwise, return 0. A dialog is returned if
- * numStars has reached a milestone and prevNumStarsForDialog has not reached it.
+ * Return the first newly reached star milestone dialog, or 0 when none applies.
+ * Debug builds skip these notices. Always remember the current star count,
+ * including when no dialog is shown.
  */
 s32 get_star_collection_dialog(struct MarioState *m) {
-    s32 i;
     s32 dialogID = 0;
+#ifndef DEBUG
+    s32 i;
     s32 numStarsRequired;
 
     for (i = 0; i < ARRAY_COUNT(sStarsNeededForDialog); i++) {
@@ -225,6 +224,7 @@ s32 get_star_collection_dialog(struct MarioState *m) {
             break;
         }
     }
+#endif
 
     m->prevNumStarsForDialog = m->numStars;
     return dialogID;
@@ -236,7 +236,8 @@ void handle_save_menu(struct MarioState *m) {
     // wait for the menu to show up
     if (is_anim_past_end(m) && gSaveOptSelectIndex != MENU_OPT_NONE) {
         // save and continue / save and quit
-        if (gSaveOptSelectIndex == MENU_OPT_SAVE_AND_CONTINUE || gSaveOptSelectIndex == MENU_OPT_SAVE_AND_QUIT) {
+        if (gSaveOptSelectIndex == MENU_OPT_SAVE_AND_CONTINUE
+            || gSaveOptSelectIndex == MENU_OPT_SAVE_AND_QUIT) {
             save_file_do_save(gCurrSaveFileNum - 1);
 
             if (gSaveOptSelectIndex == MENU_OPT_SAVE_AND_QUIT) {
@@ -266,7 +267,8 @@ void handle_save_menu(struct MarioState *m) {
  * Spawns object with given behavior and model and copies over Mario's position
  * and yaw plus relative yaw.
  */
-struct Object *spawn_obj_at_mario_rel_yaw(struct MarioState *m, ModelID32 model, const BehaviorScript *behavior, s16 relYaw) {
+struct Object *spawn_obj_at_mario_rel_yaw(struct MarioState *m, ModelID32 model,
+                                          const BehaviorScript *behavior, s16 relYaw) {
     struct Object *obj = spawn_object(m->marioObj, model, behavior);
 
     obj->oFaceAngleYaw = m->faceAngle[1] + relYaw;
@@ -361,7 +363,8 @@ s32 act_reading_npc_dialog(struct MarioState *m) {
 
     if (m->actionState < ACT_STATE_READING_NPC_DIALOG_SPEAK) {
         // turn to NPC
-        m->faceAngle[1] = approach_angle(m->faceAngle[1], mario_obj_angle_to_object(m, m->usedObj), 0x800);
+        m->faceAngle[1] =
+            approach_angle(m->faceAngle[1], mario_obj_angle_to_object(m, m->usedObj), 0x800);
         // turn head to npc
         m->actionTimer += headPitchStep;
         // set animation
@@ -391,8 +394,8 @@ s32 act_reading_npc_dialog(struct MarioState *m) {
 
 // puts Mario in a state where he's waiting for (npc) dialog; doesn't do much
 s32 act_waiting_for_dialog(struct MarioState *m) {
-    set_mario_animation(m, m->heldObj == NULL ? MARIO_ANIM_FIRST_PERSON
-                                              : MARIO_ANIM_IDLE_WITH_LIGHT_OBJ);
+    set_mario_animation(m,
+                        m->heldObj == NULL ? MARIO_ANIM_FIRST_PERSON : MARIO_ANIM_IDLE_WITH_LIGHT_OBJ);
     vec3f_copy(m->marioObj->header.gfx.pos, m->pos);
     vec3s_set(m->marioObj->header.gfx.angle, 0, m->faceAngle[1], 0);
     return FALSE;
@@ -465,6 +468,9 @@ s32 act_reading_automatic_dialog(struct MarioState *m) {
     return FALSE;
 }
 
+// Alignment includes the entry update; the zero-based timer opens the box on the last one.
+#define SIGN_READING_ALIGNMENT_UPDATES 11
+
 s32 act_reading_sign(struct MarioState *m) {
     if (m->pos[1] < (m->floorHeight + m->usedObj->hitboxHeight)) {
         m->pos[1] = m->floorHeight; // Fixes sign on slopes
@@ -476,7 +482,7 @@ s32 act_reading_sign(struct MarioState *m) {
 
     switch (m->actionState) {
         // start dialog
-        case 0:
+        case ACT_STATE_READING_SIGN_START_DIALOG:
             trigger_cutscene_dialog(1);
             enable_time_stop();
             // reading sign
@@ -484,11 +490,11 @@ s32 act_reading_sign(struct MarioState *m) {
             m->actionState = ACT_STATE_READING_SIGN_TURN_TOWARD_SIGN;
             // intentional fallthrough
         case ACT_STATE_READING_SIGN_TURN_TOWARD_SIGN:
-            m->faceAngle[1] += marioObj->oMarioReadingSignDYaw  / 11;
-            m->pos[0] += marioObj->oMarioReadingSignDPosX / 11.0f;
-            m->pos[2] += marioObj->oMarioReadingSignDPosZ / 11.0f;
+            m->faceAngle[1] += marioObj->oMarioReadingSignDYaw / SIGN_READING_ALIGNMENT_UPDATES;
+            m->pos[0] += marioObj->oMarioReadingSignDPosX / SIGN_READING_ALIGNMENT_UPDATES;
+            m->pos[2] += marioObj->oMarioReadingSignDPosZ / SIGN_READING_ALIGNMENT_UPDATES;
             // create the text box
-            if (m->actionTimer++ == 10) {
+            if (m->actionTimer++ == SIGN_READING_ALIGNMENT_UPDATES - 1) {
                 create_dialog_inverted_box(m->usedObj->oBehParams2ndByte);
                 m->actionState = ACT_STATE_READING_SIGN_IN_DIALOG;
             }
@@ -507,7 +513,8 @@ s32 act_reading_sign(struct MarioState *m) {
                 }
                 castle_lobby_finale_sign_read(m->usedObj);
                 set_mario_action(m, ACT_IDLE, 0);
-                if (obj_has_behavior(m->usedObj, bhvCastleLobbyRejectionSign)) {
+                if (obj_has_behavior(m->usedObj, bhvCastleLobbyRejectionSign)
+                    && m->usedObj->oBehParams2ndByte != DIALOG_CASTLE_LOBBY_RETURN) {
                     level_reject_secret_lobby();
                 }
             }
@@ -536,21 +543,25 @@ s32 act_debug_free_move(struct MarioState *m) {
     vec3f_set(m->marioObj->header.gfx.scale, 1.0f, 1.0f, 1.0f);
 
     if (allowed && (gPlayer1Controller->buttonPressed & L_TRIG)) {
-        player_stats_health(m->health, 0x880);
-        m->health = 0x880;
+        player_stats_health(m->health, MARIO_HEALTH_MAX);
+        m->health = MARIO_HEALTH_MAX;
         m->hurtCounter = 0;
+        m->wallBlastHurtTicks = 0;
     }
 
     f32 speed = (gPlayer1Controller->buttonDown & B_BUTTON) ? 4.0f : 1.0f;
-    if (gPlayer1Controller->buttonDown & Z_TRIG) speed = 0.01f;
-    if (m->area->camera->mode != CAMERA_MODE_8_DIRECTIONS) set_camera_mode(m->area->camera, CAMERA_MODE_8_DIRECTIONS, 1);
+    if (gPlayer1Controller->buttonDown & Z_TRIG) {
+        speed = 0.01f;
+    }
+    if (m->area->camera->mode != CAMERA_MODE_8_DIRECTIONS) {
+        set_camera_mode(m->area->camera, CAMERA_MODE_8_DIRECTIONS, 1);
+    }
 
     set_mario_animation(m, MARIO_ANIM_A_POSE);
     vec3f_copy(pos, m->pos);
 
 #ifdef USE_PROFILER
-    if (
-        !(gPlayer1Controller->buttonDown & L_TRIG)
+    if (!(gPlayer1Controller->buttonDown & L_TRIG)
 #ifdef PUPPYPRINT_DEBUG
         && !sDebugMenu
 #endif // PUPPYPRINT_DEBUG
@@ -569,11 +580,11 @@ s32 act_debug_free_move(struct MarioState *m) {
     if (!allowed || (gPlayer1Controller->buttonPressed & A_BUTTON)) {
         vec3_zero(m->vel);
         m->forwardVel = 0.0f;
-        
+
         if (m->area->camera->mode != m->area->camera->defMode) {
             set_camera_mode(m->area->camera, m->area->camera->defMode, 1);
         }
-        
+
         m->input &= ~INPUT_A_PRESSED;
         if (m->pos[1] <= (m->waterLevel - 100)) {
             return set_mario_action(m, ACT_WATER_IDLE, 0);
@@ -601,7 +612,9 @@ s32 act_debug_free_move(struct MarioState *m) {
     f32 floorHeight = find_floor(pos[0], pos[1], pos[2], &floor);
     f32 ceilHeight = find_mario_ceil(pos, floorHeight, &ceil);
 
-    if (floor == NULL) return FALSE;
+    if (floor == NULL) {
+        return FALSE;
+    }
 
     if (ceilHeight - floorHeight >= 160.0f) {
         if (floor != NULL && pos[1] < floorHeight) {
@@ -642,9 +655,11 @@ void general_star_dance_handler(struct MarioState *m, s32 isInWater) {
                 } else {
                     // Exit
                     if (obj_has_model(celebStar, MODEL_BOWSER_KEY)) {
-                        play_music(SEQ_PLAYER_ENV, SEQUENCE_ARGS(15, SEQ_EVENT_CUTSCENE_COLLECT_KEY), 0);
+                        play_music(SEQ_PLAYER_ENV, SEQUENCE_ARGS(15, SEQ_EVENT_CUTSCENE_COLLECT_KEY),
+                                   0);
                     } else {
-                        play_music(SEQ_PLAYER_ENV, SEQUENCE_ARGS(15, SEQ_EVENT_CUTSCENE_COLLECT_STAR), 0);
+                        play_music(SEQ_PLAYER_ENV, SEQUENCE_ARGS(15, SEQ_EVENT_CUTSCENE_COLLECT_STAR),
+                                   0);
                     }
                 }
                 break;
@@ -658,12 +673,14 @@ void general_star_dance_handler(struct MarioState *m, s32 isInWater) {
                     level_trigger_warp(m, WARP_OP_STAR_EXIT);
                 } else {
                     enable_time_stop();
-                    create_dialog_box_with_response(gLastCompletedStarNum == 7 ? DIALOG_013 : DIALOG_014);
+                    create_dialog_box_with_response(gLastCompletedStarNum == 7 ? DIALOG_013
+                                                                               : DIALOG_014);
                     m->actionState = ACT_STATE_STAR_DANCE_DO_SAVE;
                 }
                 break;
         }
-    } else if (m->actionState == ACT_STATE_STAR_DANCE_DO_SAVE && gDialogResponse != DIALOG_RESPONSE_NONE) {
+    } else if (m->actionState == ACT_STATE_STAR_DANCE_DO_SAVE
+               && gDialogResponse != DIALOG_RESPONSE_NONE) {
         if (gDialogResponse == DIALOG_RESPONSE_YES) {
             save_file_do_save(gCurrSaveFileNum - 1);
         }
@@ -683,8 +700,9 @@ void general_star_dance_handler(struct MarioState *m, s32 isInWater) {
 
 s32 act_star_dance(struct MarioState *m) {
     m->faceAngle[1] = m->area->camera->yaw;
-    set_mario_animation(m, m->actionState == ACT_STATE_STAR_DANCE_RETURN ? MARIO_ANIM_RETURN_FROM_STAR_DANCE
-                                                                         : MARIO_ANIM_STAR_DANCE);
+    set_mario_animation(m, m->actionState == ACT_STATE_STAR_DANCE_RETURN
+                               ? MARIO_ANIM_RETURN_FROM_STAR_DANCE
+                               : MARIO_ANIM_STAR_DANCE);
     general_star_dance_handler(m, FALSE);
     if (m->actionState != ACT_STATE_STAR_DANCE_RETURN && m->actionTimer >= 40) {
         m->marioBodyState->handState = MARIO_HAND_PEACE_SIGN;
@@ -695,8 +713,9 @@ s32 act_star_dance(struct MarioState *m) {
 
 s32 act_star_dance_water(struct MarioState *m) {
     m->faceAngle[1] = m->area->camera->yaw;
-    set_mario_animation(m, m->actionState == ACT_STATE_STAR_DANCE_RETURN ? MARIO_ANIM_RETURN_FROM_WATER_STAR_DANCE
-                                                                         : MARIO_ANIM_WATER_STAR_DANCE);
+    set_mario_animation(m, m->actionState == ACT_STATE_STAR_DANCE_RETURN
+                               ? MARIO_ANIM_RETURN_FROM_WATER_STAR_DANCE
+                               : MARIO_ANIM_WATER_STAR_DANCE);
     vec3f_copy(m->marioObj->header.gfx.pos, m->pos);
     vec3s_set(m->marioObj->header.gfx.angle, 0, m->faceAngle[1], 0);
     general_star_dance_handler(m, TRUE);
@@ -775,9 +794,13 @@ s32 act_death_on_stomach(struct MarioState *m) {
     return FALSE;
 }
 
+// Depth is in world units; the sink step applies once per gameplay update.
+#define QUICKSAND_DEATH_SINK_STEP 5.0f
+#define QUICKSAND_DEATH_WARP_DEPTH 180.0f
+
 s32 act_quicksand_death(struct MarioState *m) {
     s32 shallowWater = m->actionArg == ACT_ARG_QUICKSAND_DEATH_SHALLOW_WATER
-                       || m->actionArg == ACT_ARG_QUICKSAND_DEATH_HE_THICC_UNLOCK;
+                       || m->actionArg == ACT_ARG_QUICKSAND_DEATH_NEW_BROTHER_UNLOCK;
 
     if (m->actionState == ACT_STATE_QUICKSAND_DEATH_INIT) {
         set_mario_animation(m, MARIO_ANIM_DYING_IN_QUICKSAND);
@@ -788,10 +811,11 @@ s32 act_quicksand_death(struct MarioState *m) {
         if (!shallowWater && m->quicksandDepth >= 100.0f) {
             play_sound_if_no_flag(m, SOUND_MARIO_WAAAOOOW, MARIO_ACTION_SOUND_PLAYED);
         }
-        if ((m->quicksandDepth += 5.0f) >= 180.0f) {
+        if ((m->quicksandDepth += QUICKSAND_DEATH_SINK_STEP) >= QUICKSAND_DEATH_WARP_DEPTH) {
             level_trigger_warp(m, WARP_OP_DEATH);
             m->actionState = ACT_STATE_QUICKSAND_DEATH_DEAD;
         }
+        // Shallow variants use this timer as a cap-loss latch, not elapsed updates.
         if (shallowWater && m->actionTimer == 0 && m->quicksandDepth >= 100.0f) {
             mario_lose_cap_to_shallow_water_death(m);
             m->actionTimer = 1;
@@ -806,6 +830,8 @@ s32 act_quicksand_death(struct MarioState *m) {
     return FALSE;
 }
 
+#define BUBBA_DEATH_WARP_DELAY_UPDATES 60
+
 s32 act_eaten_by_bubba(struct MarioState *m) {
     play_sound_if_no_flag(m, SOUND_MARIO_DYING, MARIO_ACTION_SOUND_PLAYED);
     set_mario_animation(m, MARIO_ANIM_A_POSE);
@@ -813,9 +839,9 @@ s32 act_eaten_by_bubba(struct MarioState *m) {
 #ifdef BREATH_METER
     m->breath = 0xFF;
 #endif
-    player_stats_health(m->health, 0xFF);
-    m->health = 0xFF;
-    if (m->actionTimer++ == 60) {
+    player_stats_health(m->health, 0);
+    m->health = 0;
+    if (m->actionTimer++ == BUBBA_DEATH_WARP_DELAY_UPDATES) {
         level_trigger_warp(m, WARP_OP_DEATH);
     }
     return FALSE;
@@ -990,6 +1016,7 @@ static s32 mario_door_passage_can_end(struct MarioState *m) {
 
 s32 act_going_through_door(struct MarioState *m) {
     if (m->actionTimer == 0) {
+        castle_mirror_door_start(m);
         if (m->actionArg & WARP_FLAG_DOOR_PULLED) {
             m->interactObj->oInteractStatus = INT_STATUS_DOOR_PULLED;
             set_mario_anim_with_accel(m, MARIO_ANIM_PULL_DOOR_WALK_IN, STANDARD_DOOR_ANIM_ACCEL);
@@ -1010,6 +1037,7 @@ s32 act_going_through_door(struct MarioState *m) {
             level_trigger_warp(m, WARP_OP_WARP_DOOR);
         }
     } else if (mario_door_passage_can_end(m)) {
+        castle_mirror_door(m);
         if (m->actionArg & WARP_FLAG_DOOR_FLIP_MARIO) {
             m->faceAngle[1] += 0x8000;
         }
@@ -1089,7 +1117,8 @@ s32 act_spawn_spin_airborne(struct MarioState *m) {
     }
 
     // is 300 units above floor, spin and play woosh sounds
-    if (m->actionState == ACT_STATE_SPAWN_SPIN_AIRBORNE_SPINNING && m->pos[1] - m->floorHeight > 300.0f) {
+    if (m->actionState == ACT_STATE_SPAWN_SPIN_AIRBORNE_SPINNING
+        && m->pos[1] - m->floorHeight > 300.0f) {
         if (set_mario_animation(m, MARIO_ANIM_FORWARD_SPINNING) == 0) { // first anim frame
             play_sound(SOUND_ACTION_SPIN, m->marioObj->header.gfx.cameraToObject);
         }
@@ -1114,24 +1143,22 @@ s32 act_spawn_spin_landing(struct MarioState *m) {
     return FALSE;
 }
 
-/**
- * act_exit_airborne: Jump out of a level after collecting a Power Star (no
- ** sparkles)
- * Mario always faces a level entrance when he launches out of it, whether he
- * died or he collected a star/key. Because of that, we need him to move away
- * from the painting by setting his speed to -32.0f and have him face away from
- * the painting by adding 0x8000 (180 deg) to his graphics angle. We also set
- * his heal counter to 31 to restore 7.75 units of his health, and enable the
- * particle flag that generates sparkles.
- */
+// Incoming zero-based timer values 0 through 15 wait before the first launch.
+#define COURSE_EXIT_LAST_WAIT_TIMER 15
+#define SPECIAL_EXIT_HIDDEN_UPDATES 11
+// Refill duration in gameplay updates. Health advances in whole wedges.
+#define COURSE_EXIT_HEAL_QUARTERS 31
+
+// Mario faces the entrance. Launch backwards and turn the model half a turn
+// so he appears to jump out of the painting towards the camera.
 s32 act_exit_airborne(struct MarioState *m) {
 #ifdef BREATH_METER
     m->breath = 0x880;
 #endif
-    if (15 < m->actionTimer++
+    if (COURSE_EXIT_LAST_WAIT_TIMER < m->actionTimer++
         && launch_mario_until_land(m, ACT_EXIT_LAND_SAVE_DIALOG, MARIO_ANIM_GENERAL_FALL, -32.0f)) {
         // heal Mario
-        m->healCounter = 31;
+        m->healCounter = COURSE_EXIT_HEAL_QUARTERS;
         m->respawnHealCounter = 0;
     }
     // rotate him to face away from the entrance
@@ -1146,7 +1173,7 @@ s32 act_falling_exit_airborne(struct MarioState *m) {
 #endif
     if (launch_mario_until_land(m, ACT_EXIT_LAND_SAVE_DIALOG, MARIO_ANIM_GENERAL_FALL, 0.0f)) {
         // heal Mario
-        m->healCounter = 31;
+        m->healCounter = COURSE_EXIT_HEAL_QUARTERS;
         m->respawnHealCounter = 0;
     }
     // rotate Mario to face away from the entrance
@@ -1184,7 +1211,8 @@ s32 act_exit_land_save_dialog(struct MarioState *m) {
             animFrame = set_mario_animation(m, MARIO_ANIM_THROW_CATCH_KEY);
             switch (animFrame) {
                 case -1:
-                    spawn_obj_at_mario_rel_yaw(m, MODEL_BOWSER_KEY_CUTSCENE, bhvBowserKeyCourseExit, -0x8000);
+                    spawn_obj_at_mario_rel_yaw(m, MODEL_BOWSER_KEY_CUTSCENE, bhvBowserKeyCourseExit,
+                                               -0x8000);
                     //! fallthrough
                 case 67:
                     play_sound(SOUND_ACTION_KEY_SWISH, m->marioObj->header.gfx.cameraToObject);
@@ -1233,18 +1261,18 @@ s32 act_exit_land_save_dialog(struct MarioState *m) {
 }
 
 s32 act_death_exit(struct MarioState *m) {
-    if (15 < m->actionTimer++
+    if (COURSE_EXIT_LAST_WAIT_TIMER < m->actionTimer++
         && launch_mario_until_land(m, ACT_DEATH_EXIT_LAND, MARIO_ANIM_GENERAL_FALL, -32.0f)) {
         play_sound(SOUND_MARIO_OOOF2, m->marioObj->header.gfx.cameraToObject);
         queue_rumble_data(5, 80);
 #ifdef ENABLE_LIVES
         m->numLives--;
 #endif
-        // restore 7.75 units of health
+        // Refill the health meter after landing.
         mario_queue_respawn_healing(m);
     }
     // one unit of health
-    m->health = 0x0100;
+    m->health = 1;
 #ifdef BREATH_METER
     m->breath = 0x880;
 #endif
@@ -1257,11 +1285,11 @@ s32 act_unused_death_exit(struct MarioState *m) {
 #ifdef ENABLE_LIVES
         m->numLives--;
 #endif
-        // restore 7.75 units of health
+        // Refill the health meter after landing.
         mario_queue_respawn_healing(m);
     }
     // one unit of health
-    m->health = 0x0100;
+    m->health = 1;
 #ifdef BREATH_METER
     m->breath = 0x880;
 #endif
@@ -1275,11 +1303,11 @@ s32 act_falling_death_exit(struct MarioState *m) {
 #ifdef ENABLE_LIVES
         m->numLives--;
 #endif
-        // restore 7.75 units of health
+        // Refill the health meter after landing.
         mario_queue_respawn_healing(m);
     }
     // one unit of health
-    m->health = 0x0100;
+    m->health = 1;
 #ifdef BREATH_METER
     m->breath = 0x880;
 #endif
@@ -1295,14 +1323,14 @@ s32 act_special_exit_airborne(struct MarioState *m) {
 
     play_sound_if_no_flag(m, SOUND_MARIO_YAHOO, MARIO_MARIO_SOUND_PLAYED);
 
-    if (m->actionTimer++ < 11) {
+    if (m->actionTimer++ < SPECIAL_EXIT_HIDDEN_UPDATES) {
         marioObj->header.gfx.node.flags &= ~GRAPH_RENDER_ACTIVE;
         return FALSE;
     }
 
     if (launch_mario_until_land(m, ACT_EXIT_LAND_SAVE_DIALOG, MARIO_ANIM_SINGLE_JUMP, -24.0f)) {
         // heal Mario
-        m->healCounter = 31;
+        m->healCounter = COURSE_EXIT_HEAL_QUARTERS;
         m->respawnHealCounter = 0;
         m->actionArg = 1;
     }
@@ -1319,7 +1347,7 @@ s32 act_special_exit_airborne(struct MarioState *m) {
 s32 act_special_death_exit(struct MarioState *m) {
     struct Object *marioObj = m->marioObj;
 
-    if (m->actionTimer++ < 11) {
+    if (m->actionTimer++ < SPECIAL_EXIT_HIDDEN_UPDATES) {
         marioObj->header.gfx.node.flags &= ~GRAPH_RENDER_ACTIVE;
         return FALSE;
     }
@@ -1334,7 +1362,7 @@ s32 act_special_death_exit(struct MarioState *m) {
     // show Mario
     marioObj->header.gfx.node.flags |= GRAPH_RENDER_ACTIVE;
     // one unit of health
-    m->health = 0x0100;
+    m->health = 1;
 #ifdef BREATH_METER
     m->breath = 0x880;
 #endif
@@ -1343,6 +1371,15 @@ s32 act_special_death_exit(struct MarioState *m) {
 }
 
 s32 act_spawn_no_spin_airborne(struct MarioState *m) {
+    if (m->actionArg & WARP_FLAG_CASTLE_STAIRS_PAINTING) {
+        if (m->actionTimer++ == 0) {
+            m->vel[1] = 16.0f;
+        }
+        if (launch_mario_until_land(m, ACT_JUMP_LAND_STOP, MARIO_ANIM_SINGLE_JUMP, 16.4f)) {
+            mario_set_forward_vel(m, 0.0f);
+        }
+        return FALSE;
+    }
     launch_mario_until_land(m, ACT_SPAWN_NO_SPIN_LANDING, MARIO_ANIM_GENERAL_FALL, 0.0f);
     if (m->pos[1] < m->waterLevel - 100) {
         set_water_plunge_action(m);
@@ -1481,7 +1518,7 @@ s32 act_teleport_fade_out(struct MarioState *m) {
     m->flags |= MARIO_TELEPORTING;
 
     if (m->actionTimer < 32) {
-        m->fadeWarpOpacity = (-m->actionTimer << 3) + 0xF8;
+        m->fadeWarpOpacity = 0xF8 - m->actionTimer * 8;
     }
 
     if (m->actionTimer++ == 20) {
@@ -1527,13 +1564,23 @@ s32 act_teleport_fade_in(struct MarioState *m) {
     return FALSE;
 }
 
+#define SHOCK_WATER_ENTRY_DEPTH 100.0f
+// The shock timer advances when the animation returns to frame zero.
+#define SHOCK_RECOVERY_ANIMATION_LOOPS 6
+#define SHOCK_RECOVERY_INVINCIBILITY_UPDATES 30
+#define SQUISH_RECOVERY_DELAY_UPDATES 15
+#define SQUISH_RECOVERY_SCALE_UPDATES 30
+// Zero-based duration values 0 through 300 are below the terminal timeout.
+#define SQUISH_LAST_SAFE_DURATION_TIMER 300
+#define GROUND_CAP_PUT_ON_FRAME 28
+
 s32 act_shocked(struct MarioState *m) {
     // This cutscene action skips the usual airborne water-entry check. Switch
     // before an air step can carry Mario through the surface to the floor.
     if (m->waterLevel > FLOOR_LOWER_LIMIT
-        && (m->pos[1] < m->waterLevel - 100.0f
+        && (m->pos[1] < m->waterLevel - SHOCK_WATER_ENTRY_DEPTH
             || (m->actionArg == 0 && m->vel[1] < 0.0f
-                && m->pos[1] + m->vel[1] < m->waterLevel - 100.0f))
+                && m->pos[1] + m->vel[1] < m->waterLevel - SHOCK_WATER_ENTRY_DEPTH))
         && !mario_has_land_movement_underwater(m)) {
         return set_mario_action(m, ACT_WATER_SHOCKED, 0);
     }
@@ -1553,9 +1600,9 @@ s32 act_shocked(struct MarioState *m) {
             m->actionArg = 1;
         }
     } else {
-        if (m->actionTimer >= 6) {
-            m->invincTimer = 30;
-            set_mario_action(m, m->health < 0x0100 ? ACT_ELECTROCUTION : ACT_IDLE, 0);
+        if (m->actionTimer >= SHOCK_RECOVERY_ANIMATION_LOOPS) {
+            m->invincTimer = SHOCK_RECOVERY_INVINCIBILITY_UPDATES;
+            set_mario_action(m, m->health == 0 ? ACT_ELECTROCUTION : ACT_IDLE, 0);
         }
         stop_and_set_height_to_floor(m);
     }
@@ -1564,10 +1611,6 @@ s32 act_shocked(struct MarioState *m) {
 }
 
 s32 act_squished(struct MarioState *m) {
-    f32 squishAmount;
-    f32 spaceUnderCeil;
-    s16 surfAngle;
-    s32 underSteepSurf = FALSE; // seems to be responsible for setting velocity?
     if (!mario_is_on_floor(m)) {
         m->squishTimer = 0;
         // Geometry inputs are sampled once per update. Do not let the same
@@ -1576,7 +1619,8 @@ s32 act_squished(struct MarioState *m) {
         return set_mario_action(m, ACT_FREEFALL, 0);
     }
 
-    if ((spaceUnderCeil = m->ceilHeight - m->floorHeight) < 0) {
+    f32 spaceUnderCeil = m->ceilHeight - m->floorHeight;
+    if (spaceUnderCeil < 0) {
         spaceUnderCeil = 0;
     }
 
@@ -1591,14 +1635,13 @@ s32 act_squished(struct MarioState *m) {
             m->squishTimer = 0xFF;
 
             if (spaceUnderCeil >= 10.1f) {
-                // Mario becomes a pancake
-                squishAmount = spaceUnderCeil / 160.0f;
+                f32 squishAmount = spaceUnderCeil / 160.0f;
                 vec3f_set(m->marioObj->header.gfx.scale, 2.0f - squishAmount, squishAmount,
                           2.0f - squishAmount);
             } else {
                 if (!(m->flags & MARIO_METAL_CAP) && m->invincTimer == 0) {
                     // Three wedges with the hat; six without it.
-                    m->hurtCounter += mario_has_cap_for_damage(m) ? 12 : 24;
+                    m->hurtCounter += mario_has_equipped_cap(m) ? 12 : 24;
                     play_sound_if_no_flag(m, SOUND_MARIO_ATTACKED, MARIO_MARIO_SOUND_PLAYED);
                 }
 
@@ -1614,33 +1657,23 @@ s32 act_squished(struct MarioState *m) {
             break;
         case ACT_STATE_SQUISHED_UNSQUISH:
             m->actionTimer++;
-            if (m->actionTimer >= 15) {
-                // 1 unit of health
-                if (m->health < 0x100) {
+            if (m->actionTimer >= SQUISH_RECOVERY_DELAY_UPDATES) {
+                if (m->health == 0) {
                     level_trigger_warp(m, WARP_OP_DEATH);
-                    // woosh, he's gone!
                     set_mario_action(m, ACT_DISAPPEARED, 0);
                 } else if (m->hurtCounter == 0) {
-                    // un-squish animation
-                    m->squishTimer = 30;
+                    m->squishTimer = SQUISH_RECOVERY_SCALE_UPDATES;
                     set_mario_action(m, ACT_IDLE, 0);
                 }
             }
             break;
     }
 
-    // steep floor
-    if (m->floor != NULL && m->floor->normal.y < 0.5f) {
-        surfAngle = m->floorYaw;
-        underSteepSurf = TRUE;
-    }
-    // steep ceiling
-    if (m->ceil != NULL && -0.5f < m->ceil->normal.y) {
-        surfAngle = m->ceilYaw;
-        underSteepSurf = TRUE;
-    }
-
-    if (underSteepSurf) {
+    // The ceiling takes precedence. A push off an edge must not cancel a death warp.
+    s32 steepCeiling = m->ceil != NULL && m->ceil->normal.y > -0.5f;
+    if (m->action != ACT_DISAPPEARED
+        && (steepCeiling || (m->floor != NULL && m->floor->normal.y < 0.5f))) {
+        s16 surfAngle = steepCeiling ? m->ceilYaw : m->floorYaw;
         m->vel[0] = sins(surfAngle) * 10.0f;
         m->vel[2] = coss(surfAngle) * 10.0f;
         m->vel[1] = 0;
@@ -1654,14 +1687,13 @@ s32 act_squished(struct MarioState *m) {
         }
     }
 
-    // squished for more than 10 seconds, so kill Mario
-    if (m->actionArg++ > 300) {
-        // 0 units of health
-        player_stats_health(m->health, 0xFF);
-        m->health = 0x00FF;
+    // Only this action owns the duration. Idle and disappearance interpret the same bits differently.
+    if (m->action == ACT_SQUISHED && m->actionArg++ > SQUISH_LAST_SAFE_DURATION_TIMER) {
+        player_stats_health(m->health, 0);
+        m->health = 0;
         m->hurtCounter = 0;
+        m->wallBlastHurtTicks = 0;
         level_trigger_warp(m, WARP_OP_DEATH);
-        // woosh, he's gone!
         set_mario_action(m, ACT_DISAPPEARED, 0);
     }
     stop_and_set_height_to_floor(m);
@@ -1686,7 +1718,7 @@ s32 act_putting_on_cap(struct MarioState *m) {
 
     animFrame = set_mario_animation(m, MARIO_ANIM_PUT_CAP_ON);
 
-    if (animFrame == 28 && (m->flags & MARIO_CAP_IN_HAND)) {
+    if (animFrame == GROUND_CAP_PUT_ON_FRAME && (m->flags & MARIO_CAP_IN_HAND)) {
         cutscene_put_cap_on(m);
     }
 
@@ -1838,7 +1870,7 @@ static void intro_cutscene_lower_pipe(struct MarioState *m) {
 
 static void intro_cutscene_set_mario_to_idle(struct MarioState *m) {
     if (gCamera->cutscene == CUTSCENE_NONE) {
-        save_file_finish_he_thicc_intro();
+        save_file_finish_new_brother_intro();
         gCameraMovementFlags &= ~CAM_MOVE_C_UP_MODE;
         set_mario_action(m, ACT_IDLE, 0);
     }
@@ -1884,13 +1916,18 @@ static s32 act_intro_cutscene(struct MarioState *m) {
 }
 
 // jumbo star cutscene: Mario lands after grabbing the jumbo star
+// The health queue grants a whole wedge every four updates. Breath uses its own queue.
+#define GRAND_STAR_REFILL_QUARTERS 31
+
 static void jumbo_star_cutscene_falling(struct MarioState *m) {
     if (m->actionState == ACT_STATE_JUMBO_STAR_CUTSCENE_FALLING_FALL) {
 #ifdef POWER_STARS_HEAL
-        m->healCounter = 31;
+        if (m->healCounter == 0 && m->health < MARIO_HEALTH_MAX) {
+            m->healCounter = GRAND_STAR_REFILL_QUARTERS;
+        }
         m->respawnHealCounter = 0;
 #ifdef BREATH_METER
-        m->breathCounter = 31;
+        m->breathCounter = GRAND_STAR_REFILL_QUARTERS;
 #endif
 #endif
         m->input |= INPUT_A_DOWN;
@@ -1979,7 +2016,6 @@ static void jumbo_star_cutscene_flying(struct MarioState *m) {
             // fallthrough
         case ACT_STATE_JUMBO_STAR_CUTSCENE_FLYING_ANGLES:
             if (anim_spline_poll(targetPos)) {
-                // does this twice
                 set_mario_action(m, ACT_FREEFALL, 0);
                 m->actionState = ACT_STATE_JUMBO_STAR_CUTSCENE_FLYING_FALL;
             } else {
@@ -1990,7 +2026,9 @@ static void jumbo_star_cutscene_flying(struct MarioState *m) {
                 vec3f_copy(m->pos, targetPos);
                 m->marioObj->header.gfx.angle[0] = -atan2s(targetHyp, targetD[1]);
                 m->marioObj->header.gfx.angle[1] = targetAngle;
-                m->marioObj->header.gfx.angle[2] = ((((m->faceAngle[1] - targetAngle) << 16) >> 16) * 20);
+                // Bank by the signed turn across the binary-angle wrap.
+                s16 yawDelta = m->faceAngle[1] - targetAngle;
+                m->marioObj->header.gfx.angle[2] = yawDelta * 20;
                 m->faceAngle[1] = targetAngle;
             }
             break;
@@ -2025,9 +2063,13 @@ static s32 act_jumbo_star_cutscene(struct MarioState *m) {
     return FALSE;
 }
 
+// Binary-angle increments per request, including requests that cannot allocate.
+#define YELLOW_SPARKLE_THETA_STEP 0x3800
+#define YELLOW_SPARKLE_PHI_STEP 0x6000
+
 void generate_yellow_sparkles(s16 x, s16 y, s16 z, f32 radius) {
-    static s32 sSparkleGenTheta = 0;
-    static s32 sSparkleGenPhi = 0;
+    static u16 sSparkleGenTheta;
+    static u16 sSparkleGenPhi;
 
     s16 offsetX = radius * coss(sSparkleGenTheta) * sins(sSparkleGenPhi);
     s16 offsetY = radius * sins(sSparkleGenTheta);
@@ -2036,33 +2078,24 @@ void generate_yellow_sparkles(s16 x, s16 y, s16 z, f32 radius) {
     try_spawn_particle_abs_with_rot(gCurrentObject, MODEL_NONE, bhvSparkleSpawn, x + offsetX,
                                     y + offsetY, z + offsetZ, 0, 0, 0, PARTICLE_PRIORITY_FEEDBACK);
 
-    //! copy paste error
-    offsetX = offsetX * 4 / 3;
-    offsetX = offsetY * 4 / 3;
-    offsetX = offsetZ * 4 / 3;
-    // Fix below:
-    // offsetY = offsetY * 4 / 3;
-    // offsetZ = offsetZ * 4 / 3;
-
-    try_spawn_particle_abs_with_rot(gCurrentObject, MODEL_NONE, bhvSparkleSpawn, x - offsetX,
+    // The original second sparkle uses a scaled Z offset for X alone.
+    s16 secondX = offsetZ * 4 / 3;
+    try_spawn_particle_abs_with_rot(gCurrentObject, MODEL_NONE, bhvSparkleSpawn, x - secondX,
                                     y - offsetY, z - offsetZ, 0, 0, 0, PARTICLE_PRIORITY_FEEDBACK);
 
-    sSparkleGenTheta += 0x3800;
-    sSparkleGenPhi += 0x6000;
+    sSparkleGenTheta += YELLOW_SPARKLE_THETA_STEP;
+    sSparkleGenPhi += YELLOW_SPARKLE_PHI_STEP;
 }
 
-// not sure what this does, returns the height of the floor.
-// (animation related?)
+// Sample the floor below the animation's horizontal translation.
 static f32 end_obj_set_visual_pos(struct Object *obj) {
     struct Surface *surf;
     Vec3s translation;
 
     find_mario_anim_flags_and_translation(obj, obj->header.gfx.angle[1], translation);
 
-    return find_floor((obj->header.gfx.pos[0] + translation[0]),
-                      (obj->header.gfx.pos[1] + 10.0f),
-                      (obj->header.gfx.pos[2] + translation[2]),
-                      &surf);
+    return find_floor((obj->header.gfx.pos[0] + translation[0]), (obj->header.gfx.pos[1] + 10.0f),
+                      (obj->header.gfx.pos[2] + translation[2]), &surf);
 }
 
 // make Mario fall and soften wing cap gravity
@@ -2104,8 +2137,9 @@ static void end_peach_cutscene_summon_jumbo_star(struct MarioState *m) {
     set_mario_animation(m, m->actionState == 0 ? MARIO_ANIM_CREDITS_RAISE_HAND
                                                : MARIO_ANIM_CREDITS_LOWER_HAND);
 
-    if (m->actionState == ACT_STATE_END_PEACH_CUTSCENE_SUMMON_JUMBO_STAR_RAISE_HAND && is_anim_past_end(m)) {
-        m->actionState  = ACT_STATE_END_PEACH_CUTSCENE_SUMMON_JUMBO_STAR_LOWER_HAND;
+    if (m->actionState == ACT_STATE_END_PEACH_CUTSCENE_SUMMON_JUMBO_STAR_RAISE_HAND
+        && is_anim_past_end(m)) {
+        m->actionState = ACT_STATE_END_PEACH_CUTSCENE_SUMMON_JUMBO_STAR_LOWER_HAND;
     }
     if (m->actionTimer == 90) {
         play_cutscene_music(SEQUENCE_ARGS(0, SEQ_EVENT_CUTSCENE_ENDING));
@@ -2120,11 +2154,11 @@ static void end_peach_cutscene_summon_jumbo_star(struct MarioState *m) {
 }
 
 #if defined(VERSION_SH)
-    #define TIMER_FADE_IN_PEACH 276
-    #define TIMER_DESCEND_PEACH 400
+#define TIMER_FADE_IN_PEACH 276
+#define TIMER_DESCEND_PEACH 400
 #else
-    #define TIMER_FADE_IN_PEACH 276
-    #define TIMER_DESCEND_PEACH 355
+#define TIMER_FADE_IN_PEACH 276
+#define TIMER_DESCEND_PEACH 355
 #endif
 
 // free peach from the stained glass window
@@ -2231,23 +2265,23 @@ static void end_peach_cutscene_run_to_peach(struct MarioState *m) {
 }
 
 #ifdef VERSION_SH
-    #define END_PEACH_CUTSCENE_DIALOG_1_TIME_1 110
-    #define END_PEACH_CUTSCENE_DIALOG_1_TIME_2 111
-    #define END_PEACH_CUTSCENE_DIALOG_1_TIME_3 175
-    #define END_PEACH_CUTSCENE_DIALOG_1_TIME_4 258
-    #define END_PEACH_CUTSCENE_DIALOG_1_TIME_5 260
-    #define END_PEACH_CUTSCENE_DIALOG_1_TIME_6 305
-    #define END_PEACH_CUTSCENE_DIALOG_1_TIME_7 320
-    #define END_PEACH_CUTSCENE_DIALOG_1_TIME_8 510
+#define END_PEACH_CUTSCENE_DIALOG_1_TIME_1 110
+#define END_PEACH_CUTSCENE_DIALOG_1_TIME_2 111
+#define END_PEACH_CUTSCENE_DIALOG_1_TIME_3 175
+#define END_PEACH_CUTSCENE_DIALOG_1_TIME_4 258
+#define END_PEACH_CUTSCENE_DIALOG_1_TIME_5 260
+#define END_PEACH_CUTSCENE_DIALOG_1_TIME_6 305
+#define END_PEACH_CUTSCENE_DIALOG_1_TIME_7 320
+#define END_PEACH_CUTSCENE_DIALOG_1_TIME_8 510
 #else
-    #define END_PEACH_CUTSCENE_DIALOG_1_TIME_1  80
-    #define END_PEACH_CUTSCENE_DIALOG_1_TIME_2  81
-    #define END_PEACH_CUTSCENE_DIALOG_1_TIME_3 145
-    #define END_PEACH_CUTSCENE_DIALOG_1_TIME_4 228
-    #define END_PEACH_CUTSCENE_DIALOG_1_TIME_5 230
-    #define END_PEACH_CUTSCENE_DIALOG_1_TIME_6 275
-    #define END_PEACH_CUTSCENE_DIALOG_1_TIME_7 290
-    #define END_PEACH_CUTSCENE_DIALOG_1_TIME_8 480
+#define END_PEACH_CUTSCENE_DIALOG_1_TIME_1 80
+#define END_PEACH_CUTSCENE_DIALOG_1_TIME_2 81
+#define END_PEACH_CUTSCENE_DIALOG_1_TIME_3 145
+#define END_PEACH_CUTSCENE_DIALOG_1_TIME_4 228
+#define END_PEACH_CUTSCENE_DIALOG_1_TIME_5 230
+#define END_PEACH_CUTSCENE_DIALOG_1_TIME_6 275
+#define END_PEACH_CUTSCENE_DIALOG_1_TIME_7 290
+#define END_PEACH_CUTSCENE_DIALOG_1_TIME_8 480
 #endif
 
 // dialog 1
@@ -2282,7 +2316,7 @@ static void end_peach_cutscene_dialog_1(struct MarioState *m) {
 
         case END_PEACH_CUTSCENE_DIALOG_1_TIME_4:
             sPeachManualBlinkTime = 1;
-            sPeachIsBlinking      = 1;
+            sPeachIsBlinking = 1;
             break;
 
         case END_PEACH_CUTSCENE_DIALOG_1_TIME_5:
@@ -2295,7 +2329,7 @@ static void end_peach_cutscene_dialog_1(struct MarioState *m) {
 
         case END_PEACH_CUTSCENE_DIALOG_1_TIME_6:
             sPeachManualBlinkTime = 0;
-            sPeachIsBlinking      = 0;
+            sPeachIsBlinking = 0;
             break;
 
         case END_PEACH_CUTSCENE_DIALOG_1_TIME_7:
@@ -2321,17 +2355,17 @@ static void end_peach_cutscene_dialog_1(struct MarioState *m) {
 #undef END_PEACH_CUTSCENE_DIALOG_1_TIME_8
 
 #if defined(VERSION_SH)
-    #define END_PEACH_CUTSCENE_DIALOG_2_TIME_1  39
-    #define END_PEACH_CUTSCENE_DIALOG_2_TIME_2  65
-    #define END_PEACH_CUTSCENE_DIALOG_2_TIME_3 105
-    #define TIMER_SOMETHING_SPECIAL            170
-    #define TIMER_PEACH_KISS                   250
+#define END_PEACH_CUTSCENE_DIALOG_2_TIME_1 39
+#define END_PEACH_CUTSCENE_DIALOG_2_TIME_2 65
+#define END_PEACH_CUTSCENE_DIALOG_2_TIME_3 105
+#define TIMER_SOMETHING_SPECIAL 170
+#define TIMER_PEACH_KISS 250
 #else
-    #define END_PEACH_CUTSCENE_DIALOG_2_TIME_1  29
-    #define END_PEACH_CUTSCENE_DIALOG_2_TIME_2  45
-    #define END_PEACH_CUTSCENE_DIALOG_2_TIME_3  75
-    #define TIMER_SOMETHING_SPECIAL            130
-    #define TIMER_PEACH_KISS                   200
+#define END_PEACH_CUTSCENE_DIALOG_2_TIME_1 29
+#define END_PEACH_CUTSCENE_DIALOG_2_TIME_2 45
+#define END_PEACH_CUTSCENE_DIALOG_2_TIME_3 75
+#define TIMER_SOMETHING_SPECIAL 130
+#define TIMER_PEACH_KISS 200
 #endif
 
 // dialog 2
@@ -2449,10 +2483,18 @@ static void end_peach_cutscene_star_dance(struct MarioState *m) {
     }
 
     switch (m->actionTimer) {
-        case  70: sPeachManualBlinkTime = 1; break;
-        case  86: sPeachManualBlinkTime = 2; break;
-        case  90: sPeachManualBlinkTime = 3; break;
-        case 120: sPeachManualBlinkTime = 0; break;
+        case 70:
+            sPeachManualBlinkTime = 1;
+            break;
+        case 86:
+            sPeachManualBlinkTime = 2;
+            break;
+        case 90:
+            sPeachManualBlinkTime = 3;
+            break;
+        case 120:
+            sPeachManualBlinkTime = 0;
+            break;
 
         case 140:
 #ifndef VERSION_JP
@@ -2509,13 +2551,15 @@ static void end_peach_cutscene_dialog_3(struct MarioState *m) {
 
 // "Mario!"
 static void end_peach_cutscene_run_to_castle(struct MarioState *m) {
-    set_mario_animation(m, m->actionState == ACT_STATE_END_PEACH_CUTSCENE_RUN_TO_CASTLE_WALK_LOOK_UP ? MARIO_ANIM_CREDITS_START_WALK_LOOK_UP
-                                                                                                     : MARIO_ANIM_CREDITS_LOOK_BACK_THEN_RUN);
+    set_mario_animation(m, m->actionState == ACT_STATE_END_PEACH_CUTSCENE_RUN_TO_CASTLE_WALK_LOOK_UP
+                               ? MARIO_ANIM_CREDITS_START_WALK_LOOK_UP
+                               : MARIO_ANIM_CREDITS_LOOK_BACK_THEN_RUN);
 
     m->marioObj->header.gfx.pos[1] = end_obj_set_visual_pos(m->marioObj);
 
-    if ((m->actionState == ACT_STATE_END_PEACH_CUTSCENE_RUN_TO_CASTLE_WALK_LOOK_UP) && is_anim_past_end(m)) {
-        m->actionState  = ACT_STATE_END_PEACH_CUTSCENE_RUN_TO_CASTLE_LOOK_BACK_RUN;
+    if ((m->actionState == ACT_STATE_END_PEACH_CUTSCENE_RUN_TO_CASTLE_WALK_LOOK_UP)
+        && is_anim_past_end(m)) {
+        m->actionState = ACT_STATE_END_PEACH_CUTSCENE_RUN_TO_CASTLE_LOOK_BACK_RUN;
     }
 
     if (m->actionTimer == 95) {
@@ -2597,18 +2641,18 @@ static s32 act_end_peach_cutscene(struct MarioState *m) {
 
     m->actionTimer++;
 
-    sEndCutsceneVp.vp.vscale[0] = SCREEN_WIDTH  * 2;
+    sEndCutsceneVp.vp.vscale[0] = SCREEN_WIDTH * 2;
     sEndCutsceneVp.vp.vscale[1] = SCREEN_HEIGHT * 1.5f;
-    sEndCutsceneVp.vp.vtrans[0] = SCREEN_WIDTH  * 2;
+    sEndCutsceneVp.vp.vtrans[0] = SCREEN_WIDTH * 2;
     sEndCutsceneVp.vp.vtrans[1] = SCREEN_HEIGHT * 2;
     override_viewport_and_clip(NULL, &sEndCutsceneVp, 0, 0, 0);
 
     return FALSE;
 }
 
-#define TIMER_CREDITS_SHOW      61
-#define TIMER_CREDITS_PROGRESS  90
-#define TIMER_CREDITS_WARP     204
+#define TIMER_CREDITS_SHOW 61
+#define TIMER_CREDITS_PROGRESS 90
+#define TIMER_CREDITS_WARP 204
 
 static s32 act_credits_cutscene(struct MarioState *m) {
     m->statusForCamera->cameraEvent = CAM_EVENT_START_CREDITS;
@@ -2640,7 +2684,7 @@ static s32 act_credits_cutscene(struct MarioState *m) {
         sEndCutsceneVp.vp.vscale[0] = (SCREEN_WIDTH * 2) - width;
         sEndCutsceneVp.vp.vscale[1] = (SCREEN_HEIGHT * 2) - height;
         sEndCutsceneVp.vp.vtrans[0] =
-            (gCurrCreditsEntry->actNum & (1 << 4) ? width : -width) * 56 / 100 + (SCREEN_WIDTH  * 2);
+            (gCurrCreditsEntry->actNum & (1 << 4) ? width : -width) * 56 / 100 + (SCREEN_WIDTH * 2);
         sEndCutsceneVp.vp.vtrans[1] =
             (gCurrCreditsEntry->actNum & (1 << 5) ? height : -height) * 66 / 100 + (SCREEN_HEIGHT * 2);
 
@@ -2704,7 +2748,7 @@ static s32 act_end_waving_cutscene(struct MarioState *m) {
 
 static s32 check_for_instant_quicksand(struct MarioState *m) {
     if (!game_options_cheat_active(GO_IGNORE_SAND) && mario_is_on_floor(m)
-        && m->floor->type == SURFACE_INSTANT_QUICKSAND && m->action & ACT_FLAG_INVULNERABLE
+        && m->floor->type == SURFACE_INSTANT_QUICKSAND && (m->action & ACT_FLAG_INVULNERABLE)
         && m->action != ACT_QUICKSAND_DEATH) {
         update_mario_sound_and_camera(m);
         return drop_and_set_mario_action(m, ACT_QUICKSAND_DEATH, 0);

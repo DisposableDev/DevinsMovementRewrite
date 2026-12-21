@@ -111,7 +111,8 @@ void bhv_wiggler_body_part_update(void) {
 void wiggler_init_segments(void) {
     s32 i;
     struct Object *bodyPart;
-    struct ChainSegment *segments = mem_pool_alloc(gObjectMemoryPool, WIGGLER_NUM_SEGMENTS * sizeof(struct ChainSegment));
+    struct ChainSegment *segments =
+        mem_pool_alloc(gObjectMemoryPool, WIGGLER_NUM_SEGMENTS * sizeof(struct ChainSegment));
 
     if (segments != NULL) {
         // Each segment represents the global position and orientation of each
@@ -131,8 +132,7 @@ void wiggler_init_segments(void) {
 
         // Spawn each body part
         for (i = 1; i < WIGGLER_NUM_SEGMENTS; i++) {
-            bodyPart =
-                spawn_object_relative(i, 0, 0, 0, o, MODEL_WIGGLER_BODY, bhvWigglerBody);
+            bodyPart = spawn_object_relative(i, 0, 0, 0, o, MODEL_WIGGLER_BODY, bhvWigglerBody);
             if (bodyPart != NULL) {
                 obj_init_animation_with_sound(bodyPart, wiggler_seg5_anims_0500C874, 0);
                 bodyPart->header.gfx.animInfo.animFrame = (23 * i) % 26 - 1;
@@ -143,7 +143,8 @@ void wiggler_init_segments(void) {
         cur_obj_unhide();
     }
 
-    o->oHealth = 4; // This fixes Wiggler reading UB on his first frame of his acceleration, as his health is not set.
+    o->oHealth = 4; // This fixes Wiggler reading UB on his first frame of his acceleration, as his
+                    // health is not set.
 }
 
 /**
@@ -153,7 +154,7 @@ void wiggler_init_segments(void) {
  * for a body part to get stuck on geometry and separate from the rest of the
  * body.
  */
- void wiggler_update_segments(void) {
+void wiggler_update_segments(void) {
     struct ChainSegment *prevBodyPart;
     struct ChainSegment *bodyPart;
     Vec3f d;
@@ -207,8 +208,9 @@ static void wiggler_act_walk(void) {
 
         // If Mario is positioned below the wiggler, assume he entered through the
         // lower cave entrance, so don't display text.
-        if (gMarioObject->oPosY < o->oPosY || cur_obj_update_dialog_with_cutscene(
-            MARIO_DIALOG_LOOK_UP, DIALOG_FLAG_NONE, CUTSCENE_DIALOG, DIALOG_150)) {
+        if (gMarioObject->oPosY < o->oPosY
+            || cur_obj_update_dialog_with_cutscene(MARIO_DIALOG_LOOK_UP, DIALOG_FLAG_NONE,
+                                                   CUTSCENE_DIALOG, DIALOG_150)) {
             o->oWigglerTextStatus = WIGGLER_TEXT_STATUS_COMPLETED_DIALOG;
         }
     } else {
@@ -226,22 +228,22 @@ static void wiggler_act_walk(void) {
                 //! If the wiggler could self-intersect, or intersect a different
                 //  non-mario object, this could potentially be used to force
                 //  the wiggler to walk straight - past his usual radius
-                o->oWigglerWalkAwayFromWallTimer = random_linear_offset(30, 30);
+                o->oWigglerWalkAwayFromWallTimer = 30 + (s32) rng_bounded(RNG_BOSS, 30);
             } else {
                 if (o->oHealth < 4) {
                     o->oWigglerTargetYaw = o->oAngleToMario;
                 } else if (o->oWigglerTimeUntilRandomTurn != 0) {
                     o->oWigglerTimeUntilRandomTurn--;
                 } else {
-                    o->oWigglerTargetYaw = o->oMoveAngleYaw + 0x4000 * (s16) random_sign();
-                    o->oWigglerTimeUntilRandomTurn = random_linear_offset(30, 50);
+                    o->oWigglerTargetYaw = o->oMoveAngleYaw + 0x4000 * (s16) rng_sign(RNG_BOSS);
+                    o->oWigglerTimeUntilRandomTurn = 30 + (s32) rng_bounded(RNG_BOSS, 50);
                 }
             }
         }
 
         // If moving at high speeds, could overflow. But can't reach such speeds
         // in practice
-        s16 yawTurnSpeed = (s16)(30.0f * o->oForwardVel);
+        s16 yawTurnSpeed = (s16) (30.0f * o->oForwardVel);
         cur_obj_rotate_yaw_toward(o->oWigglerTargetYaw, yawTurnSpeed);
         obj_face_yaw_approach(o->oMoveAngleYaw, 2 * yawTurnSpeed);
 
@@ -280,8 +282,8 @@ static void wiggler_act_jumped_on(void) {
     // defeated) or go back to walking
     if (o->header.gfx.scale[1] >= 4.0f) {
         if (o->oTimer > 30) {
-            if (cur_obj_update_dialog_with_cutscene(MARIO_DIALOG_LOOK_UP, 
-                DIALOG_FLAG_NONE, CUTSCENE_DIALOG, attackText[o->oHealth - 2])) {
+            if (cur_obj_update_dialog_with_cutscene(MARIO_DIALOG_LOOK_UP, DIALOG_FLAG_NONE,
+                                                    CUTSCENE_DIALOG, attackText[o->oHealth - 2])) {
                 // Because we don't want the wiggler to disappear after being
                 // defeated, we leave its health at 1
                 if (--o->oHealth == 1) {
@@ -367,6 +369,7 @@ static void wiggler_act_fall_through_floor(void) {
  * Stop and enter the jumped on action.
  */
 void wiggler_jumped_on_attack_handler(void) {
+    player_stats_enemy_damaged(o);
     cur_obj_play_sound_2(SOUND_OBJ_WIGGLER_ATTACKED);
     o->oAction = WIGGLER_ACT_JUMPED_ON;
     o->oForwardVel = o->oVelY = 0.0f;
@@ -391,7 +394,8 @@ void bhv_wiggler_update(void) {
             cur_obj_init_animation_with_accel_and_sound(0, o->oWigglerWalkAnimSpeed);
             if (o->oWigglerWalkAnimSpeed != 0.0f) {
                 cur_obj_play_sound_at_anim_range(0, 13,
-                              o->oHealth >= 4 ? SOUND_OBJ_WIGGLER_LOW_PITCH : SOUND_OBJ_WIGGLER_HIGH_PITCH);
+                                                 o->oHealth >= 4 ? SOUND_OBJ_WIGGLER_LOW_PITCH
+                                                                 : SOUND_OBJ_WIGGLER_HIGH_PITCH);
             } else {
                 cur_obj_reverse_animation();
             }

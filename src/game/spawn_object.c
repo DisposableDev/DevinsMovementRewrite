@@ -2,7 +2,10 @@
 #include <PR/ultratypes.h>
 
 #include "audio/external.h"
+#include "behavior_data.h"
 #include "compact_explosion_bubbles.h"
+#include "compact_water_droplets.h"
+#include "debugger/assert.h"
 #include "engine/geo_layout.h"
 #include "engine/graph_node.h"
 #include "engine/math_util.h"
@@ -120,6 +123,7 @@ void unload_object(struct Object *obj) {
     obj->bowserThrowAirFrames = 0;
     obj->bowserArenaCoinRolled = 0;
     obj->bowserArenaFade = 0;
+    obj->enemyVisibilityFade = 0;
     obj->bowserArenaCollapse = 0;
     obj->bowserArenaFireMask = 0;
     obj->bowserArenaStage = 0;
@@ -162,6 +166,7 @@ static void initialize_object(struct Object *obj) {
 #endif
 
     obj->cameraDistanceCulled = TRUE;
+    obj->coinGridValid = FALSE;
     obj->bhvStackIndex = 0;
     obj->bhvDelayTimer = 0;
 
@@ -178,6 +183,7 @@ static void initialize_object(struct Object *obj) {
     obj->bowserThrowAirFrames = 0;
     obj->bowserArenaCoinRolled = 0;
     obj->bowserArenaFade = 0;
+    obj->enemyVisibilityFade = 0;
     obj->bowserArenaCollapse = 0;
     obj->bowserArenaFireMask = 0;
     obj->bowserArenaStage = 0;
@@ -210,21 +216,22 @@ static struct Object *allocate_object_with_policy(struct ObjectNode *objList, st
                                                   enum ParticlePriority priority) {
     struct Object *obj;
     s32 isOptionalSpawn = priority != PARTICLE_PRIORITY_REQUIRED;
-    if ((isOptionalSpawn && particle_budget_free_slots() <= PARTICLE_SLOT_RESERVE)
-        || gFreeObjectList.next == NULL) {
+    if (particle_budget_free_slots() <= PARTICLE_SLOT_RESERVE || gFreeObjectList.next == NULL) {
         struct Object *victim = particle_budget_select(priority, parent);
-        if (victim == NULL) {
-            if (isOptionalSpawn) {
+        s32 reclaimedEffect = gFreeObjectList.next != NULL && priority > PARTICLE_PRIORITY_DEBRIS
+                              && compact_effect_reclaim(priority, victim);
+        if (!reclaimedEffect) {
+            if (victim != NULL) {
+                unload_object(victim);
+            } else if (isOptionalSpawn || gFreeObjectList.next == NULL) {
                 return NULL;
             }
-            // Retain the required-spawn contract when only protected objects remain.
-            while (TRUE) {
-            }
         }
-        unload_object(victim);
     }
     obj = try_allocate_object(objList, &gFreeObjectList);
-    initialize_object(obj);
+    if (obj != NULL) {
+        initialize_object(obj);
+    }
     return obj;
 }
 
@@ -232,7 +239,7 @@ static struct Object *allocate_object_with_policy(struct ObjectNode *objList, st
  * Spawn an object at the origin with the behavior script at virtual address bhvScript.
  */
 static struct Object *create_object_with_policy(const BehaviorScript *bhvScript, struct Object *parent,
-                                                enum ParticlePriority priority) {
+                                                enum ParticlePriority priority, s32 canDefer) {
     s32 objListIndex;
     struct Object *obj;
     struct ObjectNode *objList;
@@ -248,6 +255,10 @@ static struct Object *create_object_with_policy(const BehaviorScript *bhvScript,
     objList = &gObjectLists[objListIndex];
     obj = allocate_object_with_policy(objList, parent, priority);
     if (obj == NULL) {
+        if (priority == PARTICLE_PRIORITY_REQUIRED && !canDefer) {
+            errorf("Object pool full (%d slots)\nSpawn behavior %08X, list %d", OBJECT_POOL_CAPACITY,
+                   (u32) (uintptr_t) bhvScript, objListIndex);
+        }
         return NULL;
     }
 
@@ -258,16 +269,32 @@ static struct Object *create_object_with_policy(const BehaviorScript *bhvScript,
         obj->activeFlags |= ACTIVE_FLAG_UNIMPORTANT;
     }
 
+    // Preserve geometry and the render modes of actors with their own fog or blending.
+    obj->appearanceFade = OBJECT_APPEARANCE_FADE_DISABLED;
+    if (priority == PARTICLE_PRIORITY_REQUIRED && objListIndex != OBJ_LIST_UNIMPORTANT
+        && objListIndex != OBJ_LIST_PLAYER && objListIndex != OBJ_LIST_SURFACE
+        && objListIndex != OBJ_LIST_SPAWNER && bhvScript != segmented_to_virtual(bhvStaticObject)
+        && bhvScript != segmented_to_virtual(bhvRedCoin) && bhvScript != segmented_to_virtual(bhvUnagi)
+        && bhvScript != segmented_to_virtual(bhvSwoop)
+        && bhvScript != segmented_to_virtual(bhvToadMessage)
+        && bhvScript != segmented_to_virtual(bhvBowser)
+        && bhvScript != segmented_to_virtual(bhvEndPeach)) {
+        obj->appearanceFade = OBJECT_APPEARANCE_FADE_PENDING;
+    }
     particle_budget_init_priority(obj, priority);
     return obj;
 }
 
 struct Object *create_object(const BehaviorScript *bhvScript) {
-    return create_object_with_policy(bhvScript, NULL, PARTICLE_PRIORITY_REQUIRED);
+    return create_object_with_policy(bhvScript, NULL, PARTICLE_PRIORITY_REQUIRED, FALSE);
 }
 
 struct Object *create_object_for_parent(const BehaviorScript *bhvScript, struct Object *parent) {
-    return create_object_with_policy(bhvScript, parent, PARTICLE_PRIORITY_REQUIRED);
+    return create_object_with_policy(bhvScript, parent, PARTICLE_PRIORITY_REQUIRED, FALSE);
+}
+
+struct Object *try_create_object_for_parent(const BehaviorScript *bhvScript, struct Object *parent) {
+    return create_object_with_policy(bhvScript, parent, PARTICLE_PRIORITY_REQUIRED, TRUE);
 }
 
 struct Object *try_create_particle(const BehaviorScript *bhvScript, struct Object *parent,
@@ -275,5 +302,5 @@ struct Object *try_create_particle(const BehaviorScript *bhvScript, struct Objec
     if (priority <= PARTICLE_PRIORITY_PROTECTED || priority >= PARTICLE_PRIORITY_REQUIRED) {
         return NULL;
     }
-    return create_object_with_policy(bhvScript, parent, priority);
+    return create_object_with_policy(bhvScript, parent, priority, TRUE);
 }

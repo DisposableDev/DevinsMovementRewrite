@@ -125,7 +125,8 @@ void bhv_activated_back_and_forth_platform_update(void) {
         // ...set its position to its original position + the offset.
         o->oPosY = o->oHomeY + o->oActivatedBackAndForthPlatformOffset;
     } else {
-        // Otherwise, dip down 20 units if Mario gets on the horizontal platform, and undo if he gets off.
+        // Otherwise, dip down 20 units if Mario gets on the horizontal platform, and undo if he gets
+        // off.
         o->oPosY += o->oVelY;
         clamp_f32(&o->oPosY, o->oHomeY - 20.0f, o->oHomeY);
 

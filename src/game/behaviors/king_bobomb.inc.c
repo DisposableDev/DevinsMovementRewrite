@@ -32,8 +32,8 @@ void king_bobomb_act_inactive(void) { // act 0
             o->oSubAction++;
             seq_player_lower_volume(SEQ_PLAYER_LEVEL, 60, 40);
         }
-    } else if (cur_obj_update_dialog_with_cutscene(MARIO_DIALOG_LOOK_UP,
-        DIALOG_FLAG_TURN_TO_MARIO, CUTSCENE_DIALOG, DIALOG_017)) {
+    } else if (cur_obj_update_dialog_with_cutscene(MARIO_DIALOG_LOOK_UP, DIALOG_FLAG_TURN_TO_MARIO,
+                                                   CUTSCENE_DIALOG, DIALOG_017)) {
         o->oAction = KING_BOBOMB_ACT_ACTIVE;
         o->oFlags |= OBJ_FLAG_HOLDABLE;
     }
@@ -192,15 +192,16 @@ void king_bobomb_act_hit_ground(void) { // act 6
 
 void king_bobomb_act_death(void) { // act 7
     cur_obj_init_animation_with_sound(KING_BOBOMB_ANIM_HIT_GROUND);
-    if (cur_obj_update_dialog_with_cutscene(MARIO_DIALOG_LOOK_UP,
-        DIALOG_FLAG_TEXT_DEFAULT, CUTSCENE_DIALOG, DIALOG_116)) {
+    if (cur_obj_update_dialog_with_cutscene(MARIO_DIALOG_LOOK_UP, DIALOG_FLAG_TEXT_DEFAULT,
+                                            CUTSCENE_DIALOG, DIALOG_116)) {
         create_sound_spawner(SOUND_OBJ_KING_WHOMP_DEATH);
 
         cur_obj_hide();
         cur_obj_become_intangible();
 
         spawn_mist_particles_variable(0, 0, 200.0f);
-        spawn_triangle_break_particles(20, MODEL_DIRT_ANIMATION, 3.0f, TINY_DIRT_PARTICLE_ANIM_STATE_YELLOW);
+        spawn_triangle_break_particles(20, MODEL_DIRT_ANIMATION, 3.0f,
+                                       TINY_DIRT_PARTICLE_ANIM_STATE_YELLOW);
         cur_obj_shake_screen(SHAKE_POS_SMALL);
 
         cur_obj_spawn_star_at_y_offset(2000.0f, 4500.0f, -4500.0f, 200.0f);
@@ -215,10 +216,11 @@ void king_bobomb_act_stop_music(void) { // act 8
     }
 }
 
-void king_bobomb_act_been_thrown(void) { // act 4
+void king_bobomb_act_been_thrown(void) {  // act 4
     if (o->oPosY - o->oHomeY > -100.0f) { // not thrown off hill
         if (o->oMoveFlags & OBJ_MOVE_LANDED) {
             o->oHealth--;
+            player_stats_enemy_damaged(o);
 
             o->oForwardVel = 0.0f;
             o->oVelY = 0.0f;
@@ -305,8 +307,8 @@ void king_bobomb_act_return_home(void) { // act 5
             break;
 
         case KING_BOBOMB_SUB_ACT_RETURN_HOME_DIALOG:
-            if (cur_obj_update_dialog_with_cutscene(MARIO_DIALOG_LOOK_UP,
-                DIALOG_FLAG_TURN_TO_MARIO, CUTSCENE_DIALOG, DIALOG_128)) {
+            if (cur_obj_update_dialog_with_cutscene(MARIO_DIALOG_LOOK_UP, DIALOG_FLAG_TURN_TO_MARIO,
+                                                    CUTSCENE_DIALOG, DIALOG_128)) {
                 o->oAction = KING_BOBOMB_ACT_ACTIVE;
             }
             break;
@@ -314,15 +316,9 @@ void king_bobomb_act_return_home(void) { // act 5
 }
 
 ObjActionFunc sKingBobombActions[] = {
-    king_bobomb_act_inactive,
-    king_bobomb_act_activate,
-    king_bobomb_act_active,
-    king_bobomb_act_grabbed_mario,
-    king_bobomb_act_been_thrown,
-    king_bobomb_act_return_home,
-    king_bobomb_act_hit_ground,
-    king_bobomb_act_death,
-    king_bobomb_act_stop_music,
+    king_bobomb_act_inactive,      king_bobomb_act_activate,    king_bobomb_act_active,
+    king_bobomb_act_grabbed_mario, king_bobomb_act_been_thrown, king_bobomb_act_return_home,
+    king_bobomb_act_hit_ground,    king_bobomb_act_death,       king_bobomb_act_stop_music,
 };
 
 struct SoundState sKingBobombSoundStates[] = {

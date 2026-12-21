@@ -1,6 +1,10 @@
 // flame.inc.c
 
 void bhv_moving_flame_loop(void) {
+    if (o->activeFlags == ACTIVE_FLAG_DEACTIVATED) {
+        return;
+    }
+
     if (GET_BPARAM2(o->oBehParams) == MOVING_FLAME_BP_1FRAME) {
         if (o->oTimer > 0) {
             obj_mark_for_deletion(o);
@@ -15,7 +19,8 @@ void bhv_moving_flame_loop(void) {
     } else {
         cur_obj_update_floor_and_walls();
 
-        if (approach_f32_ptr(&o->oSmallPiranhaFlameStartSpeed, o->oSmallPiranhaFlameEndSpeed, 0.6f)) {
+        if (approach_f32_ptr(&o->oSmallPiranhaFlameStartSpeed, o->oSmallPiranhaFlameEndSpeed, 0.6f)
+            && !mario_is_using_door()) {
             cur_obj_rotate_yaw_toward(o->oAngleToMario, 0x200);
         }
 
@@ -27,15 +32,22 @@ void bhv_moving_flame_loop(void) {
         if (o->oTimer > o->oSmallPiranhaFlameNextFlameTimer) {
             spawn_object_relative_with_scale(1, 0, o->oGraphYOffset, 0, o->header.gfx.scale[0], o,
                                              o->oSmallPiranhaFlameModel, bhvMovingFlameEmber);
-            o->oSmallPiranhaFlameNextFlameTimer = random_linear_offset(8, 15);
+            o->oSmallPiranhaFlameNextFlameTimer = 8 + rng_bounded(RNG_COSMETIC, 15);
             o->oTimer = 0;
         }
 
         obj_check_attacks(&sPiranhaPlantFireHitbox, o->oAction);
-        o->oSmallPiranhaFlameSpeed += o->oSmallPiranhaFlameStartSpeed;
+        s32 expired;
+        if (GET_BPARAM2(o->oBehParams) == MOVING_FLAME_BP_FIRE_SPITTER) {
+            // Unlike oTimer, this age is independent of ember emission.
+            expired = ++o->oFireSpitterFlameAge >= 180;
+        } else {
+            o->oSmallPiranhaFlameSpeed += o->oSmallPiranhaFlameStartSpeed;
+            expired = o->oSmallPiranhaFlameSpeed > 1500.0f;
+        }
 
-        if (o->oSmallPiranhaFlameSpeed > 1500.0f
-            || (o->oMoveFlags & (OBJ_MOVE_HIT_WALL | OBJ_MOVE_MASK_IN_WATER))) {
+        if ((o->activeFlags & ACTIVE_FLAG_ACTIVE)
+            && (expired || (o->oMoveFlags & (OBJ_MOVE_HIT_WALL | OBJ_MOVE_MASK_IN_WATER)))) {
             obj_die_if_health_non_positive();
         }
     }

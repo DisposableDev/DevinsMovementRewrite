@@ -407,7 +407,7 @@ struct VtxLink *make_vtx_link(struct VtxLink *prevNode, Vtx *data) {
     newNode->data = data;
 
     // WTF? Not sure what this is supposed to check
-    if (((uintptr_t)(newNode)) == 0x3F800000) {
+    if (((uintptr_t) (newNode)) == 0x3F800000) {
         fatal_printf("bad3\n");
     }
 
@@ -428,60 +428,33 @@ struct ObjValPtr *make_valptr(struct GdObj *obj, s32 flag, enum ValPtrType type,
 
 /* @ 22B1DC for 0x430 */
 void reset_plane(struct ObjPlane *plane) {
-    struct ObjFace *sp4C;
-    f32 sp48;
-    f32 sp44;
-    UNUSED u8 filler[12];
-    s32 i;
-    s32 sp30;
-    register f32 sp28;
-
     imin("reset_plane");
 
-    sp4C = plane->unk40;
-    calc_face_normal(sp4C);
-    plane->unk1C = gd_dot_vec3f(&sp4C->vertices[0]->pos, &sp4C->normal);
-    sp48 = 0.0f;
+    struct ObjFace *face = plane->unk40;
+    calc_face_normal(face);
+    plane->unk1C = gd_dot_vec3f(&face->vertices[0]->pos, &face->normal);
 
-    sp28 = sp4C->normal.x < 0.0f ? -sp4C->normal.x : sp4C->normal.x;
-    sp44 = sp28;
-    if (sp44 > sp48) {
-        sp30 = 0;
-        sp48 = sp44;
+    // Project onto the two axes orthogonal to the dominant component.
+    // Equal components, including a zero normal, keep the first axis.
+    f32 normalX = ABS(face->normal.x);
+    f32 normalY = ABS(face->normal.y);
+    f32 normalZ = ABS(face->normal.z);
+    f32 maxXY = normalX > 0.0f ? normalX : 0.0f;
+    plane->unk20 = 1;
+    plane->unk24 = 2;
+    if (normalY > maxXY) {
+        maxXY = normalY;
+        plane->unk20 = 0;
     }
-
-    sp28 = sp4C->normal.y < 0.0f ? -sp4C->normal.y : sp4C->normal.y;
-    sp44 = sp28;
-    if (sp44 > sp48) {
-        sp30 = 1;
-        sp48 = sp44;
-    }
-
-    sp28 = sp4C->normal.z < 0.0f ? -sp4C->normal.z : sp4C->normal.z;
-    sp44 = sp28;
-    if (sp44 > sp48) {
-        sp30 = 2;
-    }
-
-    switch (sp30) {
-        case 0:
-            plane->unk20 = 1;
-            plane->unk24 = 2;
-            break;
-        case 1:
-            plane->unk20 = 0;
-            plane->unk24 = 2;
-            break;
-        case 2:
-            plane->unk20 = 0;
-            plane->unk24 = 1;
-            break;
+    if (normalZ > maxXY) {
+        plane->unk20 = 0;
+        plane->unk24 = 1;
     }
 
     reset_bounding_box();
 
-    for (i = 0; i < sp4C->vtxCount; i++) {
-        add_obj_pos_to_bounding_box(&sp4C->vertices[i]->header);
+    for (s32 i = 0; i < face->vtxCount; i++) {
+        add_obj_pos_to_bounding_box(&face->vertices[i]->header);
     }
 
     plane->boundingBox.minX = gSomeBoundingBox.minX;
@@ -609,8 +582,8 @@ struct ObjLight *make_light(s32 flags, char *name, s32 id) {
 }
 
 /* @ 22BA78 for 0x294; orig name: func_8017D2A8*/
-struct ObjView *make_view(const char *name, s32 flags, s32 projectionType, s32 ulx, s32 uly, s32 lrx, s32 lry,
-                          struct ObjGroup *parts) {
+struct ObjView *make_view(const char *name, s32 flags, s32 projectionType, s32 ulx, s32 uly, s32 lrx,
+                          s32 lry, struct ObjGroup *parts) {
     struct ObjView *newView = (struct ObjView *) make_object(OBJ_TYPE_VIEWS);
 
     if (gGdViewsGroup == NULL) {
@@ -672,12 +645,13 @@ struct ObjAnimator *make_animator(void) {
 }
 
 /* @ 22BD84 for 0x78; orig name: func_8017D5B4 */
-struct ObjWeight *make_weight(UNUSED s32 a0, s32 vtxId, struct ObjVertex *vtx /* always NULL */, f32 weight) {
+struct ObjWeight *make_weight(UNUSED s32 a0, s32 vtxId, struct ObjVertex *vtx /* always NULL */,
+                              f32 weight) {
     struct ObjWeight *newWeight = (struct ObjWeight *) make_object(OBJ_TYPE_WEIGHTS);
 
     newWeight->vtxId = vtxId;
     newWeight->weightVal = weight;
-    newWeight->vtx = vtx;  // is always NULL here. This vtx field actually gets set in reset_weight_vtx.
+    newWeight->vtx = vtx; // is always NULL here. This vtx field actually gets set in reset_weight_vtx.
 
     return newWeight;
 }
@@ -867,8 +841,9 @@ s32 group_contains_obj(struct ObjGroup *group, struct GdObj *obj) {
     struct ListNode *node = group->firstMember;
 
     while (node != NULL) {
-        if (node->obj->index == obj->index)
+        if (node->obj->index == obj->index) {
             return TRUE;
+        }
         node = node->next;
     }
 
@@ -1308,14 +1283,14 @@ void move_animator(struct ObjAnimator *animObj) {
     Mat4f *mtxArr;
     Mat4f localMtx;
     struct GdAnimTransform *triPtr;
-    struct GdAnimTransform currTransform;  // transformation for the current keyframe
-    struct GdAnimTransform nextTransform;  // transformation for the next keyframe
-    s16(*animData9s16)[9];              // GdTriangleH[]?
-    s16(*animData3s16)[3];             // MyVec3h[]?
-    s16(*animData6s16)[6];            // GdPlaneH[]?
-    s16(*animDataCam)[6];         // camera GdPlaneH[]?
-    struct GdObj *stubObj1 = NULL; // used only for call to stubbed function
-    struct GdObj *stubObj2 = NULL; // used only for call to stubbed function
+    struct GdAnimTransform currTransform; // transformation for the current keyframe
+    struct GdAnimTransform nextTransform; // transformation for the next keyframe
+    s16(*animData9s16)[9];                // GdTriangleH[]?
+    s16(*animData3s16)[3];                // MyVec3h[]?
+    s16(*animData6s16)[6];                // GdPlaneH[]?
+    s16(*animDataCam)[6];                 // camera GdPlaneH[]?
+    struct GdObj *stubObj1 = NULL;        // used only for call to stubbed function
+    struct GdObj *stubObj2 = NULL;        // used only for call to stubbed function
     UNUSED u8 filler[12];
     UNUSED struct GdVec3f unusedVec;
     s32 currKeyFrame;
@@ -1331,7 +1306,7 @@ void move_animator(struct ObjAnimator *animObj) {
     }
 
     if (animObj->animatedPartsGrp == NULL) {
-        return;  // nothing to animate
+        return; // nothing to animate
     }
 
     animData = (struct AnimDataInfo *) animObj->animdataGrp->firstMember->obj;
@@ -1435,9 +1410,9 @@ void move_animator(struct ObjAnimator *animObj) {
 
                 // keep current object scale
                 d_get_scale(&currTransform.scale);
-                nextTransform.scale.x  = currTransform.scale.x;
-                nextTransform.scale.y  = currTransform.scale.y;
-                nextTransform.scale.z  = currTransform.scale.z;
+                nextTransform.scale.x = currTransform.scale.x;
+                nextTransform.scale.y = currTransform.scale.y;
+                nextTransform.scale.z = currTransform.scale.z;
 
                 // use animation rotation
                 currTransform.rotate.x = (f32) animData6s16[currKeyFrame][0] * scale;
@@ -1449,42 +1424,42 @@ void move_animator(struct ObjAnimator *animObj) {
                 nextTransform.rotate.z = (f32) animData6s16[nextKeyFrame][2] * scale;
 
                 // use animation position
-                currTransform.pos.x  = (f32) animData6s16[currKeyFrame][3];
-                currTransform.pos.y  = (f32) animData6s16[currKeyFrame][4];
-                currTransform.pos.z  = (f32) animData6s16[currKeyFrame][5];
+                currTransform.pos.x = (f32) animData6s16[currKeyFrame][3];
+                currTransform.pos.y = (f32) animData6s16[currKeyFrame][4];
+                currTransform.pos.z = (f32) animData6s16[currKeyFrame][5];
 
-                nextTransform.pos.x  = (f32) animData6s16[nextKeyFrame][3];
-                nextTransform.pos.y  = (f32) animData6s16[nextKeyFrame][4];
-                nextTransform.pos.z  = (f32) animData6s16[nextKeyFrame][5];
+                nextTransform.pos.x = (f32) animData6s16[nextKeyFrame][3];
+                nextTransform.pos.y = (f32) animData6s16[nextKeyFrame][4];
+                nextTransform.pos.z = (f32) animData6s16[nextKeyFrame][5];
 
                 interpolate_animation_transform(&currTransform, &nextTransform, dt);
                 break;
             case GD_ANIM_SCALE3S_POS3S_ROT3S: // data = s16(*)[9] - scale, position, and rotation
                 animData9s16 = (s16(*)[9]) animData->data;
 
-                currTransform.scale.x  = (f32) animData9s16[currKeyFrame][0] * scale;
-                currTransform.scale.y  = (f32) animData9s16[currKeyFrame][1] * scale;
-                currTransform.scale.z  = (f32) animData9s16[currKeyFrame][2] * scale;
+                currTransform.scale.x = (f32) animData9s16[currKeyFrame][0] * scale;
+                currTransform.scale.y = (f32) animData9s16[currKeyFrame][1] * scale;
+                currTransform.scale.z = (f32) animData9s16[currKeyFrame][2] * scale;
 
                 currTransform.rotate.x = (f32) animData9s16[currKeyFrame][3] * scale;
                 currTransform.rotate.y = (f32) animData9s16[currKeyFrame][4] * scale;
                 currTransform.rotate.z = (f32) animData9s16[currKeyFrame][5] * scale;
 
-                currTransform.pos.x  = (f32) animData9s16[currKeyFrame][6];
-                currTransform.pos.y  = (f32) animData9s16[currKeyFrame][7];
-                currTransform.pos.z  = (f32) animData9s16[currKeyFrame][8];
+                currTransform.pos.x = (f32) animData9s16[currKeyFrame][6];
+                currTransform.pos.y = (f32) animData9s16[currKeyFrame][7];
+                currTransform.pos.z = (f32) animData9s16[currKeyFrame][8];
 
-                nextTransform.scale.x  = (f32) animData9s16[nextKeyFrame][0] * scale;
-                nextTransform.scale.y  = (f32) animData9s16[nextKeyFrame][1] * scale;
-                nextTransform.scale.z  = (f32) animData9s16[nextKeyFrame][2] * scale;
+                nextTransform.scale.x = (f32) animData9s16[nextKeyFrame][0] * scale;
+                nextTransform.scale.y = (f32) animData9s16[nextKeyFrame][1] * scale;
+                nextTransform.scale.z = (f32) animData9s16[nextKeyFrame][2] * scale;
 
                 nextTransform.rotate.x = (f32) animData9s16[nextKeyFrame][3] * scale;
                 nextTransform.rotate.y = (f32) animData9s16[nextKeyFrame][4] * scale;
                 nextTransform.rotate.z = (f32) animData9s16[nextKeyFrame][5] * scale;
 
-                nextTransform.pos.x  = (f32) animData9s16[nextKeyFrame][6];
-                nextTransform.pos.y  = (f32) animData9s16[nextKeyFrame][7];
-                nextTransform.pos.z  = (f32) animData9s16[nextKeyFrame][8];
+                nextTransform.pos.x = (f32) animData9s16[nextKeyFrame][6];
+                nextTransform.pos.y = (f32) animData9s16[nextKeyFrame][7];
+                nextTransform.pos.z = (f32) animData9s16[nextKeyFrame][8];
 
                 interpolate_animation_transform(&currTransform, &nextTransform, dt);
                 break;
@@ -1520,7 +1495,8 @@ void move_animator(struct ObjAnimator *animObj) {
                 d_set_i_matrix(&sp28->matrix);
                 d_set_scale(sp28->vec.x, sp28->vec.y, sp28->vec.z);
                 break;
-            case GD_ANIM_SCALE3F_ROT3F_POS3F_2:  // similar to GD_ANIM_SCALE3F_ROT3F_POS3F, but no interpolation? what matrix does d_set_i_matrix set?
+            case GD_ANIM_SCALE3F_ROT3F_POS3F_2: // similar to GD_ANIM_SCALE3F_ROT3F_POS3F, but no
+                                                // interpolation? what matrix does d_set_i_matrix set?
                 triPtr = (struct GdAnimTransform *) animData->data;
                 gd_set_identity_mat4(&localMtx);
                 gd_scale_mat4f_by_vec3f(&localMtx, &triPtr->scale);
@@ -1548,65 +1524,37 @@ void move_animator(struct ObjAnimator *animObj) {
 }
 
 /* @ 22EDF4 for 0x300; orig name: func_80180624 */
-void drag_picked_object(struct GdObj *inputObj) {
-    UNUSED u8 filler1[12];
+void drag_picked_object(struct GdObj *obj) {
     struct GdVec3f displacement;
-    struct GdVec3f spC4;
-    struct GdControl *ctrl;
-    Mat4f sp80;
-    Mat4f sp40;
-    UNUSED u8 filler2[12];
-    struct GdObj *obj;
-    UNUSED u8 filler3[4];
-    f32 dispMag;
+    Mat4f inverse;
+    struct GdControl *ctrl = &gGdCtrl;
 
-    ctrl = &gGdCtrl;
-
-    if (gViewUpdateCamera == NULL) {
+    if (gViewUpdateCamera == NULL || !(obj->drawFlags & OBJ_PICKED) || !ctrl->dragging) {
         return;
     }
 
-    dispMag = gd_vec3f_magnitude(&gViewUpdateCamera->unk40);
-    dispMag /= 1000.0f;
-
-    displacement.x = ((f32)(ctrl->csrX - ctrl->dragStartX)) * dispMag;
-    displacement.y = ((f32) - (ctrl->csrY - ctrl->dragStartY)) * dispMag;
+    f32 scale = gd_vec3f_magnitude(&gViewUpdateCamera->unk40) / 1000.0f;
+    displacement.x = (f32) (ctrl->csrX - ctrl->dragStartX) * scale;
+    displacement.y = (f32) - (ctrl->csrY - ctrl->dragStartY) * scale;
     displacement.z = 0.0f;
+    gd_inverse_mat4f(&gViewUpdateCamera->unkE8, &inverse);
+    gd_mat4f_mult_vec3f(&displacement, &inverse);
 
-    gd_inverse_mat4f(&gViewUpdateCamera->unkE8, &sp40);
-    gd_mat4f_mult_vec3f(&displacement, &sp40);
+    gd_play_sfx(GD_SFX_PINCH_FACE);
+    if (ABS(ctrl->stickDeltaX) + ABS(ctrl->stickDeltaY) >= 11) {
+        gd_play_sfx(GD_SFX_PINCH_FACE_2);
+    }
 
-    obj = inputObj;
-    if ((inputObj->drawFlags & OBJ_PICKED) && gGdCtrl.dragging) {
-        gd_play_sfx(GD_SFX_PINCH_FACE);
-        // Note: this second sfx won't play, as it is "overwritten" by the first
-        if (ABS(ctrl->stickDeltaX) + ABS(ctrl->stickDeltaY) >= 11) {
-            gd_play_sfx(GD_SFX_PINCH_FACE_2);
-        }
-
-        switch (inputObj->type) {
-            case OBJ_TYPE_JOINTS:
-                ((struct ObjJoint *) obj)->mat128[3][0] += displacement.x;
-                ((struct ObjJoint *) obj)->mat128[3][1] += displacement.y;
-                ((struct ObjJoint *) obj)->mat128[3][2] += displacement.z;
-                break;
-            case OBJ_TYPE_GADGETS:
-                break;
-            case OBJ_TYPE_NETS:
-                gd_inverse_mat4f(&((struct ObjNet *) obj)->mat128, &sp80);
-                spC4.x = displacement.x;
-                spC4.y = displacement.y;
-                spC4.z = displacement.z;
-
-                gd_mat4f_mult_vec3f(&spC4, &sp80);
-                ((struct ObjNet *) obj)->matE8[3][0] += displacement.x;
-                ((struct ObjNet *) obj)->matE8[3][1] += displacement.y;
-                ((struct ObjNet *) obj)->matE8[3][2] += displacement.z;
-                break;
-            case OBJ_TYPE_PARTICLES:
-                break;
-            default:;
-        }
+    if (obj->type == OBJ_TYPE_JOINTS) {
+        struct ObjJoint *joint = (struct ObjJoint *) obj;
+        joint->mat128[3][0] += displacement.x;
+        joint->mat128[3][1] += displacement.y;
+        joint->mat128[3][2] += displacement.z;
+    } else if (obj->type == OBJ_TYPE_NETS) {
+        struct ObjNet *net = (struct ObjNet *) obj;
+        net->matE8[3][0] += displacement.x;
+        net->matE8[3][1] += displacement.y;
+        net->matE8[3][2] += displacement.z;
     }
 }
 
@@ -1615,11 +1563,6 @@ void move_animators(struct ObjGroup *group) {
     restart_timer("move_animators");
     apply_to_obj_types_in_group(OBJ_TYPE_ANIMATORS, (applyproc_t) move_animator, group);
     split_timer("move_animators");
-}
-
-/* @ 22F144 for 0x3C; orig name: func_80180974 */
-void find_and_drag_picked_object(struct ObjGroup *group) {
-    apply_to_obj_types_in_group(OBJ_TYPE_ALL, (applyproc_t) drag_picked_object, group);
 }
 
 /* @ 22F180 for 0x624; orig name: func_801809B0 */
@@ -1666,7 +1609,8 @@ void move_camera(struct ObjCamera *cam) {
         cam->unkA8[1][1] = 1.0f;
         cam->unkA8[1][2] = 0.0f;
 
-        // setting the unkA8 matrix above is pointless, if we're just going to overwrite it with the identity matrix.
+        // setting the unkA8 matrix above is pointless, if we're just going to overwrite it with the
+        // identity matrix.
         gd_set_identity_mat4(&cam->unkA8);
     } else {
         gd_set_identity_mat4(&cam->unkA8);
@@ -1674,7 +1618,7 @@ void move_camera(struct ObjCamera *cam) {
 
     sp2C = &cam->unk64;
     if ((cam->flags & CAMERA_FLAG_CONTROLLABLE) != 0) {
-        if (ctrl->btnB != FALSE && ctrl->prevFrame->btnB == FALSE) {  // new B press
+        if (ctrl->btnB != FALSE && ctrl->prevFrame->btnB == FALSE) { // new B press
             cam->zoomLevel++;
             if (cam->zoomLevel > cam->maxZoomLevel) {
                 cam->zoomLevel = 0;

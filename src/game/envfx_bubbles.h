@@ -5,7 +5,7 @@
 #include <PR/gbi.h>
 
 // Jet particles are drawn in groups of five.
-#define JRB_JETSTREAM_BUBBLE_COUNT 30
+#define JETSTREAM_BUBBLE_COUNT 20
 // Timing limits in gameplay updates.
 #define JRB_JETSTREAM_BUBBLE_LIFETIME 24
 #define JRB_JETSTREAM_BUBBLE_LIFETIME_JITTER 5

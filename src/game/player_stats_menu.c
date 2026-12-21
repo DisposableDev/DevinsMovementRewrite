@@ -13,23 +13,47 @@
 #include "segment2.h"
 #include "input_display.h"
 #include "game_options.h"
+#include "game_timing.h"
 
+// These menu entries never index a saved counter.
+#define STATS_MENU_BEST_TIMES PS_NONE
+enum {
+    STATS_MENU_FIRST_BADGE = PLAYER_STAT_COUNT,
+    STATS_MENU_BADGE_COUNT = 4,
+    STATS_MENU_ID_COUNT = STATS_MENU_FIRST_BADGE + STATS_MENU_BADGE_COUNT,
+};
 #define STATS_MENU_ROWS 5
+#define STATS_RECORD_FIRST_Y 165
+#define STATS_RECORD_ROW_HEIGHT 17
 #define STATS_MENU_TEXT_SIZE 96
 #define STATS_MENU_REPEAT_DELAY_FRAMES 10
 #define STATS_MENU_REPEAT_INTERVAL_FRAMES 5
 
 #ifdef INPUT_DISPLAY
-#define STATS_MENU_LEFT_X (input_display_enabled() ? INPUT_DISPLAY_CONTENT_LEFT : 24)
+// Leave 12 pixels before the label for the selection triangle.
+#define STATS_MENU_LEFT_X (input_display_enabled() ? INPUT_DISPLAY_BACKGROUND_WIDTH : 28)
+#define STATS_MENU_FOOTER_X (input_display_enabled() ? INPUT_DISPLAY_FOOTER_LEFT : 24)
 #define STATS_MENU_RIGHT_X (input_display_enabled() ? 216 : 164)
 #define STATS_MENU_TITLE_X (input_display_enabled() ? 180 : 132)
 #else
-#define STATS_MENU_LEFT_X 24
+#define STATS_MENU_LEFT_X 28
+#define STATS_MENU_FOOTER_X 24
 #define STATS_MENU_RIGHT_X 164
 #define STATS_MENU_TITLE_X 132
 #endif
 
-_Static_assert(PLAYER_STAT_COUNT <= 256, "Statistics menu IDs must fit in a byte");
+_Static_assert(STATS_MENU_ID_COUNT <= 256, "Statistics menu IDs must fit in a byte");
+_Static_assert(STATS_MENU_BADGE_COUNT + 1 <= STATS_MENU_ROWS, "Badge totals must fit on page one");
+
+static const struct {
+    const char *label;
+    u8 flag;
+} sBadgeStats[STATS_MENU_BADGE_COUNT] = {
+    { "Least Combat badges earned", GAME_TIMING_BADGE_LEAST_COMBAT },
+    { "Lowest Pickups badges earned", GAME_TIMING_BADGE_LOWEST_PICKUPS },
+    { "Speedy badges earned", GAME_TIMING_BADGE_FAST_TIME },
+    { "Hat trick", GAME_TIMING_BADGE_CROWN },
+};
 
 static const char *const sCategoryNames[PS_CATEGORY_COUNT] = {
     [PS_CATEGORY_GENERAL] = "General",
@@ -39,7 +63,7 @@ static const char *const sCategoryNames[PS_CATEGORY_COUNT] = {
     [PS_CATEGORY_COMBAT] = "Combat",
     [PS_CATEGORY_DAMAGE] = "Damage and Recovery",
     [PS_CATEGORY_WORLD] = "World Interactions",
-    [PS_CATEGORY_HE_THICC] = "HE THICC",
+    [PS_CATEGORY_NEW_BROTHER] = "HE THICC",
 };
 
 // Presentation order is independent of the permanent IDs used in saved totals.
@@ -66,6 +90,7 @@ static const u8 sStatDisplayOrder[] = {
     PS_BLUE_COINS_COLLECTED,
     PS_HIGHEST_COIN_TOTAL_IN_A_SINGLE_COURSE_VISIT,
     PS_1_UP_MUSHROOMS_COLLECTED,
+    PS_USELESS_1_UPS_COLLECTED,
     PS_WING_CAPS_COLLECTED,
     PS_METAL_CAPS_COLLECTED,
     PS_VANISH_CAPS_COLLECTED,
@@ -207,17 +232,17 @@ static const u8 sStatDisplayOrder[] = {
     PS_TIMES_MARIO_S_CAP_RECOVERED,
     PS_TIMES_MARIO_FELL_ASLEEP,
 
-    // HE THICC: character time, ground moves, bounces and swimming.
-    PS_HE_THICC_PLAY_TIME,
-    PS_HE_THICC_CLAPS,
-    PS_HE_THICC_WAVEDASHES,
-    PS_HE_THICC_BELLY_SLAMS,
-    PS_HE_THICC_BELLY_BOUNCES,
-    PS_HE_THICC_POUND_BOUNCES,
-    PS_HE_THICC_WALL_KICKS,
-    PS_HE_THICC_SLIDE_KICK_BOUNCES,
-    PS_HE_THICC_EXPLOSIVE_STRIKES,
-    PS_HE_THICC_SWIMMING_STROKES,
+    // new brother: character time, ground moves, bounces and swimming.
+    PS_NEW_BROTHER_PLAY_TIME,
+    PS_NEW_BROTHER_CLAPS,
+    PS_NEW_BROTHER_WAVEDASHES,
+    PS_NEW_BROTHER_BELLY_SLAMS,
+    PS_NEW_BROTHER_BELLY_BOUNCES,
+    PS_NEW_BROTHER_POUND_BOUNCES,
+    PS_NEW_BROTHER_WALL_KICKS,
+    PS_NEW_BROTHER_SLIDE_KICK_BOUNCES,
+    PS_NEW_BROTHER_EXPLOSIVE_STRIKES,
+    PS_NEW_BROTHER_SWIMMING_STROKES,
 };
 
 _Static_assert(sizeof(sStatDisplayOrder) == PLAYER_STAT_COUNT - 1,
@@ -245,13 +270,18 @@ static struct {
     u8 category;
     u8 selected;
     u8 count;
-    u8 ids[PLAYER_STAT_COUNT];
+    u8 ids[STATS_MENU_ID_COUNT];
     u8 heldCategoryButtons;
     u8 heldRowDirections;
     u8 heldStick;
     u8 heldDirection;
     u8 rowRepeatTimer;
+    u8 records;
+    u8 recordCourse;
+    u8 recordStar;
     u32 inputFrame;
+    u32 fileSelectionSerial;
+    s32 file;
 } sStatsMenu;
 
 static void select_category(u8 category) {
@@ -259,6 +289,12 @@ static void select_category(u8 category) {
     sStatsMenu.category = category;
     sStatsMenu.selected = 0;
     sStatsMenu.count = 0;
+    if (category == PS_CATEGORY_GENERAL) {
+        sStatsMenu.ids[sStatsMenu.count++] = STATS_MENU_BEST_TIMES;
+        for (index = 0; index < STATS_MENU_BADGE_COUNT; index++) {
+            sStatsMenu.ids[sStatsMenu.count++] = STATS_MENU_FIRST_BADGE + index;
+        }
+    }
     for (index = 0; index < PLAYER_STAT_COUNT - 1; index++) {
         u8 id = sStatDisplayOrder[index];
         if (gPlayerStatInfo[id].category == category && gPlayerStatInfo[id].label != NULL) {
@@ -268,7 +304,25 @@ static void select_category(u8 category) {
 }
 
 void player_stats_menu_open(void) {
+    s32 file = player_stats_active_file();
+    u32 serial = game_options_file_selection_serial();
+    s32 restore =
+        sStatsMenu.count != 0 && sStatsMenu.file == file && sStatsMenu.fileSelectionSerial == serial;
+    u8 category = restore ? sStatsMenu.category : PS_CATEGORY_GENERAL;
+    u8 selected = restore ? sStatsMenu.selected : 0;
+    u8 records = restore ? sStatsMenu.records : 0;
+    u8 recordCourse = restore ? sStatsMenu.recordCourse : COURSE_NONE;
+    u8 recordStar = restore ? sStatsMenu.recordStar : 0;
+    if (category == PS_CATEGORY_NEW_BROTHER && !save_file_is_new_brother(file)) {
+        category = PS_CATEGORY_GENERAL;
+        selected = 0;
+    }
     memset(&sStatsMenu, 0, sizeof(sStatsMenu));
+    sStatsMenu.file = file;
+    sStatsMenu.records = records;
+    sStatsMenu.recordCourse = recordCourse;
+    sStatsMenu.recordStar = recordStar;
+    sStatsMenu.fileSelectionSerial = serial;
     sStatsMenu.inputFrame = gGlobalTimer;
     sStatsMenu.heldCategoryButtons = ((gPlayer1Controller->buttonDown & L_TRIG) ? 1 : 0)
                                      | ((gPlayer1Controller->buttonDown & R_TRIG) ? 2 : 0);
@@ -276,29 +330,31 @@ void player_stats_menu_open(void) {
         || gPlayer1Controller->rawStickY < -60 || gPlayer1Controller->rawStickY > 60) {
         sStatsMenu.heldStick = GO_MENU_WAIT_FOR_NEUTRAL;
     }
-    select_category(PS_CATEGORY_GENERAL);
+    select_category(category);
+    if (selected < sStatsMenu.count) {
+        sStatsMenu.selected = selected;
+    }
 }
 
 s32 player_stats_menu_update(void) {
-    u8 horizontal = 0;
-    u8 vertical = 0;
+    u8 directions;
     u8 pressed;
     u8 manual;
     u8 stick = 0;
     u16 buttons = gPlayer1Controller->buttonDown;
-    u16 dpad = game_options_menu_dpad(buttons);
+    u8 horizontal = ((buttons & L_TRIG) ? 1 : 0) | ((buttons & R_TRIG) ? 2 : 0);
+    u16 dpad = game_options_menu_dpad(buttons, GO_INGAME_MENU_NAVIGATION);
     if (sStatsMenu.inputFrame == gGlobalTimer) {
         return FALSE;
     }
     sStatsMenu.inputFrame = gGlobalTimer;
     if (gPlayer1Controller->buttonPressed & B_BUTTON) {
-        return TRUE;
-    }
-    if (buttons & L_TRIG) {
-        horizontal |= 1;
-    }
-    if (buttons & R_TRIG) {
-        horizontal |= 2;
+        if (!sStatsMenu.records) {
+            return TRUE;
+        }
+        sStatsMenu.records = 0;
+        sStatsMenu.heldCategoryButtons = horizontal;
+        return FALSE;
     }
     if (gPlayer1Controller->rawStickY > 60) {
         stick = 1;
@@ -307,64 +363,97 @@ s32 player_stats_menu_update(void) {
     }
     stick |=
         (gPlayer1Controller->rawStickX < -60 ? 4 : 0) | (gPlayer1Controller->rawStickX > 60 ? 8 : 0);
+    u8 padDirections = ((dpad & U_JPAD) ? 1 : 0) | ((dpad & D_JPAD) ? 2 : 0) | ((dpad & L_JPAD) ? 4 : 0)
+                       | ((dpad & R_JPAD) ? 8 : 0);
+    if (sStatsMenu.records) {
+        padDirections |= horizontal << 2;
+    }
     u8 allowed = game_options_menu_direction(
-        (game_options_get(GO_MENU_NAVIGATION) == 1 ? 0 : stick) | ((dpad & U_JPAD) ? 1 : 0)
-            | ((dpad & D_JPAD) ? 2 : 0) | ((dpad & L_JPAD) ? 4 : 0) | ((dpad & R_JPAD) ? 8 : 0),
+        (game_options_get(GO_INGAME_MENU_NAVIGATION) == 1 ? 0 : stick) | padDirections,
         &sStatsMenu.heldDirection);
     u8 previousStick = sStatsMenu.heldStick;
-    stick = game_options_menu_stick(stick, &sStatsMenu.heldStick) & allowed & 3;
-    vertical = (stick | ((dpad & U_JPAD) ? 1 : 0) | ((dpad & D_JPAD) ? 2 : 0)) & allowed;
+    u8 mask = sStatsMenu.records ? 15 : 3;
+    stick = game_options_menu_stick(stick, &sStatsMenu.heldStick, GO_INGAME_MENU_NAVIGATION) & allowed
+            & mask;
+    directions = (stick | padDirections) & allowed & mask;
     manual = stick & ~previousStick;
     pressed = horizontal & ~sStatsMenu.heldCategoryButtons;
     sStatsMenu.heldCategoryButtons = horizontal;
     if (horizontal == 3) {
         pressed = 0;
     }
-    if (pressed == 1 || pressed == 2) {
-        // HE THICC is the final category, gated by the selected save.
-        u8 categoryCount = PS_CATEGORY_COUNT - !save_file_is_he_thicc(gCurrSaveFileNum - 1);
+    if (!sStatsMenu.records && (pressed == 1 || pressed == 2)) {
+        // new brother is the final category, gated by the selected save.
+        u8 categoryCount = PS_CATEGORY_COUNT - !save_file_is_new_brother(gCurrSaveFileNum - 1);
         select_category((sStatsMenu.category + (pressed == 1 ? categoryCount - 1 : 1)) % categoryCount);
         play_sound(SOUND_MENU_PAUSE_CHANGE_SELECT, gGlobalSoundSource);
         // A diagonal category change does not also skip the new category's first row.
-        sStatsMenu.heldRowDirections = vertical;
+        sStatsMenu.heldRowDirections = directions;
         sStatsMenu.rowRepeatTimer = STATS_MENU_REPEAT_DELAY_FRAMES;
         return FALSE;
     }
-    pressed = ((vertical ^ sStatsMenu.heldRowDirections) & vertical) | manual;
-    if ((allowed & 1) && (game_options_menu_dpad(gPlayer1Controller->buttonPressed) & U_JPAD)) {
-        pressed |= 1;
+    pressed = (directions & ~sStatsMenu.heldRowDirections) | manual;
+    dpad = game_options_menu_dpad(gPlayer1Controller->buttonPressed, GO_INGAME_MENU_NAVIGATION);
+    if (sStatsMenu.records) {
+        pressed |= allowed & (((dpad & L_JPAD) ? 4 : 0) | ((dpad & R_JPAD) ? 8 : 0));
     }
-    if ((allowed & 2) && (game_options_menu_dpad(gPlayer1Controller->buttonPressed) & D_JPAD)) {
-        pressed |= 2;
-    }
+    pressed |= allowed & (((dpad & U_JPAD) ? 1 : 0) | ((dpad & D_JPAD) ? 2 : 0));
     manual = pressed;
-    if (vertical == 0) {
+    if (directions == 0) {
         sStatsMenu.rowRepeatTimer = 0;
-    } else if (manual || vertical != sStatsMenu.heldRowDirections) {
+    } else if (manual || directions != sStatsMenu.heldRowDirections) {
         sStatsMenu.rowRepeatTimer = STATS_MENU_REPEAT_DELAY_FRAMES;
     } else {
         if (sStatsMenu.rowRepeatTimer > 0) {
             sStatsMenu.rowRepeatTimer--;
         }
         if (sStatsMenu.rowRepeatTimer == 0) {
-            pressed = vertical;
+            pressed = directions;
             sStatsMenu.rowRepeatTimer = STATS_MENU_REPEAT_INTERVAL_FRAMES;
         }
     }
-    sStatsMenu.heldRowDirections = vertical;
+    sStatsMenu.heldRowDirections = directions;
+    u8 *row = &sStatsMenu.selected;
+    s32 count = sStatsMenu.count;
+    if (sStatsMenu.records) {
+        if (pressed == 4 || pressed == 8) {
+            s32 courseCount = COURSE_CAKE_END - COURSE_MIN;
+            s32 offset = sStatsMenu.recordCourse - COURSE_MIN;
+            offset += pressed == 8 ? 1 : courseCount - 1;
+            sStatsMenu.recordCourse = COURSE_MIN + offset % courseCount;
+        }
+        count = game_timing_record_count(sStatsMenu.recordCourse);
+        row = &sStatsMenu.recordStar;
+        if (*row >= count) {
+            *row = count - 1;
+        }
+    }
     // Only fresh input may cross a list boundary; repeats stop there.
-    if (vertical != 3 && pressed == 1) {
-        if (sStatsMenu.selected > 0) {
-            sStatsMenu.selected--;
+    if (directions != 3 && pressed == 1) {
+        if (*row > 0) {
+            (*row)--;
         } else if (manual) {
-            sStatsMenu.selected = sStatsMenu.count - 1;
+            *row = count - 1;
         }
-    } else if (vertical != 3 && pressed == 2) {
-        if (sStatsMenu.selected + 1 < sStatsMenu.count) {
-            sStatsMenu.selected++;
+    } else if (directions != 3 && pressed == 2) {
+        if (*row + 1 < count) {
+            (*row)++;
         } else if (manual) {
-            sStatsMenu.selected = 0;
+            *row = 0;
         }
+    }
+    if (sStatsMenu.records) {
+        return FALSE;
+    }
+    if ((gPlayer1Controller->buttonPressed & A_BUTTON)
+        && sStatsMenu.ids[sStatsMenu.selected] == STATS_MENU_BEST_TIMES && sStatsMenu.file >= 0
+        && sStatsMenu.file < PLAYER_STATS_SAVE_FILES) {
+        if (sStatsMenu.recordCourse == COURSE_NONE) {
+            s32 course = game_timing_state()->course;
+            sStatsMenu.recordCourse =
+                course >= COURSE_MIN && course < COURSE_CAKE_END ? course : COURSE_MIN;
+        }
+        sStatsMenu.records = 1;
     }
     return FALSE;
 }
@@ -391,6 +480,8 @@ static u8 menu_glyph(u8 character) {
             return 0xE6;
         case '/':
             return DIALOG_CHAR_FORWARD_SLASH;
+        case '?':
+            return 0xF4;
         case '!':
             return 0xF2;
         case '%':
@@ -422,11 +513,17 @@ s16 player_stats_menu_text_centered(s16 centerX, s16 y, const char *text) {
     return x;
 }
 
+void player_stats_menu_text_right_aligned(s16 rightX, s16 y, const char *text) {
+    u8 encoded[STATS_MENU_TEXT_SIZE];
+    menu_encode_text(encoded, text);
+    print_generic_string(rightX - get_string_width(encoded), y, encoded);
+}
+
 void player_stats_menu_text(s16 x, s16 y, const char *text) {
     u8 encoded[STATS_MENU_TEXT_SIZE];
     menu_encode_text(encoded, text);
     s32 width = get_string_width(encoded);
-    s32 available = SCREEN_WIDTH - x - 8;
+    s32 available = SCREEN_WIDTH - x - 16;
     if (width > available && available > 0) {
         // Keep complete labels and maximum-width counters within the right edge.
         create_dl_translation_matrix(MENU_MTX_PUSH, x, y, 0);
@@ -456,6 +553,33 @@ static char *menu_number(char *output, u64 value, s32 groupThousands) {
     return output;
 }
 
+struct BadgeTotals {
+    u16 earned;
+    u16 available;
+};
+
+static void count_star_badges(s32 file, struct BadgeTotals totals[STATS_MENU_BADGE_COUNT]) {
+    for (s32 course = COURSE_MIN; course <= COURSE_MAX; course++) {
+        // Use star slots only. Bowser fights have separate records and award no star.
+        s32 stars = game_timing_star_count(course);
+        for (s32 star = 0; star < stars; star++) {
+            u8 earned = game_timing_record_badges(file, course, star);
+            if (earned & GAME_TIMING_BADGE_CROWN) {
+                earned |= GAME_TIMING_BADGES_ALL;
+            }
+            for (s32 badge = 0; badge < STATS_MENU_BADGE_COUNT; badge++) {
+                u8 flag = sBadgeStats[badge].flag;
+                if ((flag == GAME_TIMING_BADGE_FAST_TIME || flag == GAME_TIMING_BADGE_CROWN)
+                    && !game_timing_fast_time_target(course, star)) {
+                    continue;
+                }
+                totals[badge].available++;
+                totals[badge].earned += (earned & flag) != 0;
+            }
+        }
+    }
+}
+
 static void format_value(enum PlayerStatId id, u64 value, char *output) {
     char *cursor;
     u64 seconds;
@@ -480,25 +604,21 @@ static void format_value(enum PlayerStatId id, u64 value, char *output) {
             *cursor++ = '0' + seconds % 10;
             *cursor = '\0';
             break;
+        case PLAYER_STATS_WEDGES:
+            cursor = menu_number(output, value / PLAYER_STATS_FIXED_SCALE, TRUE);
+            memcpy(cursor, " wedges", sizeof(" wedges"));
+            break;
         case PLAYER_STATS_DISTANCE:
         case PLAYER_STATS_SPEED:
-        case PLAYER_STATS_WEDGES:
             cursor = menu_number(output, value / PLAYER_STATS_FIXED_SCALE, TRUE);
             *cursor++ = '.';
             // Display fixed-point fractions with integer truncation.
             fraction = value % PLAYER_STATS_FIXED_SCALE;
-            if (gPlayerStatInfo[id].format == PLAYER_STATS_WEDGES) {
-                fraction = fraction * 100 / PLAYER_STATS_FIXED_SCALE;
-                *cursor++ = '0' + fraction / 10;
-                *cursor++ = '0' + fraction % 10;
-                memcpy(cursor, " wedges", sizeof(" wedges"));
+            *cursor++ = '0' + fraction * 10 / PLAYER_STATS_FIXED_SCALE;
+            if (gPlayerStatInfo[id].format == PLAYER_STATS_SPEED) {
+                memcpy(cursor, " units per frame", sizeof(" units per frame"));
             } else {
-                *cursor++ = '0' + fraction * 10 / PLAYER_STATS_FIXED_SCALE;
-                if (gPlayerStatInfo[id].format == PLAYER_STATS_SPEED) {
-                    memcpy(cursor, " units per frame", sizeof(" units per frame"));
-                } else {
-                    memcpy(cursor, " units", sizeof(" units"));
-                }
+                memcpy(cursor, " units", sizeof(" units"));
             }
             break;
         default:
@@ -530,6 +650,206 @@ static void render_record_location(const struct PlayerStatsData *data, enum Play
     player_stats_menu_text(STATS_MENU_LEFT_X, 36, text);
 }
 
+// RGBA16 rows are padded to a 64-bit boundary. Only the first nine columns are drawn.
+ALIGNED8 static const u16 sGoldRosette[9][12] = {
+    { 0x0000, 0x0000, 0x0000, 0x4143, 0x4143, 0x4143, 0x0000, 0x0000, 0x0000 },
+    { 0x0000, 0x0000, 0x4143, 0xFE9B, 0xFE9B, 0xBBC9, 0x4143, 0x0000, 0x0000 },
+    { 0x0000, 0x4143, 0xFE9B, 0xED4D, 0xED4D, 0xED4D, 0xBBC9, 0x4143, 0x0000 },
+    { 0x0000, 0x4143, 0xFE9B, 0xED4D, 0xFFAB, 0xED4D, 0xBBC9, 0x4143, 0x0000 },
+    { 0x0000, 0x4143, 0xED4D, 0xED4D, 0xED4D, 0xBBC9, 0xBBC9, 0x4143, 0x0000 },
+    { 0x0000, 0x0000, 0x4143, 0xBBC9, 0xBBC9, 0xBBC9, 0x4143, 0x0000, 0x0000 },
+    { 0x0000, 0x0000, 0x4143, 0x4143, 0x4143, 0x4143, 0x4143, 0x0000, 0x0000 },
+    { 0x0000, 0x4143, 0xED4D, 0x4143, 0x4143, 0x4143, 0xBBC9, 0x4143, 0x0000 },
+    { 0x0000, 0x4143, 0x4143, 0x0000, 0x0000, 0x0000, 0x4143, 0x4143, 0x0000 },
+};
+
+ALIGNED8 static const u16 sPorcelainCoin[9][12] = {
+    { 0x0000, 0x0000, 0x0000, 0x294F, 0x294F, 0x294F, 0x0000, 0x0000, 0x0000 },
+    { 0x0000, 0x0000, 0x294F, 0xFFFF, 0xFFFF, 0xFFFF, 0x294F, 0x0000, 0x0000 },
+    { 0x0000, 0x294F, 0xFFFF, 0xE77D, 0x3A59, 0xE77D, 0xADF3, 0x294F, 0x0000 },
+    { 0x294F, 0xFFFF, 0xE77D, 0xE77D, 0x3A59, 0xE77D, 0xE77D, 0xADF3, 0x294F },
+    { 0x294F, 0xFFFF, 0x3A59, 0xE77D, 0x3A59, 0xE77D, 0x3A59, 0xADF3, 0x294F },
+    { 0x294F, 0xFFFF, 0xE77D, 0x3A59, 0x3A59, 0x3A59, 0xE77D, 0xADF3, 0x294F },
+    { 0x0000, 0x294F, 0xADF3, 0xE77D, 0x3A59, 0xE77D, 0xADF3, 0x294F, 0x0000 },
+    { 0x0000, 0x0000, 0x294F, 0xADF3, 0xADF3, 0xADF3, 0x294F, 0x0000, 0x0000 },
+    { 0x0000, 0x0000, 0x0000, 0x294F, 0x294F, 0x294F, 0x0000, 0x0000, 0x0000 },
+};
+
+ALIGNED8 static const u16 sPeaceMark[9][12] = {
+    { 0x0000, 0x0000, 0x5085, 0x5085, 0x5085, 0x5085, 0x5085, 0x0000, 0x0000 },
+    { 0x0000, 0x5085, 0xFB55, 0xFB55, 0xFFFB, 0xFB55, 0xFB55, 0x5085, 0x0000 },
+    { 0x5085, 0xF20D, 0xF20D, 0xF20D, 0xFFFB, 0xF20D, 0xF20D, 0xF20D, 0x5085 },
+    { 0x5085, 0xF20D, 0xF20D, 0xF20D, 0xFFFB, 0xF20D, 0xF20D, 0xF20D, 0x5085 },
+    { 0x5085, 0xD907, 0xD907, 0xD907, 0xFFFB, 0xD907, 0xD907, 0xD907, 0x5085 },
+    { 0x5085, 0xD907, 0xD907, 0xFFFB, 0xFFFB, 0xFFFB, 0xD907, 0xD907, 0x5085 },
+    { 0x5085, 0xB0C7, 0xFFFB, 0xB0C7, 0xFFFB, 0xB0C7, 0xFFFB, 0xB0C7, 0x5085 },
+    { 0x0000, 0x5085, 0xB0C7, 0xB0C7, 0xFFFB, 0xB0C7, 0xB0C7, 0x5085, 0x0000 },
+    { 0x0000, 0x0000, 0x5085, 0x5085, 0x5085, 0x5085, 0x5085, 0x0000, 0x0000 },
+};
+
+// Orb and Scepter marks all three badges earned in one run.
+ALIGNED8 static const u16 sOrbAndScepter[9][12] = {
+    { 0x0000, 0x0000, 0x0000, 0x0000, 0xFEDD, 0x0000, 0x0000, 0x0000, 0x0000 },
+    { 0x0000, 0x0000, 0x0000, 0xFEDD, 0xFFBD, 0xFEDD, 0x0000, 0x0000, 0x0000 },
+    { 0x0000, 0x50CF, 0x50CF, 0xB34D, 0xFEDD, 0xB34D, 0x50CF, 0x50CF, 0x0000 },
+    { 0x50CF, 0xFDB7, 0xFAA9, 0x50CF, 0xFAA9, 0x50CF, 0xFAA9, 0xFDB7, 0x50CF },
+    { 0x50CF, 0xFAA9, 0x50CF, 0xFAA9, 0xFEDD, 0xFAA9, 0x50CF, 0xFAA9, 0x50CF },
+    { 0x50CF, 0xB95B, 0x50CF, 0xFAA9, 0xFEDD, 0xFAA9, 0x50CF, 0xB95B, 0x50CF },
+    { 0x0000, 0xFEDD, 0xFEDD, 0xFEDD, 0xFFBD, 0xFEDD, 0xFEDD, 0xFEDD, 0x0000 },
+    { 0x0000, 0xB34D, 0xE953, 0xB34D, 0xFFBD, 0xB34D, 0xE953, 0xB34D, 0x0000 },
+    { 0x0000, 0x50CF, 0x50CF, 0x50CF, 0x50CF, 0x50CF, 0x50CF, 0x50CF, 0x0000 },
+};
+
+static void load_record_badge_texture(const u16 texture[9][12]) {
+    gDPPipeSync(gDisplayListHead++);
+    gDPSetTexturePersp(gDisplayListHead++, G_TP_NONE);
+    gDPSetCombineLERP(gDisplayListHead++, 0, 0, 0, TEXEL0, TEXEL0, 0, ENVIRONMENT, 0, 0, 0, 0, TEXEL0,
+                      TEXEL0, 0, ENVIRONMENT, 0);
+    gDPLoadTextureBlock(gDisplayListHead++, texture, G_IM_FMT_RGBA, G_IM_SIZ_16b, 12, 9, 0, G_TX_CLAMP,
+                        G_TX_CLAMP, G_TX_NOMASK, G_TX_NOMASK, G_TX_NOLOD, G_TX_NOLOD);
+}
+
+static void draw_record_badge(s16 x, s16 top, s32 scale) {
+    s32 size = PLAYER_STATS_BADGE_TEXTURE_SIZE * scale;
+    s32 step = (1 << 10) / scale;
+    gSPTextureRectangle(gDisplayListHead++, x * 4, top * 4, (x + size) * 4, (top + size) * 4,
+                        G_TX_RENDERTILE, 0, 0, step, step);
+}
+
+void player_stats_menu_draw_badges(u8 badges, s16 x, s16 top, u8 alpha, s32 scale) {
+    static const u16(*const textures[])[12] = { sPeaceMark, sPorcelainCoin, sGoldRosette,
+                                                sOrbAndScepter };
+    if (!badges || !alpha) {
+        return;
+    }
+
+    gSPDisplayList(gDisplayListHead++, dl_ia_text_begin);
+    gDPSetEnvColor(gDisplayListHead++, 255, 255, 255, alpha);
+    for (u32 i = 0; i < ARRAY_COUNT(textures); i++) {
+        if (badges & (1 << i)) {
+            load_record_badge_texture(textures[i]);
+            // The rosette has one transparent texel on each side.
+            s16 leftPadding = textures[i] == sGoldRosette ? scale : 0;
+            draw_record_badge(x - leftPadding, top, scale);
+            x += PLAYER_STATS_BADGE_TEXTURE_SIZE * scale + 1;
+        }
+    }
+    gDPPipeSync(gDisplayListHead++);
+    gDPSetTexturePersp(gDisplayListHead++, G_TP_PERSP);
+    gSPDisplayList(gDisplayListHead++, dl_ia_text_end);
+}
+
+static void render_record_badges(u8 rows, const u16 texture[9][12], u8 slotsUsed[GAME_TIMING_STARS]) {
+    if (!rows) {
+        return;
+    }
+
+    load_record_badge_texture(texture);
+    for (s32 star = 0; star < GAME_TIMING_STARS; star++) {
+        if (rows & (1 << star)) {
+            s16 x = STATS_MENU_RIGHT_X - 13 - 12 * slotsUsed[star]++;
+            s16 top = SCREEN_HEIGHT - (STATS_RECORD_FIRST_Y - star * STATS_RECORD_ROW_HEIGHT) - 12;
+            draw_record_badge(x, top, 1);
+        }
+    }
+    gDPPipeSync(gDisplayListHead++);
+    gDPSetTexturePersp(gDisplayListHead++, G_TP_PERSP);
+}
+
+static void render_best_times(void) {
+    const u8 emptyColor = 128;
+    s32 course = sStatsMenu.recordCourse;
+    s32 starCount = game_timing_record_count(course);
+    u32 times[GAME_TIMING_STARS];
+    u32 anyTime = 0;
+    u8 crownRows = 0;
+    u8 goldRows = 0;
+    u8 minimumCoinsRows = 0;
+    u8 leastCombatRows = 0;
+    for (s32 star = 0; star < starCount; star++) {
+        times[star] = game_timing_best(sStatsMenu.file, course, star);
+        anyTime |= times[star];
+        u8 badges = game_timing_record_badges(sStatsMenu.file, course, star);
+        if (badges & GAME_TIMING_BADGE_CROWN) {
+            crownRows |= 1 << star;
+        }
+        if (badges & GAME_TIMING_BADGE_LOWEST_PICKUPS) {
+            minimumCoinsRows |= 1 << star;
+        }
+        if (badges & GAME_TIMING_BADGE_LEAST_COMBAT) {
+            leastCombatRows |= 1 << star;
+        }
+        if (badges & GAME_TIMING_BADGE_FAST_TIME) {
+            goldRows |= 1 << star;
+        }
+    }
+    player_stats_menu_text(STATS_MENU_LEFT_X, 214, "Best times per star");
+    gDPPipeSync(gDisplayListHead++);
+    gDPSetEnvColor(gDisplayListHead++, 192, 192, 192, gDialogTextAlpha);
+    player_stats_menu_text_right_aligned(SCREEN_WIDTH - 24, 214, "v" GAME_OPTIONS_VERSION_TEXT);
+    u8 color = anyTime ? 255 : emptyColor;
+    gDPPipeSync(gDisplayListHead++);
+    gDPSetEnvColor(gDisplayListHead++, color, color, color, gDialogTextAlpha);
+    player_stats_menu_text(STATS_MENU_LEFT_X, 190, player_stats_menu_course_name(course));
+    for (s32 star = 0; star < starCount; star++) {
+        char label[] = "Star 1";
+        char time[24];
+        label[5] += star;
+        u32 ticks = times[star];
+        s16 y = STATS_RECORD_FIRST_Y - star * STATS_RECORD_ROW_HEIGHT;
+        const char *name = label;
+        if (course == COURSE_PSS) {
+            name = star ? "Fast slide" : "Slide box";
+        } else if (game_timing_is_bowser_course(course) && star == GAME_TIMING_BOWSER_FIGHT_SLOT) {
+            name = "Bowser fight";
+        } else if (course > COURSE_STAGES_MAX) {
+            name = "8 red coins";
+        } else if (star == 6) {
+            name = "100 coins";
+        }
+        u8 rowColor = ticks ? 255 : emptyColor;
+        if (rowColor != color) {
+            color = rowColor;
+            gDPPipeSync(gDisplayListHead++);
+            gDPSetEnvColor(gDisplayListHead++, color, color, color, gDialogTextAlpha);
+        }
+        player_stats_menu_text(STATS_MENU_LEFT_X, y, name);
+        if (ticks) {
+            game_timing_format(ticks, time);
+        } else {
+            memcpy(time, "--", 3);
+        }
+        player_stats_menu_text(STATS_MENU_RIGHT_X, y, time);
+    }
+    gDPPipeSync(gDisplayListHead++);
+    char target[24];
+    game_timing_format(game_timing_fast_time_target(course, sStatsMenu.recordStar), target);
+    target[strlen(target) - 3] = '\0'; // Only the target omits hundredths.
+    gDPSetEnvColor(gDisplayListHead++, 255, 225, 96, gDialogTextAlpha);
+    player_stats_menu_text(STATS_MENU_LEFT_X, 42, "Speedy target");
+    player_stats_menu_text(STATS_MENU_RIGHT_X, 42, target);
+    gDPPipeSync(gDisplayListHead++);
+    gDPSetEnvColor(gDisplayListHead++, 255, 255, 255, gDialogTextAlpha);
+    player_stats_menu_text(STATS_MENU_FOOTER_X, 26, "Up/Down Star  L/R Course  B Back");
+    player_stats_menu_text(STATS_MENU_FOOTER_X, 11,
+                           game_timing_storage_failed(sStatsMenu.file)
+                               ? "Record storage unavailable"
+                               : "No pauses/dialogue. No cheats/debug.");
+    // Place badges from right to left so each row has no empty slots by its time.
+    u8 slotsUsed[GAME_TIMING_STARS] = { 0 };
+    render_record_badges(crownRows, sOrbAndScepter, slotsUsed);
+    render_record_badges(goldRows, sGoldRosette, slotsUsed);
+    render_record_badges(minimumCoinsRows, sPorcelainCoin, slotsUsed);
+    render_record_badges(leastCombatRows, sPeaceMark, slotsUsed);
+}
+
+static void draw_stats_cursor(s16 y) {
+    create_dl_translation_matrix(MENU_MTX_PUSH, STATS_MENU_LEFT_X - 12, y, 0);
+    gDPSetEnvColor(gDisplayListHead++, 255, 225, 96, gDialogTextAlpha);
+    gSPDisplayList(gDisplayListHead++, dl_draw_triangle);
+    gSPPopMatrix(gDisplayListHead++, G_MTX_MODELVIEW);
+}
+
 void player_stats_menu_render(void) {
     s32 file = player_stats_active_file();
     s32 first = (sStatsMenu.selected / STATS_MENU_ROWS) * STATS_MENU_ROWS;
@@ -540,6 +860,13 @@ void player_stats_menu_render(void) {
     char *cursor;
     const struct PlayerStatsData *data;
     gSPDisplayList(gDisplayListHead++, dl_ia_text_begin);
+    if (sStatsMenu.records) {
+        gDPSetEnvColor(gDisplayListHead++, 255, 255, 255, gDialogTextAlpha);
+        render_best_times();
+        gSPDisplayList(gDisplayListHead++, dl_ia_text_end);
+        draw_stats_cursor(STATS_RECORD_FIRST_Y - sStatsMenu.recordStar * STATS_RECORD_ROW_HEIGHT);
+        return;
+    }
     gDPSetEnvColor(gDisplayListHead++, 255, 225, 96, gDialogTextAlpha);
     player_stats_menu_text(STATS_MENU_TITLE_X, 214, "STATISTICS");
     gDPPipeSync(gDisplayListHead++);
@@ -558,6 +885,10 @@ void player_stats_menu_render(void) {
         text[5] += file;
         player_stats_menu_text(264, 214, text);
         data = &gPlayerStats[file];
+        struct BadgeTotals badgeTotals[STATS_MENU_BADGE_COUNT] = { 0 };
+        if (sStatsMenu.category == PS_CATEGORY_GENERAL && first == 0) {
+            count_star_badges(file, badgeTotals);
+        }
         for (row = 0; row < STATS_MENU_ROWS && first + row < sStatsMenu.count; row++) {
             id = sStatsMenu.ids[first + row];
             y = 174 - row * 28;
@@ -567,31 +898,40 @@ void player_stats_menu_render(void) {
             } else {
                 gDPSetEnvColor(gDisplayListHead++, 255, 255, 255, gDialogTextAlpha);
             }
-            player_stats_menu_text(STATS_MENU_LEFT_X, y, gPlayerStatInfo[id].label);
-            format_value(id, data->values[id], text);
+            if (id == STATS_MENU_BEST_TIMES) {
+                player_stats_menu_text(STATS_MENU_LEFT_X, y, "Best times per star");
+                memcpy(text, "A: View records", sizeof("A: View records"));
+            } else if (id >= STATS_MENU_FIRST_BADGE) {
+                s32 badge = id - STATS_MENU_FIRST_BADGE;
+                player_stats_menu_text(STATS_MENU_LEFT_X, y, sBadgeStats[badge].label);
+                cursor = menu_number(text, badgeTotals[badge].earned, FALSE);
+                *cursor++ = '/';
+                menu_number(cursor, badgeTotals[badge].available, FALSE);
+            } else {
+                player_stats_menu_text(STATS_MENU_LEFT_X, y, gPlayerStatInfo[id].label);
+                format_value(id, data->values[id], text);
+            }
             gDPPipeSync(gDisplayListHead++);
             gDPSetEnvColor(gDisplayListHead++, 190, 215, 255, gDialogTextAlpha);
             player_stats_menu_text(STATS_MENU_LEFT_X + 8, y - 12, text);
         }
         gDPPipeSync(gDisplayListHead++);
         gDPSetEnvColor(gDisplayListHead++, 210, 210, 210, gDialogTextAlpha);
-        if (sStatsMenu.count != 0) {
-            render_record_location(data, sStatsMenu.ids[sStatsMenu.selected]);
+        id = sStatsMenu.ids[sStatsMenu.selected];
+        if (sStatsMenu.count != 0 && id != STATS_MENU_BEST_TIMES && id < PLAYER_STAT_COUNT) {
+            render_record_location(data, id);
         }
     }
     gDPPipeSync(gDisplayListHead++);
     gDPSetEnvColor(gDisplayListHead++, 255, 255, 255, gDialogTextAlpha);
-    player_stats_menu_text(STATS_MENU_LEFT_X, 22, "L-R: Category");
-    player_stats_menu_text(STATS_MENU_RIGHT_X, 22, "Up-Down: Browse");
-    player_stats_menu_text(STATS_MENU_LEFT_X, 8, "B: Back");
-    player_stats_menu_text(STATS_MENU_RIGHT_X, 8, "Start: Resume");
+    player_stats_menu_text(STATS_MENU_FOOTER_X, 25, "L-R: Category");
+    player_stats_menu_text(STATS_MENU_RIGHT_X, 25, "Up-Down: Browse");
+    player_stats_menu_text(STATS_MENU_FOOTER_X, 11, "B: Back");
+    player_stats_menu_text(STATS_MENU_RIGHT_X, 11, "Start: Resume");
     gSPDisplayList(gDisplayListHead++, dl_ia_text_end);
     // The cursor restores the triangle pipeline, so draw it after all text.
     if (file >= 0 && file < PLAYER_STATS_SAVE_FILES && sStatsMenu.count != 0) {
         y = 175 - (sStatsMenu.selected - first) * 28;
-        create_dl_translation_matrix(MENU_MTX_PUSH, STATS_MENU_LEFT_X - 12, y, 0);
-        gDPSetEnvColor(gDisplayListHead++, 255, 225, 96, gDialogTextAlpha);
-        gSPDisplayList(gDisplayListHead++, dl_draw_triangle);
-        gSPPopMatrix(gDisplayListHead++, G_MTX_MODELVIEW);
+        draw_stats_cursor(y);
     }
 }

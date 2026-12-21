@@ -1,8 +1,11 @@
+#include <stddef.h>
+#include <string.h>
+#include <ultra64.h>
+
 #include "game_options_runtime.h"
 #include "player_stats.h"
 #include "game_options.h"
 #include "game_timing.h"
-#include <ultra64.h>
 
 #include "sm64.h"
 #include "game_init.h"
@@ -30,6 +33,7 @@ u16 SAVE_FILE_MAGIC = 0x4441;
 #define MENU_DATA_MAGIC 0x4849
 #define SAVE_FILE_MAGIC 0x4441
 #endif
+#define MAX_SAVED_COIN_SCORE 255
 
 extern struct SaveBuffer gSaveBuffer;
 
@@ -57,7 +61,7 @@ u8 gSpecialTripleJump = FALSE;
 #define DEFINE_LEVEL(_0, _1, courseenum, _3, _4, _5, _6, _7, _8, _9, _10) courseenum,
 
 s8 gLevelToCourseNumTable[] = {
-    #include "levels/level_defines.h"
+#include "levels/level_defines.h"
 };
 #undef STUB_LEVEL
 #undef DEFINE_LEVEL
@@ -68,6 +72,50 @@ _Static_assert(sizeof(struct SaveBuffer) <= GAME_OPTIONS_SRAM_OFFSET,
                "Base save overlaps options storage");
 _Static_assert(sizeof(struct SaveBuffer) <= PLAYER_STATS_LEGACY_SRAM_OFFSET,
                "Base save overlaps player statistics");
+_Static_assert(offsetof(struct SaveFile, signature) == sizeof(struct SaveFile) - 4,
+               "File signature must occupy the final four bytes");
+_Static_assert(offsetof(struct MainMenuSaveData, signature) == 20
+                   && sizeof(struct MainMenuSaveData) == 24,
+               "Preserve the menu signature offset and record size");
+
+// A failed read blocks all checkpoints for that slot until reload or explicit replacement.
+static s32 base_file_trusted(s32 file) {
+    return file >= 0 && file < NUM_SAVE_FILES && !(sUnreadFiles & (1u << file));
+}
+
+// A replacement uses both base signatures as a durable request. Zero is a normal
+// save, otherwise the one-based source identifies a copy (self means erase).
+static u8 sReplacement[NUM_SAVE_FILES];
+
+static u16 replacement_magic(s32 file, u8 request) {
+    if (request == 0) {
+        return SAVE_FILE_MAGIC;
+    }
+    return SAVE_FILE_MAGIC ^ (0xA500 | (file << 4) | request);
+}
+
+// A reset may need the original records again. Keep the source intact until the
+// destination has verified both banks of every store and cleared its request.
+static s32 replacement_source(s32 file) {
+    for (s32 dest = 0; dest < NUM_SAVE_FILES; dest++) {
+        if (dest != file && sReplacement[dest] == file + 1) {
+            return TRUE;
+        }
+    }
+    return FALSE;
+}
+
+static s32 file_writable(s32 file) {
+    return base_file_trusted(file) && !replacement_source(file);
+}
+
+static s32 auxiliary_writable(s32 file) {
+    return file_writable(file) && !(sReplacement[file] && (sModifiedFiles & (1u << file)));
+}
+
+static s32 timing_storage_ready(s32 file) {
+    return auxiliary_writable(file) && player_stats_retire_legacy(file);
+}
 
 static s32 player_stats_storage_read(u32 offset, void *data, u32 size) {
     s32 status = 1;
@@ -108,7 +156,7 @@ static s32 read_sram_data(void *buffer, s32 size) {
 
     if (gSramProbe != 0) {
         s32 triesLeft = 4;
-        u32 offset = (u32)((u8 *) buffer - (u8 *) &gSaveBuffer);
+        u32 offset = (u32) ((u8 *) buffer - (u8 *) &gSaveBuffer);
 
         do {
             block_until_rumble_pak_free();
@@ -132,7 +180,7 @@ static s32 write_sram_data(void *buffer, s32 size) {
 
     if (gSramProbe != 0) {
         s32 triesLeft = 4;
-        u32 offset = (u32)((u8 *) buffer - (u8 *) &gSaveBuffer);
+        u32 offset = (u32) ((u8 *) buffer - (u8 *) &gSaveBuffer);
 
         do {
             block_until_rumble_pak_free();
@@ -183,16 +231,16 @@ static void add_save_block_signature(void *buffer, s32 size, u16 magic) {
     sig->chksum = calc_checksum(buffer, size);
 }
 
-static void save_main_menu_data(void) {
-    if (gMainMenuDataModified && !sMenuDataUnread) {
-        // Compute checksum
-        add_save_block_signature(&gSaveBuffer.menuData, sizeof(gSaveBuffer.menuData), MENU_DATA_MAGIC);
-
-        // Write to SRAM
-        if (write_sram_data(&gSaveBuffer.menuData, sizeof(gSaveBuffer.menuData)) == 0) {
-            gMainMenuDataModified = FALSE;
-        }
+static s32 save_main_menu_data(void) {
+    if (!gMainMenuDataModified || sMenuDataUnread) {
+        return TRUE;
     }
+    add_save_block_signature(&gSaveBuffer.menuData, sizeof(gSaveBuffer.menuData), MENU_DATA_MAGIC);
+    if (write_sram_data(&gSaveBuffer.menuData, sizeof(gSaveBuffer.menuData)) != 0) {
+        return FALSE;
+    }
+    gMainMenuDataModified = FALSE;
+    return TRUE;
 }
 
 static void wipe_main_menu_data(void) {
@@ -258,7 +306,8 @@ static void restore_save_file_data(s32 fileIndex, s32 srcSlot) {
 
     // Compute checksum on source data
     add_save_block_signature(&gSaveBuffer.files[fileIndex][srcSlot],
-                             sizeof(gSaveBuffer.files[fileIndex][srcSlot]), SAVE_FILE_MAGIC);
+                             sizeof(gSaveBuffer.files[fileIndex][srcSlot]),
+                             replacement_magic(fileIndex, sReplacement[fileIndex]));
 
     // Copy source data to destination slot
     bcopy(&gSaveBuffer.files[fileIndex][srcSlot], &gSaveBuffer.files[fileIndex][destSlot],
@@ -275,13 +324,13 @@ static void mark_save_file_modified(s32 fileIndex) {
 }
 
 static s32 save_file_write_progress(s32 fileIndex) {
-    if (sUnreadFiles & (1u << fileIndex)) {
+    if (!file_writable(fileIndex)) {
         return FALSE;
     }
     if (sModifiedFiles & (1u << fileIndex)) {
-        // Compute checksum
         add_save_block_signature(&gSaveBuffer.files[fileIndex][0],
-                                 sizeof(gSaveBuffer.files[fileIndex][0]), SAVE_FILE_MAGIC);
+                                 sizeof(gSaveBuffer.files[fileIndex][0]),
+                                 replacement_magic(fileIndex, sReplacement[fileIndex]));
 
         // Copy to backup slot
         bcopy(&gSaveBuffer.files[fileIndex][0], &gSaveBuffer.files[fileIndex][1],
@@ -302,17 +351,18 @@ static s32 save_file_write_progress(s32 fileIndex) {
     return TRUE;
 }
 
-void save_file_do_save(s32 fileIndex) {
-    if (sUnreadFiles & (1u << fileIndex)) {
-        return;
+s32 save_file_do_save(s32 fileIndex) {
+    if (!base_file_trusted(fileIndex)) {
+        return FALSE;
     }
-    save_file_write_progress(fileIndex);
-
-    player_stats_checkpoint(fileIndex);
-    game_timing_checkpoint(fileIndex);
+    // Attempt every checkpoint. Each failed store keeps its own dirty state for retry.
+    s32 progress = save_file_write_progress(fileIndex);
+    s32 stats = player_stats_checkpoint(fileIndex);
+    s32 timing = game_timing_checkpoint(fileIndex);
+    s32 options = !sReplacement[fileIndex];
     if (gCurrDemoInput == NULL && gCurrCreditsEntry == NULL) {
 #ifdef REONUCAM
-        if (fileIndex >= 0 && fileIndex < NUM_SAVE_FILES && !game_options_has_record(fileIndex)) {
+        if (!game_options_has_record(fileIndex)) {
             u8 encoded = (gSaveBuffer.files[fileIndex][0].capArea & SAVE_CAP_AREA_CAMERA_SPEED_MASK)
                          >> SAVE_CAP_AREA_CAMERA_SPEED_SHIFT;
             game_options_set_saved_camera_speed(
@@ -320,9 +370,206 @@ void save_file_do_save(s32 fileIndex) {
                 encoded > 0 && encoded <= REONUCAM_SPEED_COUNT ? encoded - 1 : REONUCAM_DEFAULT_SPEED);
         }
 #endif
-        game_options_save(fileIndex);
+        options = game_options_save(fileIndex);
     }
-    save_main_menu_data();
+    s32 menu = save_main_menu_data();
+    if (!progress || !stats || !timing || !options || !menu) {
+        return FALSE;
+    }
+    u8 request = sReplacement[fileIndex];
+    if (request) {
+        // Publishing normal signatures is the last write. Even if it tears,
+        // either signature now leads to the complete replacement.
+        sReplacement[fileIndex] = 0;
+        mark_save_file_modified(fileIndex);
+        if (!save_file_write_progress(fileIndex)) {
+            sReplacement[fileIndex] = request;
+            return FALSE;
+        }
+    }
+    return TRUE;
+}
+
+// Keep the original save and menu offsets stable. Each pair ends before options.
+#define EXTRA_FLAGS_OFFSET 0x200
+#define EXTRA_FLAGS_MAGIC_V1 0xEC01
+struct ExtraFlags {
+    _Alignas(16) u16 magic; // Align all record buffers for SRAM DMA.
+    u16 generation;
+    u8 bits[SAVE_EXTRA_FLAG_COUNT / 8];
+    u32 checksum;
+};
+
+_Static_assert(sizeof(struct SaveBuffer) <= EXTRA_FLAGS_OFFSET, "Base save overlaps extra flags");
+_Static_assert(sizeof(struct ExtraFlags) == 192, "Preserve extra flag bank stride");
+_Static_assert(EXTRA_FLAGS_OFFSET + NUM_SAVE_FILES * 2 * sizeof(struct ExtraFlags)
+                   <= GAME_OPTIONS_SRAM_OFFSET,
+               "Extra flags overlap options");
+
+static struct ExtraFlags sExtraFlags;
+static s32 sExtraFile = -1;
+static s32 sExtraBank;
+
+static u32 extra_flags_checksum(const struct ExtraFlags *record) {
+    const u8 *bytes = (const u8 *) record;
+    u32 hash = 2166136261u;
+    for (u32 i = 0; i < sizeof(*record) - sizeof(record->checksum); i++) {
+        hash = (hash ^ bytes[i]) * 16777619u;
+    }
+    return hash;
+}
+
+static u32 extra_flags_offset(s32 file, s32 bank) {
+    return EXTRA_FLAGS_OFFSET + (file * 2 + bank) * sizeof(struct ExtraFlags);
+}
+
+static s32 extra_flags_present(s32 file) {
+    return gSaveBuffer.files[file][0].courseStars[COURSE_NUM_TO_INDEX(COURSE_CAKE_END)]
+           & SAVE_CAKE_HAS_EXTRA_FLAGS;
+}
+
+static s32 extra_flags_load(s32 file) {
+    if (!base_file_trusted(file)) {
+        return FALSE;
+    }
+    if (!extra_flags_present(file)) {
+        bzero(&sExtraFlags, sizeof(sExtraFlags));
+        sExtraFile = -1;
+        return TRUE;
+    }
+    if (sExtraFile == file) {
+        return TRUE;
+    }
+    sExtraFile = -1;
+    for (s32 bank = 0; bank < 2; bank++) {
+        struct ExtraFlags record;
+        if (player_stats_storage_read(extra_flags_offset(file, bank), &record, sizeof(record)) != 0) {
+            // An unreadable bank may be newer. Retry both banks on the next access.
+            sExtraFile = -1;
+            return FALSE;
+        }
+        if (record.magic == EXTRA_FLAGS_MAGIC_V1 && record.checksum == extra_flags_checksum(&record)
+            && (sExtraFile < 0 || record.generation > sExtraFlags.generation)) {
+            sExtraFlags = record;
+            sExtraBank = bank;
+            sExtraFile = file;
+        }
+    }
+    return sExtraFile == file;
+}
+
+s32 save_file_extra_flag_status(s32 file, u32 bit) {
+    if (bit >= SAVE_EXTRA_FLAG_COUNT || !extra_flags_load(file)) {
+        return -1;
+    }
+    return (sExtraFlags.bits[bit / 8] & (1u << (bit % 8))) != 0;
+}
+
+s32 save_file_extra_flag(s32 file, u32 bit) {
+    return save_file_extra_flag_status(file, bit) > 0;
+}
+
+// Preserve the newest valid bank until its replacement has been verified.
+// New files and copies must replace both banks before publishing the marker.
+static s32 extra_flags_store(s32 file, const struct ExtraFlags *record) {
+    s32 existing = extra_flags_present(file);
+    s32 first = existing ? 1 - sExtraBank : 1;
+    for (s32 pass = 0; pass < 2; pass++) {
+        s32 bank = first ^ pass;
+        struct ExtraFlags check;
+        u32 offset = extra_flags_offset(file, bank);
+        s32 written = player_stats_storage_write(offset, record, sizeof(*record)) == 0;
+        s32 readBack = written && player_stats_storage_read(offset, &check, sizeof(check)) == 0;
+        if (written && !readBack && pass == 0 && existing) {
+            // Try to restore the previous generation. The caller will discard the
+            // cache and reload both banks on the next access.
+            player_stats_storage_write(offset, &sExtraFlags, sizeof(sExtraFlags));
+            return FALSE;
+        }
+        if (!readBack || check.checksum != record->checksum
+            || extra_flags_checksum(&check) != record->checksum) {
+            // A verified first write already committed an existing file.
+            return pass == 1 && existing;
+        }
+        if (existing && pass == 0) {
+            sExtraBank = bank;
+        }
+    }
+    return TRUE;
+}
+
+static s32 commit_discovery(s32 file, u32 flags, u8 cakeFlags) {
+    u8 modified = sModifiedFiles;
+    u8 failed = sFailedSaveFiles;
+    struct SaveFile previous[2];
+    bcopy(gSaveBuffer.files[file], previous, sizeof(previous));
+    gSaveBuffer.files[file][0].flags |= flags;
+    save_file_set_star_flags(file, COURSE_NUM_TO_INDEX(COURSE_CAKE_END), cakeFlags);
+    if (!save_file_write_progress(file)) {
+        bcopy(previous, gSaveBuffer.files[file], sizeof(previous));
+        sModifiedFiles = modified;
+        sFailedSaveFiles = failed;
+        gSaveFileModified = modified != 0;
+        return FALSE;
+    }
+    return TRUE;
+}
+
+s32 save_file_set_extra_flag(s32 file, u32 bit) {
+    if (bit >= SAVE_EXTRA_FLAG_COUNT || !extra_flags_load(file)) {
+        return FALSE;
+    }
+    if (sExtraFlags.bits[bit / 8] & (1u << (bit % 8))) {
+        return TRUE;
+    }
+    struct ExtraFlags next = sExtraFlags;
+    next.magic = EXTRA_FLAGS_MAGIC_V1;
+    next.generation++;
+    next.bits[bit / 8] |= 1u << (bit % 8);
+    next.checksum = extra_flags_checksum(&next);
+    if (!extra_flags_store(file, &next)) {
+        sExtraFile = -1;
+        return FALSE;
+    }
+    if (!extra_flags_present(file)) {
+        if (!commit_discovery(file, 0, SAVE_CAKE_HAS_EXTRA_FLAGS)) {
+            sExtraFile = -1;
+            return FALSE;
+        }
+        sExtraBank = 0;
+    }
+    sExtraFlags = next;
+    sExtraFile = file;
+    return TRUE;
+}
+
+static s32 extra_flags_copy(s32 src, s32 dest) {
+    if (dest < 0 || dest >= NUM_SAVE_FILES) {
+        return FALSE;
+    }
+    if (!extra_flags_present(src) || src == dest) {
+        return TRUE;
+    }
+    // The file menu only copies to empty slots. Never overwrite an occupied
+    // extension ahead of a potentially rejected base-file write.
+    if (extra_flags_present(dest) || !extra_flags_load(src)) {
+        return FALSE;
+    }
+    return extra_flags_store(dest, &sExtraFlags);
+}
+
+s32 save_file_has_discovered_bowser_void(s32 fileIndex) {
+    return fileIndex >= 0 && fileIndex < NUM_SAVE_FILES
+           && (gSaveBuffer.files[fileIndex][0].flags & SAVE_FLAG_BOWSER_VOID_DISCOVERED) != 0;
+}
+
+s32 save_file_try_discover_bowser_void(s32 fileIndex) {
+    if (fileIndex < 0 || fileIndex >= NUM_SAVE_FILES || save_file_has_discovered_bowser_void(fileIndex)
+        || !commit_discovery(fileIndex, SAVE_FLAG_BOWSER_VOID_DISCOVERED, 0)) {
+        return FALSE;
+    }
+    save_file_do_save(fileIndex);
+    return TRUE;
 }
 
 s32 save_file_has_completed_game(s32 fileIndex) {
@@ -402,8 +649,20 @@ s32 save_file_consume_simpleflips_game_over(void) {
 
         if ((saveFile->flags & SAVE_FLAG_FILE_EXISTS)
             && (saveFile->capLevel & SAVE_CAP_LEVEL_SIMPLEFLIPS_GAME_OVER)) {
+            struct SaveFile previousFile[2];
+            u8 fileMask = 1u << fileIndex;
+            u8 previousModified = sModifiedFiles & fileMask;
+            u8 previousFailed = sFailedSaveFiles & fileMask;
+            bcopy(&gSaveBuffer.files[fileIndex], previousFile, sizeof(previousFile));
             saveFile->capLevel &= ~SAVE_CAP_LEVEL_SIMPLEFLIPS_GAME_OVER;
             mark_save_file_modified(fileIndex);
+            if (!save_file_write_progress(fileIndex)) {
+                bcopy(previousFile, &gSaveBuffer.files[fileIndex], sizeof(previousFile));
+                sModifiedFiles = (sModifiedFiles & ~fileMask) | previousModified;
+                sFailedSaveFiles = (sFailedSaveFiles & ~fileMask) | previousFailed;
+                gSaveFileModified = sModifiedFiles != 0;
+                return 0;
+            }
             save_file_do_save(fileIndex);
             return fileIndex + 1;
         }
@@ -411,154 +670,188 @@ s32 save_file_consume_simpleflips_game_over(void) {
     return 0;
 }
 
-void save_file_erase(s32 fileIndex) {
-    sUnreadFiles &= ~(1u << fileIndex);
-    player_stats_erase(fileIndex);
-    game_timing_erase(fileIndex);
-    game_options_erase(fileIndex);
-    u32 pending = fileIndex == SAVE_FILE_C
-                      ? gSaveBuffer.files[fileIndex][0].flags & SAVE_FLAG_HE_THICC_PENDING
-                      : 0;
-    touch_high_score_ages(fileIndex);
-    bzero(&gSaveBuffer.files[fileIndex][0], sizeof(gSaveBuffer.files[fileIndex][0]));
-    // An earned secret can wait for an occupied C to be erased. Once claimed,
-    // the pending bit is gone, so erasing HE THICC really removes the unlock.
-    gSaveBuffer.files[fileIndex][0].flags = pending;
-
-    mark_save_file_modified(fileIndex);
-    save_file_do_save(fileIndex);
+// Apply the same replacement on the first attempt and on cold recovery.
+// In-session retries go directly to save_file_do_save and keep verified banks.
+static s32 finish_file_replacement(s32 file) {
+    s32 source = sReplacement[file] - 1;
+    if (source == file) {
+        player_stats_erase(file);
+        game_timing_erase(file);
+        game_options_erase(file);
+    } else {
+        player_stats_copy(source, file);
+        game_timing_copy(source, file);
+        game_options_copy(source, file);
+    }
+    touch_high_score_ages(file);
+    return save_file_do_save(file);
 }
 
-s32 save_file_try_erase(s32 fileIndex) {
-    // Menu erasure must preserve a trusted file when its base write is rejected.
-    struct SaveFile previousFile[2];
+void save_file_erase(s32 fileIndex) {
+    if (fileIndex < 0 || fileIndex >= NUM_SAVE_FILES || replacement_source(fileIndex)) {
+        return;
+    }
+    sUnreadFiles &= ~(1u << fileIndex);
+    sReplacement[fileIndex] = fileIndex + 1;
+    mark_save_file_modified(fileIndex);
+    u32 pending = fileIndex == SAVE_FILE_C
+                      ? gSaveBuffer.files[fileIndex][0].flags & SAVE_FLAG_NEW_BROTHER_PENDING
+                      : 0;
+    bzero(&gSaveBuffer.files[fileIndex][0], sizeof(gSaveBuffer.files[fileIndex][0]));
+    // An earned secret can wait for an occupied C to be erased. Once claimed,
+    // the pending bit is gone, so erasing new brother really removes the unlock.
+    gSaveBuffer.files[fileIndex][0].flags = pending;
+    finish_file_replacement(fileIndex);
+}
+
+// Copy and erase can replace an unread slot. Restore both cached copies and its
+// retry state on failure, before the caller changes stats, times or options.
+static s32 commit_file_replacement(s32 fileIndex, s32 source, const struct SaveFile previous[2]) {
     u8 fileMask = 1u << fileIndex;
     u8 previousUnread = sUnreadFiles & fileMask;
     u8 previousModified = sModifiedFiles & fileMask;
     u8 previousFailed = sFailedSaveFiles & fileMask;
-    bcopy(&gSaveBuffer.files[fileIndex], previousFile, sizeof(previousFile));
-    u32 pending = fileIndex == SAVE_FILE_C
-                      ? gSaveBuffer.files[fileIndex][0].flags & SAVE_FLAG_HE_THICC_PENDING
-                      : 0;
+
+    u8 previousRequest = sReplacement[fileIndex];
+    sReplacement[fileIndex] = source + 1;
     sUnreadFiles &= ~fileMask;
-    bzero(&gSaveBuffer.files[fileIndex][0], sizeof(gSaveBuffer.files[fileIndex][0]));
-    gSaveBuffer.files[fileIndex][0].flags = pending;
     mark_save_file_modified(fileIndex);
-    if (!save_file_write_progress(fileIndex)) {
-        bcopy(previousFile, &gSaveBuffer.files[fileIndex], sizeof(previousFile));
-        sUnreadFiles = (sUnreadFiles & ~fileMask) | previousUnread;
-        sModifiedFiles = (sModifiedFiles & ~fileMask) | previousModified;
-        sFailedSaveFiles = (sFailedSaveFiles & ~fileMask) | previousFailed;
-        gSaveFileModified = sModifiedFiles != 0;
+    if (save_file_write_progress(fileIndex)) {
+        return TRUE;
+    }
+
+    // A failed transfer may have reached the end of the primary record.
+    // Keep the source reserved if the request is durable or we cannot tell.
+    struct SaveFile requested = gSaveBuffer.files[fileIndex][0];
+    bzero(gSaveBuffer.files[fileIndex], sizeof(gSaveBuffer.files[fileIndex]));
+    if (read_sram_data(gSaveBuffer.files[fileIndex], sizeof(gSaveBuffer.files[fileIndex])) != 0) {
+        previousUnread = fileMask;
+        previousRequest = sReplacement[fileIndex];
+    } else if (memcmp(&requested, &gSaveBuffer.files[fileIndex][0], sizeof(requested)) == 0) {
+        gSaveBuffer.files[fileIndex][1] = requested;
+        return TRUE;
+    }
+    bcopy(previous, gSaveBuffer.files[fileIndex], sizeof(gSaveBuffer.files[fileIndex]));
+    sReplacement[fileIndex] = previousRequest;
+    sUnreadFiles = (sUnreadFiles & ~fileMask) | previousUnread;
+    sModifiedFiles = (sModifiedFiles & ~fileMask) | previousModified;
+    sFailedSaveFiles = (sFailedSaveFiles & ~fileMask) | previousFailed;
+    gSaveFileModified = sModifiedFiles != 0;
+    return FALSE;
+}
+
+s32 save_file_try_erase(s32 fileIndex) {
+    if (fileIndex < 0 || fileIndex >= NUM_SAVE_FILES || replacement_source(fileIndex)) {
         return FALSE;
     }
-    player_stats_erase(fileIndex);
-    game_timing_erase(fileIndex);
-    game_options_erase(fileIndex);
-    touch_high_score_ages(fileIndex);
-    save_file_do_save(fileIndex);
-    return TRUE;
+    struct SaveFile previousFile[2];
+    bcopy(&gSaveBuffer.files[fileIndex], previousFile, sizeof(previousFile));
+    u32 pending = fileIndex == SAVE_FILE_C
+                      ? gSaveBuffer.files[fileIndex][0].flags & SAVE_FLAG_NEW_BROTHER_PENDING
+                      : 0;
+    bzero(&gSaveBuffer.files[fileIndex][0], sizeof(gSaveBuffer.files[fileIndex][0]));
+    gSaveBuffer.files[fileIndex][0].flags = pending;
+    if (!commit_file_replacement(fileIndex, fileIndex, previousFile)) {
+        return FALSE;
+    }
+    return finish_file_replacement(fileIndex);
+}
+
+static s32 can_copy_file(s32 file) {
+    return base_file_trusted(file) && !sReplacement[file] && player_stats_can_copy(file)
+           && game_timing_can_copy(file) && game_options_can_copy(file);
 }
 
 s32 save_file_copy(s32 srcFileIndex, s32 destFileIndex) {
     // Reject an incomplete source before replacing any part of the destination.
-    if ((sUnreadFiles & (1u << srcFileIndex)) || !player_stats_can_copy(srcFileIndex)
-        || !game_timing_can_copy(srcFileIndex) || !game_options_can_copy(srcFileIndex)) {
+    if (destFileIndex < 0 || destFileIndex >= NUM_SAVE_FILES || srcFileIndex == destFileIndex
+        || replacement_source(destFileIndex) || !can_copy_file(srcFileIndex)) {
+        return FALSE;
+    }
+    // The base request contains the copied progress. Its auxiliary records
+    // must also be reproducible from SRAM after a reset.
+    if (!player_stats_checkpoint(srcFileIndex) || !game_timing_checkpoint(srcFileIndex)
+        || !game_options_save(srcFileIndex) || !extra_flags_copy(srcFileIndex, destFileIndex)) {
         return FALSE;
     }
     struct SaveFile previousDestination[2];
-    u8 destinationMask = 1u << destFileIndex;
-    u8 previousUnread = sUnreadFiles & destinationMask;
-    u8 previousModified = sModifiedFiles & destinationMask;
-    u8 previousFailed = sFailedSaveFiles & destinationMask;
     bcopy(&gSaveBuffer.files[destFileIndex], previousDestination, sizeof(previousDestination));
     u32 characterFlags = destFileIndex == SAVE_FILE_C
                              ? gSaveBuffer.files[destFileIndex][0].flags
-                                   & (SAVE_FLAG_HE_THICC_PENDING | SAVE_FLAG_HE_THICC
-                                      | SAVE_FLAG_HE_THICC_INTRO | SAVE_FLAG_TAS_THICC)
+                                   & (SAVE_FLAG_NEW_BROTHER_PENDING | SAVE_FLAG_NEW_BROTHER
+                                      | SAVE_FLAG_NEW_BROTHER_INTRO | SAVE_FLAG_TAS_NEW_BROTHER)
                              : 0;
-    sUnreadFiles &= ~destinationMask;
     bcopy(&gSaveBuffer.files[srcFileIndex][0], &gSaveBuffer.files[destFileIndex][0],
           sizeof(gSaveBuffer.files[destFileIndex][0]));
-    gSaveBuffer.files[destFileIndex][0].flags &= ~(SAVE_FLAG_HE_THICC_PENDING | SAVE_FLAG_HE_THICC
-                                                   | SAVE_FLAG_HE_THICC_INTRO | SAVE_FLAG_TAS_THICC);
+    gSaveBuffer.files[destFileIndex][0].flags &=
+        ~(SAVE_FLAG_NEW_BROTHER_PENDING | SAVE_FLAG_NEW_BROTHER | SAVE_FLAG_NEW_BROTHER_INTRO
+          | SAVE_FLAG_TAS_NEW_BROTHER);
     gSaveBuffer.files[destFileIndex][0].flags |= characterFlags;
 
-    mark_save_file_modified(destFileIndex);
-    if (!save_file_write_progress(destFileIndex)) {
-        // A rejected copy must leave an empty destination available for retry.
-        bcopy(previousDestination, &gSaveBuffer.files[destFileIndex], sizeof(previousDestination));
-        sUnreadFiles = (sUnreadFiles & ~destinationMask) | previousUnread;
-        sModifiedFiles = (sModifiedFiles & ~destinationMask) | previousModified;
-        sFailedSaveFiles = (sFailedSaveFiles & ~destinationMask) | previousFailed;
-        gSaveFileModified = sModifiedFiles != 0;
+    if (!commit_file_replacement(destFileIndex, srcFileIndex, previousDestination)) {
         return FALSE;
     }
-    player_stats_copy(srcFileIndex, destFileIndex);
-    game_timing_copy(srcFileIndex, destFileIndex);
-    game_options_copy(srcFileIndex, destFileIndex);
-    touch_high_score_ages(destFileIndex);
-    save_file_do_save(destFileIndex);
-    return TRUE;
+    return finish_file_replacement(destFileIndex);
 }
 
-s32 save_file_is_he_thicc(s32 fileIndex) {
+s32 save_file_is_new_brother(s32 fileIndex) {
     return fileIndex == SAVE_FILE_C
-           && (gSaveBuffer.files[SAVE_FILE_C][0].flags & SAVE_FLAG_HE_THICC) != 0;
+           && (gSaveBuffer.files[SAVE_FILE_C][0].flags & SAVE_FLAG_NEW_BROTHER) != 0;
 }
 
-s32 save_file_he_thicc_pending(void) {
-    return (gSaveBuffer.files[SAVE_FILE_C][0].flags & SAVE_FLAG_HE_THICC_PENDING) != 0;
+s32 save_file_new_brother_pending(void) {
+    return (gSaveBuffer.files[SAVE_FILE_C][0].flags & SAVE_FLAG_NEW_BROTHER_PENDING) != 0;
 }
 
-s32 save_file_is_tas_thicc(s32 fileIndex) {
-    return save_file_is_he_thicc(fileIndex)
-           && (gSaveBuffer.files[SAVE_FILE_C][0].flags & SAVE_FLAG_TAS_THICC) != 0;
+s32 save_file_is_tas_new_brother(s32 fileIndex) {
+    return save_file_is_new_brother(fileIndex)
+           && (gSaveBuffer.files[SAVE_FILE_C][0].flags & SAVE_FLAG_TAS_NEW_BROTHER) != 0;
 }
 
-void save_file_unlock_tas_thicc(void) {
+void save_file_unlock_tas_new_brother(void) {
     if (game_options_secrets_blocked()) {
         return;
     }
     // Convert C in place: the shortcut never erases stars, coins or other progress.
-    gSaveBuffer.files[SAVE_FILE_C][0].flags &= ~(SAVE_FLAG_HE_THICC_PENDING | SAVE_FLAG_HE_THICC_INTRO);
+    gSaveBuffer.files[SAVE_FILE_C][0].flags &=
+        ~(SAVE_FLAG_NEW_BROTHER_PENDING | SAVE_FLAG_NEW_BROTHER_INTRO);
     gSaveBuffer.files[SAVE_FILE_C][0].flags |=
-        SAVE_FLAG_FILE_EXISTS | SAVE_FLAG_HE_THICC | SAVE_FLAG_TAS_THICC;
+        SAVE_FLAG_FILE_EXISTS | SAVE_FLAG_NEW_BROTHER | SAVE_FLAG_TAS_NEW_BROTHER;
     mark_save_file_modified(SAVE_FILE_C);
     save_file_do_save(SAVE_FILE_C);
 }
 
-s32 save_file_he_thicc_intro_pending(s32 fileIndex) {
-    return save_file_is_he_thicc(fileIndex)
-           && (gSaveBuffer.files[SAVE_FILE_C][0].flags & SAVE_FLAG_HE_THICC_INTRO) != 0;
+s32 save_file_new_brother_intro_pending(s32 fileIndex) {
+    return save_file_is_new_brother(fileIndex)
+           && (gSaveBuffer.files[SAVE_FILE_C][0].flags & SAVE_FLAG_NEW_BROTHER_INTRO) != 0;
 }
 
-void save_file_arm_he_thicc(void) {
+void save_file_arm_new_brother(void) {
     if (game_options_secrets_blocked()) {
         return;
     }
-    if (!save_file_is_he_thicc(SAVE_FILE_C) && !save_file_he_thicc_pending()) {
-        gSaveBuffer.files[SAVE_FILE_C][0].flags |= SAVE_FLAG_HE_THICC_PENDING;
+    if (!save_file_is_new_brother(SAVE_FILE_C) && !save_file_new_brother_pending()) {
+        gSaveBuffer.files[SAVE_FILE_C][0].flags |= SAVE_FLAG_NEW_BROTHER_PENDING;
         mark_save_file_modified(SAVE_FILE_C);
         save_file_do_save(SAVE_FILE_C);
     }
 }
 
-void save_file_start_he_thicc(s32 fileIndex) {
-    if (fileIndex == SAVE_FILE_C && save_file_he_thicc_pending()
+void save_file_start_new_brother(s32 fileIndex) {
+    if (fileIndex == SAVE_FILE_C && save_file_new_brother_pending()
         && !(gSaveBuffer.files[SAVE_FILE_C][0].flags & SAVE_FLAG_FILE_EXISTS)) {
-        gSaveBuffer.files[SAVE_FILE_C][0].flags &= ~SAVE_FLAG_HE_THICC_PENDING;
+        gSaveBuffer.files[SAVE_FILE_C][0].flags &= ~SAVE_FLAG_NEW_BROTHER_PENDING;
         gSaveBuffer.files[SAVE_FILE_C][0].flags |=
-            SAVE_FLAG_FILE_EXISTS | SAVE_FLAG_HE_THICC | SAVE_FLAG_HE_THICC_INTRO;
+            SAVE_FLAG_FILE_EXISTS | SAVE_FLAG_NEW_BROTHER | SAVE_FLAG_NEW_BROTHER_INTRO;
         mark_save_file_modified(SAVE_FILE_C);
         save_file_do_save(SAVE_FILE_C);
     }
 }
 
-void save_file_finish_he_thicc_intro(void) {
+void save_file_finish_new_brother_intro(void) {
     if (gCurrDemoInput == NULL && gCurrCreditsEntry == NULL
-        && save_file_he_thicc_intro_pending(gCurrSaveFileNum - 1)) {
-        gSaveBuffer.files[SAVE_FILE_C][0].flags &= ~SAVE_FLAG_HE_THICC_INTRO;
+        && save_file_new_brother_intro_pending(gCurrSaveFileNum - 1)) {
+        gSaveBuffer.files[SAVE_FILE_C][0].flags &= ~SAVE_FLAG_NEW_BROTHER_INTRO;
         mark_save_file_modified(SAVE_FILE_C);
         save_file_do_save(SAVE_FILE_C);
     }
@@ -578,9 +871,19 @@ static void calculate_unique_save_magic(void) {
 }
 #endif
 
+// Return -1 for an invalid copy, zero for an ordinary save or the request to replay.
+static s32 read_replacement(s32 file, s32 bank) {
+    struct SaveFile *record = &gSaveBuffer.files[file][bank];
+    for (s32 request = 0; request <= NUM_SAVE_FILES; request++) {
+        if (verify_save_block_signature(record, sizeof(*record), replacement_magic(file, request))) {
+            return request;
+        }
+    }
+    return -1;
+}
+
 void save_file_load_all(void) {
     s32 file;
-    s32 validSlots;
 
 #ifdef UNIQUE_SAVE_DATA
     calculate_unique_save_magic(); // This should only be called once on boot and never again.
@@ -590,6 +893,9 @@ void save_file_load_all(void) {
     gSaveFileModified = FALSE;
     sModifiedFiles = 0;
     sFailedSaveFiles = 0;
+    bzero(sReplacement, sizeof(sReplacement));
+    sCastleSecretSavePending = 0;
+    sExtraFile = -1;
 
     bzero(&gSaveBuffer, sizeof(gSaveBuffer));
     sMenuDataUnread = read_sram_data(&gSaveBuffer, sizeof(gSaveBuffer)) != 0;
@@ -599,34 +905,50 @@ void save_file_load_all(void) {
         bzero(&gSaveBuffer, sizeof(gSaveBuffer));
     }
     player_stats_init(player_stats_storage_read, player_stats_storage_write);
-    game_timing_init(player_stats_storage_read, player_stats_storage_write, player_stats_retire_legacy);
+    player_stats_set_write_guard(auxiliary_writable);
+    game_timing_init(player_stats_storage_read, player_stats_storage_write, timing_storage_ready);
     game_options_init(player_stats_storage_read, player_stats_storage_write);
+    game_options_set_write_guard(auxiliary_writable);
     game_options_set_record_invalidator(game_timing_disqualify_file);
 
     // Verify the main menu data and wipe it if invalid.
-    validSlots = verify_save_block_signature(&gSaveBuffer.menuData, sizeof(gSaveBuffer.menuData), MENU_DATA_MAGIC);
-    if (!validSlots)
+    if (!verify_save_block_signature(&gSaveBuffer.menuData, sizeof(gSaveBuffer.menuData),
+                                     MENU_DATA_MAGIC)) {
         wipe_main_menu_data();
+    }
 
+    // Classify all slots before replay. A complete primary takes precedence
+    // over the old backup if power stopped halfway through a pair write.
+    u8 invalid = 0;
     for (file = 0; file < NUM_SAVE_FILES; file++) {
         castle_secret_sign_reset(file);
         if (sUnreadFiles & (1u << file)) {
             continue;
         }
-        // Verify the save file and create a backup copy if only one of the slots is valid.
-        validSlots = verify_save_block_signature(&gSaveBuffer.files[file][0], sizeof(gSaveBuffer.files[file][0]), SAVE_FILE_MAGIC);
-        validSlots |= verify_save_block_signature(&gSaveBuffer.files[file][1], sizeof(gSaveBuffer.files[file][1]), SAVE_FILE_MAGIC) << 1;
-        switch (validSlots) {
-            case 0: // Neither copy is correct; do not retain untrusted unlock bits.
-                gSaveBuffer.files[file][0].flags = 0;
-                save_file_erase(file);
-                break;
-            case 1: // Slot 0 is correct and slot 1 is incorrect
-                restore_save_file_data(file, 0);
-                break;
-            case 2: // Slot 1 is correct and slot 0 is incorrect
-                restore_save_file_data(file, 1);
-                break;
+        s32 primary = read_replacement(file, 0);
+        s32 backup = read_replacement(file, 1);
+        if (primary < 0 && backup < 0) {
+            invalid |= 1u << file;
+            bzero(gSaveBuffer.files[file], sizeof(gSaveBuffer.files[file]));
+            continue;
+        }
+        sReplacement[file] = primary < 0 ? backup : primary;
+        if (primary != backup) {
+            restore_save_file_data(file, primary < 0);
+        }
+    }
+    for (file = 0; file < NUM_SAVE_FILES; file++) {
+        if (sReplacement[file]) {
+            s32 source = sReplacement[file] - 1;
+            if (source != file && ((invalid & (1u << source)) || !can_copy_file(source))) {
+                // Keep the request on disk and hide mixed data until a healthy load.
+                sUnreadFiles |= 1u << file;
+                bzero(gSaveBuffer.files[file], sizeof(gSaveBuffer.files[file]));
+                continue;
+            }
+            finish_file_replacement(file);
+        } else if (invalid & (1u << file)) {
+            save_file_erase(file);
         }
     }
 }
@@ -672,15 +994,14 @@ void save_file_collect_star_or_key(s16 coinScore, s16 starIndex) {
 
     if (courseIndex >= COURSE_NUM_TO_INDEX(COURSE_MIN)
         && courseIndex <= COURSE_NUM_TO_INDEX(COURSE_STAGES_MAX)) {
-        //! Compares the coin score as a 16 bit value, but only writes the 8 bit
-        // truncation. This can allow a high score to decrease.
-
-        if (coinScore > ((u16) save_file_get_max_coin_score(courseIndex) & 0xFFFF)) {
+        // The existing save format has one byte per course coin record.
+        s16 savedScore = MIN(coinScore, MAX_SAVED_COIN_SCORE);
+        if (savedScore > (s32) (save_file_get_max_coin_score(courseIndex) & 0xFFFF)) {
             sUnusedGotGlobalCoinHiScore = TRUE;
         }
 
-        if (coinScore > save_file_get_course_coin_score(fileIndex, courseIndex)) {
-            gSaveBuffer.files[fileIndex][0].courseCoinScores[courseIndex] = coinScore;
+        if (savedScore > save_file_get_course_coin_score(fileIndex, courseIndex)) {
+            gSaveBuffer.files[fileIndex][0].courseCoinScores[courseIndex] = savedScore;
             touch_coin_score_age(fileIndex, courseIndex);
 
             gGotFileCoinHiScore = TRUE;
@@ -748,11 +1069,6 @@ u32 save_file_get_max_coin_score(s32 courseIndex) {
     return (maxScoreFileNum << 16) + MAX(maxCoinScore, 0);
 }
 
-#ifdef COMPLETE_SAVE_FILE
-s32 save_file_get_course_star_count(UNUSED s32 fileIndex, UNUSED s32 courseIndex) {
-    return 7;
-}
-#else
 s32 save_file_get_course_star_count(s32 fileIndex, s32 courseIndex) {
     s32 i;
     s32 count = 0;
@@ -766,7 +1082,6 @@ s32 save_file_get_course_star_count(s32 fileIndex, s32 courseIndex) {
     }
     return count;
 }
-#endif
 
 s32 save_file_get_total_star_count(s32 fileIndex, s32 minCourse, s32 maxCourse) {
     s32 count = 0;
@@ -957,12 +1272,13 @@ u32 save_file_get_flags(void) {
  * Return the bitset of obtained stars in the specified course.
  * If course is COURSE_NONE, return the bitset of obtained castle secret stars.
  */
-#ifdef COMPLETE_SAVE_FILE
-u32 save_file_get_star_flags(UNUSED s32 fileIndex, UNUSED s32 courseIndex) {
-    return 0x7F;
-}
-#else
 u32 save_file_get_star_flags(s32 fileIndex, s32 courseIndex) {
+#ifdef COMPLETE_SAVE_FILE
+    (void) fileIndex;
+    s32 stars =
+        courseIndex == COURSE_NUM_TO_INDEX(COURSE_NONE) ? 5 : game_timing_star_count(courseIndex + 1);
+    return (1u << stars) - 1;
+#else
     u32 starFlags;
 
     if (courseIndex == COURSE_NUM_TO_INDEX(COURSE_CAKE_END)) {
@@ -974,8 +1290,8 @@ u32 save_file_get_star_flags(s32 fileIndex, s32 courseIndex) {
     }
 
     return starFlags;
-}
 #endif
+}
 
 /**
  * Add to the bitset of obtained stars in the specified course.
@@ -1009,7 +1325,9 @@ s32 save_file_is_cannon_unlocked(void) {
 #ifdef UNLOCK_ALL
     return TRUE;
 #else
-    return (gSaveBuffer.files[gCurrSaveFileNum - 1][0].courseStars[gCurrCourseNum] & COURSE_FLAG_CANNON_UNLOCKED) != 0;
+    return (gSaveBuffer.files[gCurrSaveFileNum - 1][0].courseStars[gCurrCourseNum]
+            & COURSE_FLAG_CANNON_UNLOCKED)
+           != 0;
 #endif
 }
 
@@ -1045,6 +1363,28 @@ s32 save_file_get_cap_pos(Vec3s capPos) {
         return TRUE;
     }
     return FALSE;
+}
+
+// Castle return warps leave ownership with the course Mario just left.
+s32 save_file_cap_needs_course_spawn(void) {
+    if (gCurrCourseNum == COURSE_NONE && gCurrLevelNum != LEVEL_PHYSICS_LAB) {
+        return FALSE;
+    }
+
+    u32 flags = save_file_get_flags();
+    if (flags & SAVE_FLAG_CAP_ON_GROUND) {
+        const struct SaveFile *saveFile = &gSaveBuffer.files[gCurrSaveFileNum - 1][0];
+        s16 capLevel = saveFile->capLevel & SAVE_CAP_LEVEL_MASK;
+        if (capLevel == gCurrLevelNum) {
+            return FALSE;
+        }
+        return gCurrCourseNum == COURSE_NONE || capLevel == LEVEL_PHYSICS_LAB || capLevel < LEVEL_MIN
+               || capLevel > LEVEL_MAX || gLevelToCourseNumTable[capLevel - 1] != gCurrCourseNum;
+    }
+
+    return ((flags & SAVE_FLAG_CAP_ON_KLEPTO) && gCurrCourseNum != COURSE_SSL)
+           || ((flags & SAVE_FLAG_CAP_ON_UKIKI) && gCurrCourseNum != COURSE_TTM)
+           || ((flags & SAVE_FLAG_CAP_ON_MR_BLIZZARD) && gCurrCourseNum != COURSE_SL);
 }
 
 void save_file_set_sound_mode(u16 mode) {

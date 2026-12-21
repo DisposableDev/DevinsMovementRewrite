@@ -48,7 +48,8 @@ void bhv_big_bully_init(void) {
 }
 
 void bully_check_mario_collision(void) {
-    if (o->oAction != OBJ_ACT_LAVA_DEATH && o->oAction != OBJ_ACT_DEATH_PLANE_DEATH && o->oInteractStatus & INT_STATUS_INTERACTED) {
+    if (o->oAction != OBJ_ACT_LAVA_DEATH && o->oAction != OBJ_ACT_DEATH_PLANE_DEATH
+        && o->oInteractStatus & INT_STATUS_INTERACTED) {
         if (o->oBehParams2ndByte == BULLY_BP_SIZE_SMALL) {
             cur_obj_play_sound_2(SOUND_OBJ2_SMALL_BULLY_ATTACKED);
         } else {
@@ -212,8 +213,8 @@ void bully_act_level_death(void) {
                 spawn_default_star(130.0f, 1600.0f, -4335.0f);
             } else {
                 spawn_default_star(0, 950.0f, -6800.0f);
-                spawn_object_abs_with_rot(o, 0, MODEL_NONE, bhvLllTumblingBridge,
-                                          0, 154, -5631, 0, 0, 0);
+                spawn_object_abs_with_rot(o, 0, MODEL_NONE, bhvLllTumblingBridge, 0, 154, -5631, 0, 0,
+                                          0);
             }
         }
     }
@@ -222,10 +223,7 @@ void bully_act_level_death(void) {
 void bhv_bully_loop(void) {
     vec3f_copy(&o->oBullyPrevVec, &o->oPosVec);
 
-    //! Because this function runs no matter what, Mario is able to interrupt the bully's
-    //  death action by colliding with it. Since the bully hitbox is tall enough to collide
-    //  with Mario even when it is under a lava floor, this can get the bully stuck OOB
-    //  if there is nothing under the lava floor.
+    // The collision helper excludes lava and death-plane deaths from contact interruption.
     bully_check_mario_collision();
 
     switch (o->oAction) {
@@ -248,6 +246,9 @@ void bhv_bully_loop(void) {
         case BULLY_ACT_KNOCKBACK:
             bully_act_knockback();
             bully_step();
+            if (o->oAction == OBJ_ACT_LAVA_DEATH || o->oAction == OBJ_ACT_DEATH_PLANE_DEATH) {
+                player_stats_enemy_damaged(o);
+            }
             break;
 
         case BULLY_ACT_BACK_UP:
@@ -264,7 +265,10 @@ void bhv_bully_loop(void) {
             break;
     }
 
-    set_object_visibility(o, 3000);
+    // The arena spans more than 3000 units. Keep wave Bullies visible across it.
+    if (o->bowserArenaOwner == NULL) {
+        set_object_visibility(o, 3000);
+    }
 }
 
 void big_bully_spawn_minion(s32 x, s32 y, s32 z, s16 yaw) {

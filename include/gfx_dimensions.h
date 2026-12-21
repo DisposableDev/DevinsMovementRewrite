@@ -1,6 +1,7 @@
 #ifndef GFX_DIMENSIONS_H
 #define GFX_DIMENSIONS_H
 
+// clang-format off: preserve copyable macro examples.
 /*
 
 This file is for ports that want to enable widescreen.
@@ -22,6 +23,7 @@ The conversion to integers above is for RECT commands which naturally only accep
 Note that RECT commands must be enhanced to support negative coordinates with this modification.
 
 */
+// clang-format on
 
 #define GFX_DIMENSIONS_FROM_LEFT_EDGE(v) (v)
 #define GFX_DIMENSIONS_FROM_RIGHT_EDGE(v) (SCREEN_WIDTH - (v))
@@ -35,7 +37,9 @@ Note that RECT commands must be enhanced to support negative coordinates with th
 
 #endif
 
-// If screen is taller than it is wide, radius should be equal to SCREEN_HEIGHT since we scale horizontally
-#define GFX_DIMENSIONS_FULL_RADIUS (SCREEN_HEIGHT * (GFX_DIMENSIONS_ASPECT_RATIO > 1 ? GFX_DIMENSIONS_ASPECT_RATIO : 1))
+// If screen is taller than it is wide, radius should be equal to SCREEN_HEIGHT since we scale
+// horizontally
+#define GFX_DIMENSIONS_FULL_RADIUS                                                                     \
+    (SCREEN_HEIGHT * (GFX_DIMENSIONS_ASPECT_RATIO > 1 ? GFX_DIMENSIONS_ASPECT_RATIO : 1))
 
 #endif // GFX_DIMENSIONS_H

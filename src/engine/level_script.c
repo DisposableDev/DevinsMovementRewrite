@@ -12,6 +12,7 @@
 #include "game/area.h"
 #include "game/debug.h"
 #include "game/game_init.h"
+#include "game/main.h"
 #include "game/mario.h"
 #include "game/memory.h"
 #include "game/object_helpers.h"
@@ -37,9 +38,7 @@
 
 #define CMD_GET(type, offset) (*(type *) (CMD_PROCESS_OFFSET(offset) + (u8 *) sCurrentCmd))
 
-// These are equal
 #define CMD_NEXT ((struct LevelCommand *) ((u8 *) sCurrentCmd + (sCurrentCmd->size << CMD_SIZE_SHIFT)))
-#define NEXT_CMD ((struct LevelCommand *) ((sCurrentCmd->size << CMD_SIZE_SHIFT) + (u8 *) sCurrentCmd))
 
 #ifdef PUPPYPRINT_DEBUG
 u32 gInitLevelTime;
@@ -51,11 +50,7 @@ struct LevelCommand {
     /*02*/ // variable sized argument data
 };
 
-enum ScriptStatus {
-    SCRIPT_RUNNING =  1,
-    SCRIPT_PAUSED  =  0,
-    SCRIPT_PAUSED2 = -1
-};
+enum ScriptStatus { SCRIPT_RUNNING = 1, SCRIPT_PAUSED = 0, SCRIPT_PAUSED2 = -1 };
 
 static uintptr_t sStack[NUM_TLB_SEGMENTS];
 
@@ -108,9 +103,13 @@ static s32 eval_script_op(s8 op, s32 arg) {
 
 static void level_cmd_load_and_execute(void) {
     main_pool_push_state();
-    load_segment(CMD_GET(s16, 2), CMD_GET(void *, 4), CMD_GET(void *, 8), MEMORY_POOL_LEFT, CMD_GET(void *, 16), CMD_GET(void *, 20));
+#ifndef NO_SEGMENTED_MEMORY
+    void *segment = load_segment(CMD_GET(s16, 2), CMD_GET(void *, 4), CMD_GET(void *, 8),
+                                 MEMORY_POOL_LEFT, CMD_GET(void *, 16), CMD_GET(void *, 20));
+    aggressf(segment != NULL, "Unable to load level script segment %d", CMD_GET(s16, 2));
+#endif
 
-    *sStackTop++ = (uintptr_t) NEXT_CMD;
+    *sStackTop++ = (uintptr_t) CMD_NEXT;
     *sStackTop++ = (uintptr_t) sStackBase;
     sStackBase = sStackTop;
 
@@ -123,8 +122,11 @@ static void level_cmd_exit_and_execute(void) {
     main_pool_pop_state();
     main_pool_push_state();
 
-    load_segment(CMD_GET(s16, 2), CMD_GET(void *, 4), CMD_GET(void *, 8),
-            MEMORY_POOL_LEFT, CMD_GET(void *, 16), CMD_GET(void *, 20));
+#ifndef NO_SEGMENTED_MEMORY
+    void *segment = load_segment(CMD_GET(s16, 2), CMD_GET(void *, 4), CMD_GET(void *, 8),
+                                 MEMORY_POOL_LEFT, CMD_GET(void *, 16), CMD_GET(void *, 20));
+    aggressf(segment != NULL, "Unable to load level script segment %d", CMD_GET(s16, 2));
+#endif
 
     sStackTop = sStackBase;
     sCurrentCmd = segmented_to_virtual(targetAddr);
@@ -165,7 +167,7 @@ static void level_cmd_jump(void) {
 }
 
 static void level_cmd_jump_and_link(void) {
-    *sStackTop++ = (uintptr_t) NEXT_CMD;
+    *sStackTop++ = (uintptr_t) CMD_NEXT;
     sCurrentCmd = segmented_to_virtual(CMD_GET(void *, 4));
 }
 
@@ -174,7 +176,7 @@ static void level_cmd_return(void) {
 }
 
 static void level_cmd_jump_and_link_push_arg(void) {
-    *sStackTop++ = (uintptr_t) NEXT_CMD;
+    *sStackTop++ = (uintptr_t) CMD_NEXT;
     *sStackTop++ = CMD_GET(s16, 2);
     sCurrentCmd = CMD_NEXT;
 }
@@ -194,7 +196,7 @@ static void level_cmd_jump_repeat(void) {
 }
 
 static void level_cmd_loop_begin(void) {
-    *sStackTop++ = (uintptr_t) NEXT_CMD;
+    *sStackTop++ = (uintptr_t) CMD_NEXT;
     *sStackTop++ = 0;
     sCurrentCmd = CMD_NEXT;
 }
@@ -218,7 +220,7 @@ static void level_cmd_jump_if(void) {
 
 static void level_cmd_jump_and_link_if(void) {
     if (eval_script_op(CMD_GET(u8, 2), CMD_GET(s32, 4))) {
-        *sStackTop++ = (uintptr_t) NEXT_CMD;
+        *sStackTop++ = (uintptr_t) CMD_NEXT;
         sCurrentCmd = segmented_to_virtual(CMD_GET(void *, 8));
     } else {
         sCurrentCmd = CMD_NEXT;
@@ -283,13 +285,14 @@ static void level_cmd_pop_pool_state(void) {
 }
 
 static void level_cmd_load_to_fixed_address(void) {
-    load_to_fixed_pool_addr(CMD_GET(void *, 4), CMD_GET(void *, 8), CMD_GET(void *, 12));
+    load_to_fixed_pool_addr(CMD_GET(void *, 4), CMD_GET(void *, 8), CMD_GET(void *, 12),
+                            CMD_GET(void *, 16));
     sCurrentCmd = CMD_NEXT;
 }
 
 static void level_cmd_load_raw(void) {
-    load_segment(CMD_GET(s16, 2), CMD_GET(void *, 4), CMD_GET(void *, 8),
-            MEMORY_POOL_LEFT, CMD_GET(void *, 12), CMD_GET(void *, 16));
+    load_segment(CMD_GET(s16, 2), CMD_GET(void *, 4), CMD_GET(void *, 8), MEMORY_POOL_LEFT,
+                 CMD_GET(void *, 12), CMD_GET(void *, 16));
     sCurrentCmd = CMD_NEXT;
 }
 
@@ -298,14 +301,45 @@ static void level_cmd_load_yay0(void) {
     sCurrentCmd = CMD_NEXT;
 }
 
+#ifdef KEEP_MARIO_HEAD
+// Some video plugins still scan the selected buffer during BLACKOUT. Keep that
+// buffer intact even while the Mario head borrows the rest of the graphics RAM.
+static void add_mario_head_framebuffers(void *displayed) {
+#if FRAMEBUFFER_COUNT == 2
+    u32 spare = (displayed == gFramebuffers[0]) ? 1 : 0;
+    gd_add_to_heap(gFramebuffers[spare], sizeof(gFramebuffers[0]));
+#else
+    if (displayed == gFramebuffers[1]) {
+        gd_add_to_heap(gFramebuffers[0], sizeof(gFramebuffers[0]));
+        gd_add_to_heap(gFramebuffers[2], sizeof(gFramebuffers[2]));
+    } else {
+        u32 first = (displayed == gFramebuffers[0]) ? 1 : 0;
+        gd_add_to_heap(gFramebuffers[first], 2 * sizeof(gFramebuffers[0]));
+    }
+#endif
+}
+#endif
+
 static void level_cmd_load_mario_head(void) {
 #ifdef KEEP_MARIO_HEAD
-    // HACKERSM64_DO: Fix these hardcoded sizes
-    void *addr = main_pool_alloc(DOUBLE_SIZE_ON_64_BIT(0xE1000), MEMORY_POOL_LEFT);
+    // Drain the last task before borrowing its colour and depth buffers.
+    wait_for_graphics_task();
+    void *displayed = osViGetNextFramebuffer();
+    while (osViGetCurrentFramebuffer() != displayed) {
+        if (reset_pending()) {
+            sCurrentCmd = CMD_NEXT;
+            return;
+        }
+        osRecvMesg(&gGameVblankQueue, NULL, OS_MESG_BLOCK);
+    }
+    // The menu overlay caps the title pool at base RDRAM on either memory size.
+    // Leave room for the backdrop, area and transition.
+    const u32 goddardHeapSize = DOUBLE_SIZE_ON_64_BIT(0xD1000);
+    void *addr = main_pool_alloc(goddardHeapSize, MEMORY_POOL_LEFT);
     if (addr != NULL) {
-        gdm_init(addr, DOUBLE_SIZE_ON_64_BIT(0xE1000));
-        gd_add_to_heap(gZBuffer, sizeof(gZBuffer)); // 0x25800
-        gd_add_to_heap(gFramebuffer0, 3 * sizeof(gFramebuffer0)); // 0x70800
+        gdm_init(addr, goddardHeapSize);
+        gd_add_to_heap(gZBuffer, sizeof(gZBuffer));
+        add_mario_head_framebuffers(displayed);
         gdm_setup();
         gdm_maketestdl(CMD_GET(s16, 2));
     }
@@ -314,68 +348,52 @@ static void level_cmd_load_mario_head(void) {
 }
 
 static void level_cmd_load_yay0_texture(void) {
-    load_segment_decompress(CMD_GET(s16, 2), CMD_GET(void *, 4), CMD_GET(void *, 8));
+    u16 segmentOperand = CMD_GET(u16, 2);
+    s32 segment = segmentOperand & LEVEL_CMD_SEGMENT_ID_MASK;
+    u8 *romStart = CMD_GET(void *, 4);
+    void *data = load_segment_decompress(segment, romStart, CMD_GET(void *, 8));
+#ifndef NO_SEGMENTED_MEMORY
+    if ((segmentOperand & LEVEL_CMD_YAY0_WINDOW_FLAG) != 0 && data != NULL) {
+        struct SegmentWindowHeader *header = data;
+        set_segment_base_addr(segment,
+                              (void *) ((uintptr_t) data + sizeof(*header) - header->baseOffset));
+    }
+#endif
+    sCurrentCmd = CMD_NEXT;
+}
+
+static void level_cmd_set_area_data(void) {
+    struct Area *area = &gAreaData[CMD_GET(s16, 2)];
+    area->assets = (struct AreaBank){ CMD_GET(u8 *, 4), CMD_GET(u8 *, 8) };
     sCurrentCmd = CMD_NEXT;
 }
 
 static void level_cmd_change_area_skybox(void) {
-    u8 areaCheck = CMD_GET(s16, 2);
-    gAreaSkyboxStart[areaCheck-1] = CMD_GET(void *, 4);
-    gAreaSkyboxEnd[areaCheck-1] = CMD_GET(void *, 8);
+    struct Area *area = &gAreaData[CMD_GET(s16, 2)];
+    area->skybox = (struct AreaBank){ CMD_GET(u8 *, 4), CMD_GET(u8 *, 8) };
     sCurrentCmd = CMD_NEXT;
 }
 
 static void level_cmd_init_level(void) {
 #ifdef PUPPYPRINT_DEBUG
-    gInitLevelTime = osGetTime();
+    gInitLevelTime = osGetCount();
 #endif
 
     init_graph_node_start(NULL, (struct GraphNodeStart *) &gObjParentGraphNode);
     clear_objects();
     clear_areas();
     main_pool_push_state();
-    for (u8 clearPointers = 0; clearPointers < AREA_COUNT; clearPointers++) {
-        gAreaSkyboxStart[clearPointers] = 0;
-        gAreaSkyboxEnd[clearPointers] = 0;
-    }
 
     sCurrentCmd = CMD_NEXT;
-}
-
-extern s32 gTlbEntries;
-extern u8  gTlbSegments[NUM_TLB_SEGMENTS];
-
-// This clears all the temporary bank TLB maps. group0, common1 and behavourdata are always loaded,
-// and they're also loaded first, so that means we just leave the first 3 indexes mapped.
-void unmap_tlbs(void) {
-    s32 i;
-    for (i = 0; i < NUM_TLB_SEGMENTS; i++) {
-        if (gTlbSegments[i]) {
-            if (i != SEGMENT_GROUP0_GEO && i != SEGMENT_COMMON1_GEO && i != SEGMENT_BEHAVIOR_DATA) {
-                while (gTlbSegments[i] > 0) {
-                    osUnmapTLB(gTlbEntries);
-                    gTlbSegments[i]--;
-                    gTlbEntries--;
-#ifdef PUPPYPRINT_DEBUG
-                    set_segment_memory_printout(i, 0);
-#endif
-                }
-            } else {
-                gTlbEntries -= gTlbSegments[i];
-                gTlbSegments[i] = 0;
-            }
-        }
-    }
 }
 
 static void level_cmd_clear_level(void) {
     clear_objects();
     clear_area_graph_nodes();
     clear_areas();
+    // Discard the area allocations, then the level allocations from INIT_LEVEL.
     main_pool_pop_state();
-    // the game does a push on level load and a pop on level unload, we need to add another push to store state after the level has been loaded, so one more pop is needed
     main_pool_pop_state();
-    unmap_tlbs();
 
     sCurrentCmd = CMD_NEXT;
 }
@@ -462,8 +480,8 @@ static void level_cmd_load_model_from_geo(void) {
 
 static void level_cmd_23(void) {
     ModelID16 model = (CMD_GET(ModelID16, 2) & 0x0FFF);
-    s16 layer = (((u16)CMD_GET(s16, 2)) >> 12);
-    void *dl  = CMD_GET(void *, 4);
+    s16 layer = (((u16) CMD_GET(s16, 2)) >> 12);
+    void *dl = CMD_GET(void *, 4);
     s32 scale = CMD_GET(s32, 8);
 
     assertf(model < MODEL_ID_COUNT, "Tried to load an invalid model ID: 0x%04X", model);
@@ -492,20 +510,14 @@ static void level_cmd_init_mario(void) {
 }
 
 static void level_cmd_place_object(void) {
-    if (
-        sCurrAreaIndex != -1
-        && (CMD_GET(u8, 2) & (1 << (gCurrActNum - 1)))
-    ) {
+    if (sCurrAreaIndex != -1 && (CMD_GET(u8, 2) & (1 << (gCurrActNum - 1)))) {
         ModelID16 model = CMD_GET(u32, 0x18);
         struct SpawnInfo *spawnInfo = alloc_only_pool_alloc(sLevelPool, sizeof(struct SpawnInfo));
 
-        vec3s_set(spawnInfo->startPos, CMD_GET(s16, 4),
-                                       CMD_GET(s16, 6),
-                                       CMD_GET(s16, 8));
+        vec3s_set(spawnInfo->startPos, CMD_GET(s16, 4), CMD_GET(s16, 6), CMD_GET(s16, 8));
 
-        vec3s_set(spawnInfo->startAngle, DEGREES(CMD_GET(s16, 10)),
-                                         DEGREES(CMD_GET(s16, 12)),
-                                         DEGREES(CMD_GET(s16, 14)));
+        vec3s_set(spawnInfo->startAngle, DEGREES(CMD_GET(s16, 10)), DEGREES(CMD_GET(s16, 12)),
+                  DEGREES(CMD_GET(s16, 14)));
 
         spawnInfo->areaIndex = sCurrAreaIndex;
         spawnInfo->activeAreaIndex = sCurrAreaIndex;
@@ -621,11 +633,8 @@ static void level_cmd_create_whirlpool(void) {
     struct Whirlpool *whirlpool;
     s32 index = CMD_GET(u8, 2);
 
-    if (
-        sCurrAreaIndex != -1
-        && index < ARRAY_COUNT(gAreas[sCurrAreaIndex].whirlpools)
-        && (CMD_GET(u8, 3) & (1 << (gCurrActNum - 1)))
-    ) {
+    if (sCurrAreaIndex != -1 && index < ARRAY_COUNT(gAreas[sCurrAreaIndex].whirlpools)
+        && (CMD_GET(u8, 3) & (1 << (gCurrActNum - 1)))) {
         if ((whirlpool = gAreas[sCurrAreaIndex].whirlpools[index]) == NULL) {
             whirlpool = alloc_only_pool_alloc(sLevelPool, sizeof(struct Whirlpool));
             gAreas[sCurrAreaIndex].whirlpools[index] = whirlpool;
@@ -682,7 +691,8 @@ static void level_cmd_set_macro_objects(void) {
         while (data[len++] != MACRO_OBJECT_END()) {
             len += 4;
         }
-        gAreas[sCurrAreaIndex].macroObjects = alloc_only_pool_alloc(sLevelPool, len * sizeof(MacroObject));
+        gAreas[sCurrAreaIndex].macroObjects =
+            alloc_only_pool_alloc(sLevelPool, len * sizeof(MacroObject));
         memcpy(gAreas[sCurrAreaIndex].macroObjects, data, len * sizeof(MacroObject));
 #endif
     }
@@ -750,10 +760,11 @@ static void level_cmd_set_music(void) {
     if (sCurrAreaIndex != -1) {
         gAreas[sCurrAreaIndex].musicParam = CMD_GET(s16, 2);
 #ifdef BETTER_REVERB
-        if (gEmulator & EMU_CONSOLE)
+        if (gEmulator & EMU_CONSOLE) {
             gAreas[sCurrAreaIndex].betterReverbPreset = CMD_GET(u8, 4);
-        else
+        } else {
             gAreas[sCurrAreaIndex].betterReverbPreset = CMD_GET(u8, 5);
+        }
 #endif
         gAreas[sCurrAreaIndex].musicParam2 = CMD_GET(s16, 6);
     }
@@ -763,10 +774,11 @@ static void level_cmd_set_music(void) {
 static void level_cmd_set_menu_music(void) {
 #ifdef BETTER_REVERB
     // Must come before set_background_music()
-    if (gEmulator & EMU_CONSOLE)
+    if (gEmulator & EMU_CONSOLE) {
         gBetterReverbPresetValue = CMD_GET(u8, 4);
-    else
+    } else {
         gBetterReverbPresetValue = CMD_GET(u8, 5);
+    }
 #endif
     set_background_music(0, CMD_GET(s16, 2), 0);
     sCurrentCmd = CMD_NEXT;
@@ -782,8 +794,9 @@ static void level_cmd_fadeout_music(void) {
         gAreas[sCurrAreaIndex].betterReverbPreset = 0x00;
 #endif
     } else {
-        if (dur < 0)
+        if (dur < 0) {
             dur = 0;
+        }
         fadeout_music(dur);
     }
     sCurrentCmd = CMD_NEXT;
@@ -831,15 +844,14 @@ static void level_cmd_get_or_set_var(void) {
     sCurrentCmd = CMD_NEXT;
 }
 
-
-
 static void level_cmd_set_echo(void) {
     if (sCurrAreaIndex >= 0 && sCurrAreaIndex < AREA_COUNT) {
         gAreaData[sCurrAreaIndex].useEchoOverride = TRUE;
-        if (gEmulator & EMU_CONSOLE)
+        if (gEmulator & EMU_CONSOLE) {
             gAreaData[sCurrAreaIndex].echoOverride = CMD_GET(s8, 2);
-        else
+        } else {
             gAreaData[sCurrAreaIndex].echoOverride = CMD_GET(s8, 3);
+        }
     }
     sCurrentCmd = CMD_NEXT;
 }
@@ -906,7 +918,7 @@ static void (*LevelScriptJumpTable[])(void) = {
     /*LEVEL_CMD_3A                          */ level_cmd_3A,
     /*LEVEL_CMD_CREATE_WHIRLPOOL            */ level_cmd_create_whirlpool,
     /*LEVEL_CMD_GET_OR_SET_VAR              */ level_cmd_get_or_set_var,
-    /*LEVEL_CMD_RESERVED_3D                 */ level_cmd_nop,
+    /*LEVEL_CMD_SET_AREA_DATA               */ level_cmd_set_area_data,
     /*LEVEL_CMD_CHANGE_AREA_SKYBOX          */ level_cmd_change_area_skybox,
     /*LEVEL_CMD_SET_ECHO                    */ level_cmd_set_echo,
 };

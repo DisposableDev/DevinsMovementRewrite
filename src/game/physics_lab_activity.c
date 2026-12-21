@@ -43,6 +43,7 @@ volatile s32 gEnemyPatrolSleepTrial = ENEMY_PATROL_SLEEP_TRIAL;
 #define LAB_ENEMY_VISIBILITY_VERTICAL_MARGIN 150.0f
 #define CHOMP_VISIBILITY_WAKE_DISTANCE 3500.0f
 #define CHOMP_VISIBILITY_EXIT_MARGIN 1200.0f
+#define CHOMP_NATIVE_UNLOAD_DISTANCE (4000.0f + CHAIN_CHOMP_NUM_SEGMENTS * 180.0f)
 #define LAB_EFFECT_DISCARD_DISTANCE 4000.0f
 #define ENEMY_SLEEP_MIN_DISTANCE 2000.0f
 #define ENEMY_SLEEP_SETTLE_FRAMES 30
@@ -186,6 +187,21 @@ static const BehaviorScript *sLabDisposableBehaviors[] = {
 void enemy_sleep_init(struct Object *obj) {
     obj->oFlags &=
         ~(OBJ_FLAG_ALLOW_ENEMY_SLEEP | OBJ_FLAG_HIDE_WHEN_SLEEPING | OBJ_FLAG_LAB_ENEMY_VISIBLE);
+    // Arena enemies and attached models stay drawable across the whole fight.
+    // Keep actual Mario distances for native attacks. Effects and loot inherit
+    // the owner too, so only opt in the encounter actors here.
+    if (gCurrLevelNum == LEVEL_BOWSER_3 && obj->bowserArenaOwner != NULL) {
+        static const BehaviorScript *const arenaActors[] = {
+            bhvGoomba, bhvBobomb,      bhvMrI,         bhvMrIIris,     bhvBoo,   bhvSmallBully,
+            bhvSnufit, bhvCirclingAmp, bhvFireSpitter, bhvEnemyLakitu, bhvSpiny, bhvHomingAmp,
+        };
+        for (u32 i = 0; i < ARRAY_COUNT(arenaActors); i++) {
+            if (obj->behavior == segmented_to_virtual(arenaActors[i])) {
+                obj->oFlags |= OBJ_FLAG_ACTIVE_FROM_AFAR | OBJ_FLAG_COMPUTE_DIST_TO_MARIO;
+                return;
+            }
+        }
+    }
     for (u32 i = 0; i < ARRAY_COUNT(sEntitySleepBehaviors); i++) {
         if (obj->behavior == segmented_to_virtual(sEntitySleepBehaviors[i])) {
             obj->oFlags |= OBJ_FLAG_ALLOW_ENEMY_SLEEP | OBJ_FLAG_COMPUTE_DIST_TO_MARIO;
@@ -255,10 +271,10 @@ static struct Object *enemy_sleep_parent(struct Object *obj) {
 }
 
 // Keep initialization, pending interactions and live movement dependencies awake.
-static s32 enemy_sleep_pending(struct Object *obj) {
+static s32 enemy_sleep_pending(struct Object *obj, s32 forDisplay) {
     return obj->activeFlags == ACTIVE_FLAG_DEACTIVATED || obj->curBhvCommand == obj->behavior
            || obj->oAction != obj->oPrevAction || obj->oHeldState != HELD_FREE
-           || obj->oInteractStatus != INT_STATUS_NONE || obj->numCollidedObjs != 0
+           || (!forDisplay && (obj->oInteractStatus != INT_STATUS_NONE || obj->numCollidedObjs != 0))
            || obj->metalContactCooldown != 0 || obj->metalContactPendingDefeat
            || obj->oGroundTwirlStunTimer != 0 || obj->oGroundTwirlContactRebound != 0
            || obj->oGroundTwirlStunDuration != 0 || obj->platform != NULL
@@ -307,8 +323,13 @@ static s32 enemy_sleep_outside_cylinder(f32 x, f32 y, f32 z, f32 horizontal) {
 
 // Behavior wake-ups must not make a distant model flash. Valid attachments share
 // their owner's display history, including the two-level Lakitu/cloud assembly.
-// Bob-ombs and tethered Chomps use stable boundaries in every level.
+// Spindrifts, Bob-ombs and tethered Chomps use stable boundaries in every level.
 s32 physics_lab_update_enemy_hidden_state(struct Object *obj) {
+    // Most objects never use enemy visibility. A latched visible bit still
+    // needs the Bob-omb cleanup below, even after the hide flag is cleared.
+    if (!(obj->oFlags & (OBJ_FLAG_HIDE_WHEN_SLEEPING | OBJ_FLAG_LAB_ENEMY_VISIBLE))) {
+        return FALSE;
+    }
     s32 bobomb = enemy_sleep_has_behavior(obj, bhvBobomb);
     s32 chomp = enemy_sleep_has_behavior(obj, bhvChainChomp)
                 || (enemy_sleep_has_behavior(obj, bhvChainChompChainPart)
@@ -319,9 +340,10 @@ s32 physics_lab_update_enemy_hidden_state(struct Object *obj) {
         obj->oFlags &= ~OBJ_FLAG_LAB_ENEMY_VISIBLE;
         return FALSE;
     }
-    if ((!bobomb && !chomp && (!PHYSICS_LAB_AGGRESSIVE_SLEEP || gCurrLevelNum != LEVEL_PHYSICS_LAB))
-        || gMarioObject == NULL || !(obj->oFlags & OBJ_FLAG_HIDE_WHEN_SLEEPING)
-        || obj->oHeldState != HELD_FREE || obj == gMarioObject) {
+    if (gMarioObject == NULL || !(obj->oFlags & OBJ_FLAG_HIDE_WHEN_SLEEPING)
+        || obj->oHeldState != HELD_FREE || obj == gMarioObject
+        || (!bobomb && !chomp && (!PHYSICS_LAB_AGGRESSIVE_SLEEP || gCurrLevelNum != LEVEL_PHYSICS_LAB)
+            && !enemy_sleep_has_behavior(obj, bhvSpindrift))) {
         return FALSE;
     }
     struct Object *owner = obj;
@@ -355,6 +377,12 @@ s32 physics_lab_update_enemy_hidden_state(struct Object *obj) {
     f32 dz = owner->oPosZ - gMarioObject->oPosZ;
     s32 hidden = dx * dx + dz * dz > horizontal * horizontal || dy * dy > vertical * vertical;
     COND_BIT(!hidden, owner->oFlags, OBJ_FLAG_LAB_ENEMY_VISIBLE);
+    if (hidden && bobomb && obj->bowserArenaOwner == NULL) {
+        obj->oBobombFuseTimer = 0;
+        if (obj->oAction == BOBOMB_ACT_EXPLODE) {
+            obj->oTimer = 0;
+        }
+    }
     return hidden;
 }
 
@@ -367,7 +395,7 @@ static s32 enemy_sleep_outside_range(f32 x, f32 y, f32 z, f32 distance, s32 hori
     return enemy_sleep_outside_cylinder(x, y, z, MAX(distance, VANILLA_SLEEP_HORIZONTAL_DISTANCE));
 }
 
-static s32 enemy_sleep_grounded_patrol(struct Object *obj) {
+static s32 enemy_sleep_grounded_patrol(struct Object *obj, s32 grounded) {
     const BehaviorScript *behavior = obj->behavior;
     s32 patrol = FALSE;
     if (behavior == segmented_to_virtual(bhvSmallWhomp)) {
@@ -379,7 +407,7 @@ static s32 enemy_sleep_grounded_patrol(struct Object *obj) {
         patrol = obj->oAction == SKEETER_ACT_WALK && !(obj->oMoveFlags & OBJ_MOVE_HIT_WALL);
     }
     // Native floor response can retain a small upward velocity without leaving the floor.
-    return patrol && (obj->oMoveFlags & OBJ_MOVE_ON_GROUND)
+    return patrol && grounded
            && !(obj->oMoveFlags
                 & (OBJ_MOVE_IN_AIR | OBJ_MOVE_LEFT_GROUND | OBJ_MOVE_BOUNCE | OBJ_MOVE_MASK_IN_WATER))
            && obj->oFloor != NULL && absf(obj->oPosY - obj->oFloorHeight) < 1.0f
@@ -397,8 +425,7 @@ static s32 enemy_sleep_resolve_policy(struct Object *obj, struct EnemySleepPolic
         policy->viewRadius = rule->viewRadius;
         policy->settled = (rule->flags & ENEMY_SLEEP_SETTLED) != 0;
         policy->aquatic = (rule->flags & ENEMY_SLEEP_AQUATIC) != 0;
-        policy->airborne =
-            (rule->flags & ENEMY_SLEEP_AIRBORNE) != 0 || enemy_sleep_grounded_patrol(obj);
+        policy->airborne = (rule->flags & ENEMY_SLEEP_AIRBORNE) != 0;
         policy->surface = (rule->flags & ENEMY_SLEEP_SURFACE) != 0;
         // Fly Guy's idle loop resets oTimer; its expanded pose proves settling.
         if (enemy_sleep_has_behavior(obj, bhvFlyGuy)) {
@@ -414,20 +441,17 @@ static s32 enemy_sleep_resolve_policy(struct Object *obj, struct EnemySleepPolic
 
 // TRUE permits sleeping; the caller still checks enrollment, proximity and support.
 // Aggressive Lab sleeping uses a separate policy.
-static s32 enemy_native_state_allows_sleep(struct Object *obj) {
-    if (enemy_sleep_grounded_patrol(obj)) {
-        return TRUE;
-    }
+static s32 enemy_native_state_allows_sleep(struct Object *obj, s32 grounded) {
     const BehaviorScript *behavior = obj->behavior;
     if (behavior == segmented_to_virtual(bhvGoomba)
 #ifdef FLOOMBAS
         || behavior == segmented_to_virtual(bhvFloomba)
 #endif
     ) {
-        return obj->oAction == GOOMBA_ACT_WALK && (obj->oMoveFlags & OBJ_MOVE_ON_GROUND);
+        return obj->oAction == GOOMBA_ACT_WALK && grounded;
     }
     if (behavior == segmented_to_virtual(bhvKoopa)) {
-        return (obj->oMoveFlags & OBJ_MOVE_ON_GROUND)
+        return grounded
                && ((obj->oKoopaMovementType == KOOPA_BP_NORMAL
                     && (obj->oAction == KOOPA_SHELLED_ACT_WALK
                         || obj->oAction == KOOPA_SHELLED_ACT_STOPPED))
@@ -441,8 +465,7 @@ static s32 enemy_native_state_allows_sleep(struct Object *obj) {
                && obj->oVelY == 0.0f;
     }
     if (behavior == segmented_to_virtual(bhvScuttlebug)) {
-        return obj->oAction == 0 && obj->oSubAction == 1 && !obj->oScuttlebugIsAtttacking
-               && (obj->oMoveFlags & OBJ_MOVE_ON_GROUND);
+        return obj->oAction == 0 && obj->oSubAction == 1 && !obj->oScuttlebugIsAtttacking && grounded;
     }
     if (behavior == segmented_to_virtual(bhvFirePiranhaPlant)) {
         return obj->oAction == FIRE_PIRANHA_PLANT_ACT_HIDE && !obj->oFirePiranhaPlantActive
@@ -456,13 +479,13 @@ static s32 enemy_native_state_allows_sleep(struct Object *obj) {
     }
     if (behavior == segmented_to_virtual(bhvSmallBully)
         || behavior == segmented_to_virtual(bhvSmallChillBully)) {
-        return obj->oAction == BULLY_ACT_PATROL && (obj->oMoveFlags & OBJ_MOVE_ON_GROUND);
+        return obj->oAction == BULLY_ACT_PATROL && grounded;
     }
     if (behavior == segmented_to_virtual(bhvSpindrift)) {
-        return obj->oAction == 0 && (obj->oMoveFlags & OBJ_MOVE_ON_GROUND);
+        return obj->oAction == 0 && grounded;
     }
     if (behavior == segmented_to_virtual(bhvSpiny)) {
-        return obj->oAction == SPINY_ACT_WALK && (obj->oMoveFlags & OBJ_MOVE_ON_GROUND);
+        return obj->oAction == SPINY_ACT_WALK && grounded;
     }
     if (behavior == segmented_to_virtual(bhvPiranhaPlant)) {
         // Let the native loop stop any outstanding lullaby before sleeping.
@@ -531,14 +554,11 @@ static s32 enemy_native_state_allows_sleep(struct Object *obj) {
     }
     if (behavior == segmented_to_virtual(bhvChuckya)) {
         // Sub-action 3 walks home as well as resting there; grabbing uses another action.
-        return obj->oAction == 0 && obj->oSubAction == 3 && obj->oCommonAnchorAction == 0
-               && (obj->oMoveFlags & OBJ_MOVE_ON_GROUND);
+        return obj->oAction == 0 && obj->oSubAction == 3 && obj->oCommonAnchorAction == 0 && grounded;
     }
     if (behavior == segmented_to_virtual(bhvHeaveHo)) {
         return obj->oHeaveHoThrowState == 0
-               && (obj->oAction == 0
-                   || ((obj->oAction == 1 || obj->oAction == 2)
-                       && (obj->oMoveFlags & OBJ_MOVE_ON_GROUND)));
+               && (obj->oAction == 0 || ((obj->oAction == 1 || obj->oAction == 2) && grounded));
     }
     if (behavior == segmented_to_virtual(bhvMrI)) {
         return obj->oAction == MR_I_BODY_ACT_FAR_AWAY && !obj->oMrIBlinking && obj->oTimer > 0;
@@ -548,7 +568,7 @@ static s32 enemy_native_state_allows_sleep(struct Object *obj) {
         return obj->oAction == MR_BLIZZARD_ACT_HIDE_UNHIDE && obj->oMrBlizzardGraphYOffset < 0.0f
                && obj->oMrBlizzardHeldObj != NULL && obj->prevObj == obj->oMrBlizzardHeldObj
                && obj->oMrBlizzardHeldObj->oAction == MR_BLIZZARD_SNOWBALL_ACT_LAUNCH
-               && !enemy_sleep_pending(obj->oMrBlizzardHeldObj);
+               && !enemy_sleep_pending(obj->oMrBlizzardHeldObj, FALSE);
     }
     if (behavior == segmented_to_virtual(bhvPokey)) {
         if (obj->oAction == POKEY_ACT_UNINITIALIZED) {
@@ -557,7 +577,7 @@ static s32 enemy_native_state_allows_sleep(struct Object *obj) {
         // Never prevent the native unload transition or freeze a regenerating stack.
         return obj->oAction == POKEY_ACT_WANDER && !obj->oPokeyHeadWasKilled
                && obj->oPokeyNumAliveBodyParts == POKEY_NUM_SEGMENTS
-               && obj->oPokeyBottomBodyPartSize == 1.0f && (obj->oMoveFlags & OBJ_MOVE_ON_GROUND)
+               && obj->oPokeyBottomBodyPartSize == 1.0f && grounded
                && !enemy_sleep_far(obj->oPosX, obj->oPosY, obj->oPosZ, obj->oDrawingDistance + 500.0f,
                                    FALSE);
     }
@@ -571,16 +591,15 @@ static s32 enemy_native_state_allows_sleep(struct Object *obj) {
                && enemy_sleep_has_behavior(obj->parentObj, bhvChainChompChainPart)
                && obj->parentObj->activeFlags != ACTIVE_FLAG_DEACTIVATED
                && obj->oChainChompSignedMaxDistBetweenChainParts == 0.0f
-               && !enemy_sleep_far(obj->oPosX, obj->oPosY, obj->oPosZ,
-                                   (4000.0f + CHAIN_CHOMP_NUM_SEGMENTS * 180.0f), FALSE);
+               && !enemy_sleep_far(obj->oPosX, obj->oPosY, obj->oPosZ, CHOMP_NATIVE_UNLOAD_DISTANCE,
+                                   FALSE);
     }
     if (behavior == segmented_to_virtual(bhvMontyMole)) {
         return obj->oAction == MONTY_MOLE_ACT_SELECT_HOLE && obj->prevObj == NULL
                && physics_lab_monty_mole_can_sleep();
     }
     if (behavior == segmented_to_virtual(bhvUkiki)) {
-        if (obj->oUkikiTextState != UKIKI_TEXT_DEFAULT || obj->oUkikiHasCap
-            || !(obj->oMoveFlags & OBJ_MOVE_ON_GROUND)) {
+        if (obj->oUkikiTextState != UKIKI_TEXT_DEFAULT || obj->oUkikiHasCap || !grounded) {
             return FALSE;
         }
         if (obj->oBehParams2ndByte == UKIKI_BP_CAP) {
@@ -608,7 +627,7 @@ static s32 enemy_native_state_allows_sleep(struct Object *obj) {
                    && find_water_level(obj->oPosX, obj->oPosZ) == obj->oPosY;
         }
         return obj->oAction == SKEETER_ACT_IDLE && obj->oForwardVel == 0.0f && obj->oVelY == 0.0f
-               && (obj->oMoveFlags & (OBJ_MOVE_ON_GROUND | OBJ_MOVE_AT_WATER_SURFACE));
+               && (grounded || (obj->oMoveFlags & OBJ_MOVE_AT_WATER_SURFACE));
     }
     if (behavior == segmented_to_virtual(bhvBub)) {
         return enemy_sleep_has_behavior(obj->parentObj, bhvBubSpawner)
@@ -770,7 +789,7 @@ static s32 entity_sleep_state(struct Object *obj) {
 
 static s32 entity_should_sleep(struct Object *obj, s32 state) {
     if (!state || gMarioObject == NULL || obj == gMarioObject || (gTimeStopState & TIME_STOP_ACTIVE)
-        || enemy_sleep_pending(obj) || obj->oTimer == 0 || gMarioObject->platform == obj
+        || enemy_sleep_pending(obj, FALSE) || obj->oTimer == 0 || gMarioObject->platform == obj
         || object_platform_motion_needs_collision(obj)) {
         return FALSE;
     }
@@ -783,15 +802,31 @@ static s32 entity_should_sleep(struct Object *obj, s32 state) {
     return enemy_sleep_outside_cylinder(obj->oPosX, obj->oPosY, obj->oPosZ, distance);
 }
 
-s32 enemy_should_sleep(struct Object *obj) {
+// Initialization and contacts can require an idle enemy to run outside its wake range.
+// Share its native action, owner and distance checks when deciding whether to reveal it.
+static s32 enemy_outside_wake_range(struct Object *obj, s32 forDisplay) {
     if (gMarioObject == NULL) {
         return FALSE;
     }
-    // Stay awake through the exit margin after an approach reveals a Bob-omb.
+    // Chain pieces must observe unload before the root frees their buffer.
+    struct Object *chomp = obj;
+    if (enemy_sleep_has_behavior(obj, bhvChainChompChainPart)) {
+        chomp = enemy_sleep_parent(obj);
+    }
+    if (enemy_sleep_has_behavior(chomp, bhvChainChomp)
+        && (chomp->oAction == CHAIN_CHOMP_ACT_UNLOAD_CHAIN
+            || (chomp->oAction == CHAIN_CHOMP_ACT_MOVE
+                && chomp->oChainChompReleaseStatus == CHAIN_CHOMP_NOT_RELEASED
+                && enemy_sleep_far(chomp->oPosX, chomp->oPosY, chomp->oPosZ,
+                                   CHOMP_NATIVE_UNLOAD_DISTANCE, FALSE)))) {
+        return FALSE;
+    }
+    // Stay awake through the exit margin so settling Spindrifts finish their fade.
     // Visibility is updated before this query by the shared object update path.
-    if (enemy_sleep_has_behavior(obj, bhvBobomb) && obj->oAction == BOBOMB_ACT_PATROL
-        && !obj->oBobombFuseLit && obj->oBobombFuseTimer == 0
-        && (obj->oFlags & OBJ_FLAG_LAB_ENEMY_VISIBLE)) {
+    if ((obj->oFlags & OBJ_FLAG_LAB_ENEMY_VISIBLE)
+        && (enemy_sleep_has_behavior(obj, bhvSpindrift)
+            || (enemy_sleep_has_behavior(obj, bhvBobomb) && obj->oAction == BOBOMB_ACT_PATROL
+                && !obj->oBobombFuseLit && obj->oBobombFuseTimer == 0))) {
         return FALSE;
     }
     // A tether hop must not put a just-revealed Chomp immediately back to sleep.
@@ -815,12 +850,12 @@ s32 enemy_should_sleep(struct Object *obj) {
     if (inLab && PHYSICS_LAB_AGGRESSIVE_SLEEP) {
         return physics_lab_should_sleep_aggressively(obj);
     }
-    if (gMarioObject == NULL || obj == gMarioObject || !(obj->oFlags & OBJ_FLAG_ALLOW_ENEMY_SLEEP)
+    if (obj == gMarioObject || !(obj->oFlags & OBJ_FLAG_ALLOW_ENEMY_SLEEP)
         || ((obj->oFlags & OBJ_FLAG_ACTIVE_FROM_AFAR) && !enemy_sleep_has_behavior(obj, bhvTweester)
             && !enemy_sleep_has_behavior(obj, bhvChainChomp)
             && !enemy_sleep_has_behavior(obj, bhvKlepto)
             && !enemy_sleep_has_behavior(obj, bhvCoinInsideBoo))
-        || (gTimeStopState & TIME_STOP_ACTIVE) || enemy_sleep_pending(obj)) {
+        || (gTimeStopState & TIME_STOP_ACTIVE) || enemy_sleep_pending(obj, forDisplay)) {
         return FALSE;
     }
     // Reject nearby actors before dispatching the larger behavior policy.
@@ -830,9 +865,7 @@ s32 enemy_should_sleep(struct Object *obj) {
     }
     struct Object *parent = enemy_sleep_parent(obj);
     if (parent != NULL) {
-        return obj->collisionData == NULL && enemy_should_sleep(parent)
-               && enemy_sleep_outside_range(obj->oPosX, obj->oPosY, obj->oPosZ,
-                                            ENEMY_SLEEP_MIN_DISTANCE, FALSE)
+        return obj->collisionData == NULL && enemy_outside_wake_range(parent, forDisplay)
                && (!inLab || enemy_sleep_outside_view(obj, 600.0f));
     }
     const BehaviorScript *behavior = obj->behavior;
@@ -857,13 +890,19 @@ s32 enemy_should_sleep(struct Object *obj) {
         return FALSE;
     }
     struct EnemySleepPolicy policy;
-    if (!enemy_sleep_resolve_policy(obj, &policy) || !enemy_native_state_allows_sleep(obj)
-        || (!policy.settled && obj->oTimer <= ENEMY_SLEEP_SETTLE_FRAMES)
-        || (!policy.airborne && obj->oVelY > 0.0f)
+    // A small floor rebound on landing still needs physics, but should not reveal an idle model.
+    s32 settling = forDisplay && (obj->oMoveFlags & OBJ_MOVE_MASK_ON_GROUND)
+                   && !(obj->oMoveFlags & (OBJ_MOVE_IN_AIR | OBJ_MOVE_BOUNCE)) && obj->oVelY <= 5.0f;
+    s32 grounded = settling || (obj->oMoveFlags & OBJ_MOVE_ON_GROUND);
+    s32 patrol = enemy_sleep_grounded_patrol(obj, grounded);
+    if (!enemy_sleep_resolve_policy(obj, &policy)
+        || (!patrol && !enemy_native_state_allows_sleep(obj, grounded))
+        || (!forDisplay && !policy.settled && obj->oTimer <= ENEMY_SLEEP_SETTLE_FRAMES)
+        || (!policy.airborne && !patrol && !settling && obj->oVelY > 0.0f)
         || (!policy.aquatic && (obj->oMoveFlags & OBJ_MOVE_MASK_IN_WATER))
         || (obj->oMoveFlags & (OBJ_MOVE_ABOVE_LAVA | OBJ_MOVE_ABOVE_DEATH_BARRIER))
         || (obj->collisionData != NULL && !policy.surface)
-        || (policy.surface && object_platform_motion_needs_collision(obj))) {
+        || (!forDisplay && policy.surface && object_platform_motion_needs_collision(obj))) {
         return FALSE;
     }
     return enemy_sleep_outside_range(obj->oPosX, obj->oPosY, obj->oPosZ, policy.wakeDistance,
@@ -871,6 +910,15 @@ s32 enemy_should_sleep(struct Object *obj) {
            && enemy_sleep_outside_range(obj->oHomeX, obj->oHomeY, obj->oHomeZ, policy.wakeDistance,
                                         policy.aquatic)
            && (!inLab || enemy_sleep_outside_view(obj, policy.viewRadius));
+}
+
+s32 enemy_should_sleep(struct Object *obj) {
+    return enemy_outside_wake_range(obj, FALSE);
+}
+
+s32 enemy_should_defer_reveal(struct Object *obj) {
+    return gCurrLevelNum != LEVEL_PHYSICS_LAB && obj->bowserArenaOwner == NULL && gMarioObject != NULL
+           && gMarioObject->platform != obj && enemy_outside_wake_range(obj, TRUE);
 }
 
 s32 physics_lab_needs_mario_angle(struct Object *obj) {

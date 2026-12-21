@@ -17,7 +17,9 @@ void common_anchor_mario_behavior(f32 forwardVel, f32 yVel, s32 flag) {
             break;
 
         case 3:
-            gMarioObject->oInteractStatus |= INT_STATUS_MARIO_THROWN_BY_OBJ | INT_STATUS_MARIO_DROPPED_BY_OBJ; // loads 2 interactions at once?
+            gMarioObject->oInteractStatus |=
+                INT_STATUS_MARIO_THROWN_BY_OBJ
+                | INT_STATUS_MARIO_DROPPED_BY_OBJ; // loads 2 interactions at once?
             gMarioStates[0].forwardVel = 10.0f;
             gMarioStates[0].vel[1] = 10.0f;
             o->parentObj->oCommonAnchorAction = 0;
@@ -108,7 +110,7 @@ void chuckya_act_1(void) {
         if (cur_obj_init_animation_and_check_if_near_end(0)) {
             o->oSubAction++;
         }
-        o->oChuckyaSubActionTimer = random_float() * 30.0f + 10.0f;
+        o->oChuckyaSubActionTimer = 10 + rng_bounded(RNG_ENEMY, 30);
         o->oChuckyaNumPlayerEscapeActions = 0;
         o->oForwardVel = 0.0f;
     } else {
@@ -123,7 +125,7 @@ void chuckya_act_1(void) {
                 cur_obj_init_animation_with_sound(1);
                 o->oMoveAngleYaw += INT_STATUS_GRABBED_MARIO;
                 if (o->oChuckyaSubActionTimer-- < 0
-                 && (check_if_moving_over_floor(50.0f, 150.0f) || o->oChuckyaSubActionTimer < -16)) {
+                    && (check_if_moving_over_floor(50.0f, 150.0f) || o->oChuckyaSubActionTimer < -16)) {
                     o->oSubAction++;
                 }
             }
@@ -191,6 +193,8 @@ void bhv_chuckya_loop(void) {
             cur_obj_unrender_set_action_and_anim(2, 0);
             break;
         case HELD_THROWN:
+            player_stats_enemy_damaged(o);
+            // fall through
         case HELD_DROPPED:
             cur_obj_get_thrown_or_placed(20.0f, 50.0f, 2);
             break;

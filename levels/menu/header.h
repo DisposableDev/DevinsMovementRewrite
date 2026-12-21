@@ -19,7 +19,7 @@ extern const GeoLayout geo_menu_act_selector_strings[];
 
 // leveldata
 extern const Gfx dl_menu_mario_save_button_base[];
-extern const Gfx dl_menu_he_thicc_save_button_base[];
+extern const Gfx dl_menu_new_brother_save_button_base[];
 extern const Gfx dl_menu_mario_new_button_base[];
 extern const Gfx dl_menu_save_button_back[];
 extern const Gfx dl_menu_save_button_fade_back[];
@@ -41,6 +41,7 @@ extern const Gfx dl_menu_texture_niveau_upper[];
 extern const Gfx dl_menu_texture_kurs_upper[];
 extern const Collision main_menu_seg7_collision[];
 #ifdef VERSION_EU
+extern const Gfx dl_menu_rgba16_wood_course_end[];
 extern const u8 eu_course_strings_en_table[];
 extern const u8 eu_course_strings_fr_table[];
 extern const u8 eu_course_strings_de_table[];

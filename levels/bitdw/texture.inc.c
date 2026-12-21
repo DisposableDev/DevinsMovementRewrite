@@ -10,10 +10,18 @@ ALIGNED8 static const Texture bitdw_seg7_texture_07000800[] = {
 
 // 0x07001000 - 0x07001002
 ALIGNED8 static const Texture bitdw_seg7_texture_07001000[] = {
-#include "levels/bitdw/2.rgba16.inc.c"
+#include "levels/bitdw/2.rgba16.lossless_ci8.inc.c"
+};
+
+ALIGNED8 static const Texture bitdw_seg7_texture_07001000_tlut[] = {
+#include "levels/bitdw/2.rgba16.lossless_ci8.pal"
 };
 
 // 0x07001800 - 0x07001802
 ALIGNED8 static const Texture bitdw_seg7_texture_07001800[] = {
-#include "levels/bitdw/3.rgba16.inc.c"
+#include "levels/bitdw/3.rgba16.lossless_ci8.inc.c"
+};
+
+ALIGNED8 static const Texture bitdw_seg7_texture_07001800_tlut[] = {
+#include "levels/bitdw/3.rgba16.lossless_ci8.pal"
 };

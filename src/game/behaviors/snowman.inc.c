@@ -29,7 +29,8 @@ void bhv_snowmans_bottom_init(void) {
     if (snowmansHead != NULL) {
         o->parentObj = snowmansHead;
     }
-    spawn_object_abs_with_rot(o, 0, MODEL_NONE, bhvSnowmansBodyCheckpoint, -402, 461, -2898, 0x0, 0x0, 0x0);
+    spawn_object_abs_with_rot(o, 0, MODEL_NONE, bhvSnowmansBodyCheckpoint, -402, 461, -2898, 0x0, 0x0,
+                              0x0);
 }
 
 void set_rolling_sphere_hitbox(void) {
@@ -41,7 +42,7 @@ void set_rolling_sphere_hitbox(void) {
 }
 
 void adjust_rolling_face_pitch(f32 f12) {
-    o->oFaceAnglePitch += (s16)(o->oForwardVel * (100.0f / f12));
+    o->oFaceAnglePitch += (s16) (o->oForwardVel * (100.0f / f12));
     o->oSnowmansBottomScale += o->oForwardVel * 0.0001f;
 
     if (o->oSnowmansBottomScale > 1.0f) {
@@ -62,7 +63,7 @@ void snowmans_bottom_act_follow_path(void) { // axt 1
 
     if (followStatus == PATH_REACHED_END) {
         if (obj_check_if_facing_toward_angle(o->oMoveAngleYaw, o->oAngleToMario, 0x2000)
-         && o->oSnowmansBottomHitCheckpointNearMario) {
+            && o->oSnowmansBottomHitCheckpointNearMario) {
             o->oSnowmansBottomTargetYaw = o->oAngleToMario;
         } else {
             o->oSnowmansBottomTargetYaw = o->oMoveAngleYaw;
@@ -117,7 +118,7 @@ void bhv_snowmans_bottom_loop(void) {
     switch (o->oAction) {
         case SNOWMANS_BOTTOM_ACT_WAITING:
             if (is_point_within_radius_of_mario(o->oPosX, o->oPosY, o->oPosZ, 400)
-             && set_mario_npc_dialog(MARIO_DIALOG_LOOK_FRONT) == MARIO_DIALOG_STATUS_SPEAK) {
+                && set_mario_npc_dialog(MARIO_DIALOG_LOOK_FRONT) == MARIO_DIALOG_STATUS_SPEAK) {
                 if (cutscene_object_with_dialog(CUTSCENE_DIALOG, o, DIALOG_110)) {
                     o->oForwardVel = 10.0f;
                     o->oAction = SNOWMANS_BOTTOM_ACT_FOLLOW_PATH;
@@ -164,7 +165,8 @@ void bhv_snowmans_head_init(void) {
     o->oBuoyancy = 2.0f;
 
     if ((starFlags & (1 << behParams)) && gCurrActNum != behParams + 1) {
-        spawn_object_abs_with_rot(o, 0, MODEL_CCM_SNOWMAN_BASE, bhvBigSnowmanWhole, sSnowmanHeadPos[0], sSnowmanHeadPos[1], sSnowmanHeadPos[2], 0, 0, 0);
+        spawn_object_abs_with_rot(o, 0, MODEL_CCM_SNOWMAN_BASE, bhvBigSnowmanWhole, sSnowmanHeadPos[0],
+                                  sSnowmanHeadPos[1], sSnowmanHeadPos[2], 0, 0, 0);
         vec3f_copy(&o->oPosVec, sSnowmanHeadPos);
         o->oAction = SNOWMANS_HEAD_ACT_NONE;
     }
@@ -175,7 +177,8 @@ void bhv_snowmans_head_loop(void) {
 
     switch (o->oAction) {
         case SNOWMANS_HEAD_ACT_ASK:
-            if (trigger_obj_dialog_when_facing(&o->oSnowmansHeadDialogActive, DIALOG_109, 400.0f, MARIO_DIALOG_LOOK_FRONT)) {
+            if (trigger_obj_dialog_when_facing(&o->oSnowmansHeadDialogActive, DIALOG_109, 400.0f,
+                                               MARIO_DIALOG_LOOK_FRONT)) {
                 o->oAction = SNOWMANS_HEAD_ACT_NONE;
             }
             break;
@@ -201,7 +204,8 @@ void bhv_snowmans_head_loop(void) {
             break;
 
         case SNOWMANS_HEAD_ACT_THANK:
-            if (trigger_obj_dialog_when_facing(&o->oSnowmansHeadDialogActive, DIALOG_111, 700.0f, MARIO_DIALOG_LOOK_UP)) {
+            if (trigger_obj_dialog_when_facing(&o->oSnowmansHeadDialogActive, DIALOG_111, 700.0f,
+                                               MARIO_DIALOG_LOOK_UP)) {
                 spawn_mist_particles();
                 spawn_default_star(-4700.0f, -1024.0f, 1890.0f);
                 o->oAction = SNOWMANS_HEAD_ACT_NONE;

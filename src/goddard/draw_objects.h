@@ -7,17 +7,17 @@
 #include "macros.h"
 
 // HACKERSM64_DO: make this an enum without causing bss reordering
-#define COLOUR_BLACK     0
-#define COLOUR_WHITE     1
-#define COLOUR_RED       2
-#define COLOUR_GREEN     3
-#define COLOUR_BLUE      4
-#define COLOUR_GRAY      5
+#define COLOUR_BLACK 0
+#define COLOUR_WHITE 1
+#define COLOUR_RED 2
+#define COLOUR_GREEN 3
+#define COLOUR_BLUE 4
+#define COLOUR_GRAY 5
 #define COLOUR_DARK_GRAY 6
 #define COLOUR_DARK_BLUE 7
-#define COLOUR_YELLOW    8
-#define COLOUR_PINK      9
-#define COLOUR_BLACK2   10  // same as COLOUR_BLACK
+#define COLOUR_YELLOW 8
+#define COLOUR_PINK 9
+#define COLOUR_BLACK2 10 // same as COLOUR_BLACK
 
 // data
 extern struct ObjCamera *gViewUpdateCamera;
@@ -25,7 +25,7 @@ extern struct ObjCamera *gViewUpdateCamera;
 // bss
 // this is unused, but it needs to be declared before gGdLightGroup
 extern u8 gUnref_801B9B30[0x88];
-extern struct ObjGroup *gGdLightGroup;  // ObjGroup* of ObjLights
+extern struct ObjGroup *gGdLightGroup; // ObjGroup* of ObjLights
 
 // functions
 void draw_light(struct ObjLight *light);

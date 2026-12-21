@@ -25,6 +25,8 @@
 #define GROUND_TWIRL_FRAMES 12       // Normal twirl duration.
 #define GROUND_TWIRL_ACTIVE_FRAMES 5 // Initial enemy-hit window.
 #define GROUND_TWIRL_CANCEL_FRAMES 5 // Final recovery frames open to jump, attack, crouch, or walking.
+#define GROUND_TWIRL_ENTRY_BUFFER_FRAMES 6  // Queued L press lifetime in gameplay updates.
+#define GROUND_TWIRL_CANCEL_BUFFER_FRAMES 6 // Recovery A/B/Z press lifetime in gameplay updates.
 #define GROUND_TWIRL_WALL_CANCEL_FRAMES 7
 #define GROUND_TWIRL_WALL_WALK_CANCEL_FRAMES 5
 #define GROUND_TWIRL_STUN_MIN_FRAMES 6    // Ground stun at zero Mario speed.
@@ -41,9 +43,8 @@
 #define GROUND_TWIRL_LAUNCH_FRAMES 30        // Initial airborne timer; flight continues until landing.
 #define METAL_ENEMY_CONTACT_TIMEOUT 15       // Updates after the first passive Metal hit.
 
-#define HE_THICC_GROUND_POUND_RADIUS 800.0f
-#define HE_THICC_GROUND_POUND_HEIGHT 200.0f
-#define HE_THICC_GROUND_POUND_STUN_FRAMES 60
+#define NEW_BROTHER_GROUND_POUND_RADIUS 800.0f
+#define NEW_BROTHER_GROUND_POUND_STUN_FRAMES 60
 
 #define GROUND_TWIRL_WALL_SLOW_TURN_FRAMES 12    // Reduced steering after a wall bounce.
 #define GROUND_TWIRL_WALL_TURN_STEP DEGREES(3.3) // Maximum turn per reduced-steering frame.
@@ -148,7 +149,7 @@ s32 mario_try_ground_twirl(struct MarioState *m) {
     }
     mario_ground_twirl_update_cooldown();
     s32 actionGroup = m->action & ACT_GROUP_MASK;
-    if ((m->action & ACT_FLAG_AIR) || m->health < 0x100 || actionGroup == ACT_GROUP_SUBMERGED
+    if ((m->action & ACT_FLAG_AIR) || m->health == 0 || actionGroup == ACT_GROUP_SUBMERGED
         || actionGroup == ACT_GROUP_CUTSCENE || actionGroup == ACT_GROUP_AUTOMATIC) {
         sGroundTwirl.inputQueued = FALSE;
         return FALSE;
@@ -158,7 +159,7 @@ s32 mario_try_ground_twirl(struct MarioState *m) {
         sGroundTwirl.inputQueued--;
     }
     if (m->controller->buttonPressed & L_TRIG) {
-        sGroundTwirl.inputQueued = 6;
+        sGroundTwirl.inputQueued = GROUND_TWIRL_ENTRY_BUFFER_FRAMES;
     }
     if (sGroundTwirl.cooldown > 0 || !sGroundTwirl.inputQueued || (m->input & INPUT_Z_DOWN)) {
         return FALSE;
@@ -181,7 +182,7 @@ s32 mario_try_ground_twirl(struct MarioState *m) {
         default:
             return FALSE;
     }
-    if (m->floor == NULL || m->heldObj != NULL || m->riddenObj != NULL || m->health < 0x100
+    if (m->floor == NULL || m->heldObj != NULL || m->riddenObj != NULL || m->health == 0
         || m->quicksandDepth > 0.0f
         || (m->input
             & (INPUT_OFF_FLOOR | INPUT_STOMPED | INPUT_SQUISHED | INPUT_A_PRESSED
@@ -234,7 +235,7 @@ s32 mario_start_ground_twirl(struct MarioState *m, s32 continuation) {
 }
 
 // Enemy targeting and harmless stun.
-static s32 mario_ground_twirl_is_boo(struct Object *obj) {
+s32 mario_ground_twirl_is_boo(struct Object *obj) {
     const BehaviorScript *behavior = obj->behavior;
     return behavior == segmented_to_virtual(bhvBoo) || behavior == segmented_to_virtual(bhvGhostHuntBoo)
            || behavior == segmented_to_virtual(bhvMerryGoRoundBoo)
@@ -356,6 +357,7 @@ static void mario_launch_stunned_enemy(struct MarioState *m, struct Object *obj,
                  * (GROUND_TWIRL_STUN_MAX_FRAMES - GROUND_TWIRL_STUN_MIN_FRAMES)
                  / GROUND_TWIRL_STUN_MAX_SPEED);
     obj->oGroundTwirlStunTimer = -GROUND_TWIRL_LAUNCH_FRAMES;
+    player_stats_enemy_stunned(obj);
     for (s32 i = 0; i < 3; i++) {
         struct Object *star =
             try_to_spawn_object(0, 1.0f, obj, MODEL_GROUND_TWIRL_STUN_STAR, bhvGroundTwirlStunStar);
@@ -403,7 +405,7 @@ void mario_metal_stun_enemy_on_contact(struct MarioState *m, struct Object *obj)
         return;
     }
     if (mario_ground_twirl_is_boo(obj)) {
-        if (obj->oInteractType == INTERACT_BOUNCE_TOP && obj->oAction == 1) {
+        if (obj->oInteractType == INTERACT_BOUNCE_TOP && obj->oAction == BOO_ACT_CHASING_MARIO) {
             obj->oInteractStatus = INT_STATUS_INTERACTED | INT_STATUS_WAS_ATTACKED | ATTACK_FROM_ABOVE;
             if (wingTwirl) {
                 player_stats_twirl_hit(obj);
@@ -427,11 +429,11 @@ void mario_metal_stun_enemy_on_contact(struct MarioState *m, struct Object *obj)
 // One shockwave at actual floor contact, including the underwater down-burst.
 // Reuse harmless stun ownership, native damage/hazard handling and resume hooks.
 void mario_ground_pound_impact(struct MarioState *m) {
-    if (mario_character_palette() != MARIO_PALETTE_HE_THICC) {
+    if (mario_character_palette() != MARIO_PALETTE_NEW_BROTHER) {
         set_camera_shake_from_hit(SHAKE_GROUND_POUND);
         return;
     }
-    set_camera_shake_from_hit(SHAKE_HE_THICC_GROUND_POUND);
+    set_camera_shake_from_hit(SHAKE_NEW_BROTHER_GROUND_POUND);
     mario_twirl_advance_contact_generation();
 
     for (s32 list = 0; list < NUM_OBJ_LISTS; list++) {
@@ -448,19 +450,19 @@ void mario_ground_pound_impact(struct MarioState *m) {
                 || !mario_ground_twirl_is_enemy(obj)
                 || (obj_has_behavior(obj, bhvKoopa)
                     && obj->oKoopaMovementType >= KOOPA_BP_KOOPA_THE_QUICK_BASE)
-                || m->pos[1] + HE_THICC_GROUND_POUND_HEIGHT < enemyBottom
-                || enemyBottom + obj->hitboxHeight < m->pos[1] - HE_THICC_GROUND_POUND_HEIGHT) {
+                || m->pos[1] < enemyBottom || enemyBottom + obj->hitboxHeight < m->pos[1]) {
                 continue;
             }
             f32 dx = obj->oPosX - m->pos[0];
             f32 dz = obj->oPosZ - m->pos[2];
-            if (dx * dx + dz * dz > sqr(HE_THICC_GROUND_POUND_RADIUS)
+            if (dx * dx + dz * dz > sqr(NEW_BROTHER_GROUND_POUND_RADIUS)
                 || mario_wall_between_object(m->pos, obj)) {
                 continue;
             }
             if (mario_ground_twirl_is_boo(obj)) {
                 // Native Boo bounce is harmless and keeps its flight/visibility AI.
-                if (obj->oInteractType == INTERACT_BOUNCE_TOP && obj->oAction == 1) {
+                if (obj->oInteractType == INTERACT_BOUNCE_TOP
+                    && obj->oAction == BOO_ACT_CHASING_MARIO) {
                     obj->oGroundTwirlBooPushSpeed = GROUND_TWIRL_PUSH_BASE_SPEED;
                     obj->oInteractStatus =
                         INT_STATUS_INTERACTED | INT_STATUS_WAS_ATTACKED | ATTACK_FROM_ABOVE;
@@ -470,14 +472,14 @@ void mario_ground_pound_impact(struct MarioState *m) {
             if (obj->oGroundTwirlStunTimer != 0) {
                 // Refresh an existing stun without relaunching or duplicating stars.
                 obj->oGroundTwirlStunDuration =
-                    MAX(obj->oGroundTwirlStunDuration, HE_THICC_GROUND_POUND_STUN_FRAMES);
+                    MAX(obj->oGroundTwirlStunDuration, NEW_BROTHER_GROUND_POUND_STUN_FRAMES);
                 if (obj->oGroundTwirlStunTimer > 0) {
                     obj->oGroundTwirlStunTimer =
-                        MAX(obj->oGroundTwirlStunTimer, HE_THICC_GROUND_POUND_STUN_FRAMES);
+                        MAX(obj->oGroundTwirlStunTimer, NEW_BROTHER_GROUND_POUND_STUN_FRAMES);
                 }
             } else {
                 mario_launch_stunned_enemy(m, obj, 0.0f, sGroundTwirl.id);
-                obj->oGroundTwirlStunDuration = HE_THICC_GROUND_POUND_STUN_FRAMES;
+                obj->oGroundTwirlStunDuration = NEW_BROTHER_GROUND_POUND_STUN_FRAMES;
             }
         }
     }
@@ -487,8 +489,12 @@ void mario_twirl_push_enemies(struct MarioState *m) {
     s32 list;
     struct Object *firstHit = NULL;
     s32 airTwirl = mario_air_twirl_is_active(m);
+    s32 swimRoll = (m->action & ACT_FLAG_SWIMMING) != 0;
     f32 marioSpeed = sqrtf(sqr(m->vel[0]) + sqr(m->vel[2]));
     for (list = 0; list < NUM_OBJ_LISTS; list++) {
+        if (swimRoll && list != OBJ_LIST_GENACTOR) {
+            continue;
+        }
         struct Object *head = (struct Object *) &gObjectLists[list];
         struct Object *obj = (struct Object *) head->header.next;
         for (; obj != head; obj = (struct Object *) obj->header.next) {
@@ -497,6 +503,11 @@ void mario_twirl_push_enemies(struct MarioState *m) {
             f32 dz;
             f32 reach;
             s32 isBoo;
+            if (swimRoll
+                && (!obj_has_behavior(obj, bhvSkeeter) || obj->oGroundTwirlStunTimer != 0
+                    || (obj->oInteractStatus & INT_STATUS_WAS_ATTACKED))) {
+                continue;
+            }
             if (mario_vanish_ignores_hostile_contact(m, obj, obj->oInteractType)) {
                 continue;
             }
@@ -558,7 +569,9 @@ void mario_twirl_push_enemies(struct MarioState *m) {
                 }
                 continue;
             }
-            mario_ground_twirl_reset_cooldown();
+            if (!swimRoll) {
+                mario_ground_twirl_reset_cooldown();
+            }
             player_stats_twirl_hit(obj);
             player_stats_add(PS_ENEMIES_STUNNED_BY_TWIRLS, 1);
             mario_launch_stunned_enemy(m, obj, marioSpeed, sGroundTwirl.id);
@@ -571,7 +584,7 @@ void mario_twirl_push_enemies(struct MarioState *m) {
         queue_rumble_data(5, 80);
         if (airTwirl) {
             mario_air_twirl_rebound_from_stun(m, firstHit);
-        } else {
+        } else if (!swimRoll) {
             mario_ground_twirl_rebound_from_stun(m, firstHit);
         }
     }
@@ -816,7 +829,7 @@ static s32 mario_ground_twirl_handle_wall(struct MarioState *m, s32 slowWallStee
     } else {
         mario_play_wall_bonk_sound(m);
     }
-    m->particleFlags |= PARTICLE_VERTICAL_STAR;
+    m->particleFlags |= PARTICLE_VERTICAL_STAR | PARTICLE_THREE_VERTICAL_STARS;
     player_stats_wall_bonk(m);
     player_stats_twirl_wall_rebound(FALSE);
     queue_rumble_data(5, 40);
@@ -882,7 +895,7 @@ s32 mario_ground_twirl_action(struct MarioState *m) {
     if (pressed != 0) {
         // The latest press wins and remains valid for six gameplay updates.
         sGroundTwirl.bufferedInput = pressed;
-        sGroundTwirl.bufferedInputFrames = 6;
+        sGroundTwirl.bufferedInputFrames = GROUND_TWIRL_CANCEL_BUFFER_FRAMES;
     }
     // L may have started this spin before the next-frame A completes the air-twirl chord.
     s32 jumpTwirlChord = m->airTwirlJumpQueued && m->actionTimer == 1;

@@ -17,8 +17,8 @@ enum ParticlePriority {
     PARTICLE_PRIORITY_REQUIRED,
 };
 
-// Optional spawns reclaim instead of consuming these last free object-pool slots.
-#define PARTICLE_SLOT_RESERVE 30
+// Reclaim eligible particles before spending the last 20 slots on required objects.
+#define PARTICLE_SLOT_RESERVE 20
 // Cap bursts whose full request would leave fewer than this many free slots.
 #define PARTICLE_SOFT_RESERVE 72
 
@@ -27,8 +27,13 @@ void particle_budget_reset(void);
 // Allocator hooks: exactly one notification per successful allocation/free.
 void particle_budget_allocated(struct Object *obj);
 void particle_budget_freed(struct Object *obj);
-// Counts actual free slots; deactivated objects occupy their slots until freed.
+// Optional effects share the same budget across object slots and compact effects.
 s32 particle_budget_free_slots(void);
+u32 particle_budget_allocate_compact_droplet(void);
+void particle_budget_free_compact_droplet(void);
+u32 particle_budget_object_birth_order(const struct Object *obj);
+s32 particle_budget_prefer_compact(u32 birthOrder, enum ParticlePriority compactPriority,
+                                   const struct Object *objectVictim);
 enum ParticlePriority particle_budget_priority(const BehaviorScript *behavior);
 // Record only reviewed behavior priorities; REQUIRED uses the behavior's default.
 void particle_budget_init_priority(struct Object *obj, enum ParticlePriority requested);

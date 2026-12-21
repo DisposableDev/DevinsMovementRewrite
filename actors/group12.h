@@ -10,6 +10,9 @@ extern const Gfx bomb_seg6_dl_0605A7F8[];
 extern const Gfx bomb_seg6_dl_0605A830[];
 extern const Gfx bomb_seg6_dl_0605A8A8[];
 extern const Gfx bomb_seg6_dl_0605A9C0[];
+extern const Gfx bowser_mine_spikes_begin_dl[];
+extern const Gfx bowser_mine_spikes_continue_dl[];
+extern const Gfx bowser_mine_spikes_end_dl[];
 
 // bowser
 extern const GeoLayout bowser_geo_0000D8[];
@@ -119,6 +122,10 @@ extern const Gfx impact_ring_seg6_dl_0601EA50[];
 extern const Gfx impact_ring_seg6_dl_0601EA88[];
 extern const Gfx impact_ring_seg6_dl_0601EAC0[];
 
+extern const Gfx bowser_wave_ring_dl[];
+extern const Gfx bowser_wave_light_ring_dl[];
+extern const Gfx bowser_wave_heavy_ring_dl[];
+
 // impact_smoke
 extern const GeoLayout bowser_impact_smoke_geo[];
 extern const Gfx impact_smoke_seg6_dl_06062AA8[];
@@ -136,5 +143,3 @@ extern const Gfx yellow_sphere_seg6_dl_0601F388[];
 extern const Gfx yellow_sphere_seg6_dl_0601F3C0[];
 
 #endif
-
-extern const Gfx bowser_wave_ring_dl[];

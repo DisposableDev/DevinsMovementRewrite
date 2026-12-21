@@ -10,13 +10,13 @@
 #include "game/memory.h"
 
 enum GraphRenderFlags {
-    GRAPH_RENDER_ACTIVE             = (1 << 0), // 0x0001
-    GRAPH_RENDER_CHILDREN_FIRST     = (1 << 1), // 0x0002
-    GRAPH_RENDER_BILLBOARD          = (1 << 2), // 0x0004
-    GRAPH_RENDER_Z_BUFFER           = (1 << 3), // 0x0008
-    GRAPH_RENDER_INVISIBLE          = (1 << 4), // 0x0010
-    GRAPH_RENDER_HAS_ANIMATION      = (1 << 5), // 0x0020
-    GRAPH_RENDER_SILHOUETTE         = (1 << 6), // 0x0040
+    GRAPH_RENDER_ACTIVE = (1 << 0),             // 0x0001
+    GRAPH_RENDER_CHILDREN_FIRST = (1 << 1),     // 0x0002
+    GRAPH_RENDER_BILLBOARD = (1 << 2),          // 0x0004
+    GRAPH_RENDER_Z_BUFFER = (1 << 3),           // 0x0008
+    GRAPH_RENDER_INVISIBLE = (1 << 4),          // 0x0010
+    GRAPH_RENDER_HAS_ANIMATION = (1 << 5),      // 0x0020
+    GRAPH_RENDER_SILHOUETTE = (1 << 6),         // 0x0040
     GRAPH_RENDER_OCCLUDE_SILHOUETTE = (1 << 7), // 0x0080
 };
 
@@ -30,15 +30,18 @@ enum GraphRenderFlags {
 // 0xFF00 when GRAPH_RENDER_FLAGS_SIZE is 8
 #define GRAPH_RENDER_LAYERS_MASK (BITMASK(16 - GRAPH_RENDER_FLAGS_SIZE) << GRAPH_RENDER_FLAGS_SIZE)
 // 0x00FF when GRAPH_RENDER_FLAGS_SIZE is 8
-#define GRAPH_RENDER_FLAGS_MASK  BITMASK(GRAPH_RENDER_FLAGS_SIZE)
+#define GRAPH_RENDER_FLAGS_MASK BITMASK(GRAPH_RENDER_FLAGS_SIZE)
 
 #if GRAPH_RENDER_FLAGS_SIZE == 8
 // Optimize the vanilla values
-#define SET_GRAPH_NODE_LAYER(flags, layer) ((flags) = ((flags) & GRAPH_RENDER_FLAGS_MASK) | ((layer) << GRAPH_RENDER_FLAGS_SIZE))
-#define GET_GRAPH_NODE_LAYER(flags)        (flags >> GRAPH_RENDER_FLAGS_SIZE)
+#define SET_GRAPH_NODE_LAYER(flags, layer)                                                             \
+    ((flags) = ((flags) & GRAPH_RENDER_FLAGS_MASK) | ((layer) << GRAPH_RENDER_FLAGS_SIZE))
+#define GET_GRAPH_NODE_LAYER(flags) (flags >> GRAPH_RENDER_FLAGS_SIZE)
 #else
-#define SET_GRAPH_NODE_LAYER(flags, layer) ((flags) = ((flags) & GRAPH_RENDER_FLAGS_MASK) | (((layer) << GRAPH_RENDER_FLAGS_SIZE) & GRAPH_RENDER_LAYERS_MASK))
-#define GET_GRAPH_NODE_LAYER(flags)        ((flags & GRAPH_RENDER_LAYERS_MASK) >> GRAPH_RENDER_FLAGS_SIZE)
+#define SET_GRAPH_NODE_LAYER(flags, layer)                                                             \
+    ((flags) = ((flags) & GRAPH_RENDER_FLAGS_MASK)                                                     \
+               | (((layer) << GRAPH_RENDER_FLAGS_SIZE) & GRAPH_RENDER_LAYERS_MASK))
+#define GET_GRAPH_NODE_LAYER(flags) ((flags & GRAPH_RENDER_LAYERS_MASK) >> GRAPH_RENDER_FLAGS_SIZE)
 #endif
 
 // The discriminant for different types of geo nodes
@@ -81,7 +84,8 @@ enum GeoContext {
 // The signature for a function stored in a geo node
 // The context argument depends on the callContext:
 // - for GEO_CONTEXT_CREATE it is the AllocOnlyPool from which the node was allocated
-// - for GEO_CONTEXT_RENDER or GEO_CONTEXT_HELD_OBJ it is the top of the float matrix stack with type Mat4
+// - for GEO_CONTEXT_RENDER or GEO_CONTEXT_HELD_OBJ it is the top of the float matrix stack with type
+// Mat4
 // - for GEO_CONTEXT_AREA_* it is the root geo node
 typedef Gfx *(*GraphNodeFunc)(s32 callContext, struct GraphNode *node, void *context);
 
@@ -102,8 +106,8 @@ struct GraphNodeRoot {
     /*0x15*/ s8 unk15; // ?
     /*0x16*/ s16 x;
     /*0x18*/ s16 y;
-    /*0x1A*/ s16 width; // half width, 160
-    /*0x1C*/ s16 height; // half height
+    /*0x1A*/ s16 width;    // half width, 160
+    /*0x1C*/ s16 height;   // half height
     /*0x1E*/ s16 numViews; // number of entries in mystery array
     /*0x20*/ struct GraphNode **views;
 };
@@ -122,22 +126,18 @@ struct GraphNodeOrthoProjection {
  */
 struct GraphNodePerspective {
     /*0x00*/ struct FnGraphNode fnNode;
-    /*0x18*/ f32 fov;   // horizontal field of view in degrees
-    /*0x1C*/ u16 near;  // near clipping plane
-    /*0x1E*/ u16 far;   // far clipping plane
+    /*0x18*/ f32 fov;  // horizontal field of view in degrees
+    /*0x1C*/ u16 near; // near clipping plane
+    /*0x1E*/ u16 far;  // far clipping plane
     /*0x20*/ f32 halfFovHorizontal;
     // Shadow-free decorations also use vertical bounds without enabling the
     // general vertical-culling option for objects whose shadows may be visible.
     /*0x24*/ f32 halfFovVertical;
 };
 
-/** An entry in the master list. It is a linked list of display lists
- *  carrying a transformation matrix.
- */
-struct DisplayListNode {
-    Mtx *transform;
-    void *displayList;
-    struct DisplayListNode *next;
+// Ordinary draws share immutable metadata. Only exceptional draws need
+// their own copy in the frame pool.
+struct DisplayListMetadata {
     u8 blinkAlpha; // Zero selects the layer's normal material/blending.
 #if SILHOUETTE
     u8 cyanSilhouette : 1;
@@ -154,6 +154,16 @@ struct DisplayListNode {
     u8 textureReuseEnvironment;
     u8 blinkOpaque;
 #endif
+};
+
+/** An entry in the master list. It is a linked list of display lists
+ *  carrying a transformation matrix.
+ */
+struct DisplayListNode {
+    Mtx *transform;
+    void *displayList;
+    struct DisplayListNode *next;
+    const struct DisplayListMetadata *metadata;
 };
 #ifdef TARGET_N64
 _Static_assert(sizeof(struct DisplayListNode) == 16, "Draw records must remain 16 bytes");
@@ -315,9 +325,9 @@ struct GraphNodeScale {
  */
 struct GraphNodeShadow {
     /*0x00*/ struct GraphNode node;
-    /*0x14*/ s16 shadowScale; // diameter (when a circle) or side (when a square) of shadow
+    /*0x14*/ s16 shadowScale;   // diameter (when a circle) or side (when a square) of shadow
     /*0x16*/ u8 shadowSolidity; // opacity of shadow, 255 = opaque
-    /*0x17*/ u8 shadowType; // see ShadowType enum in shadow.h
+    /*0x17*/ u8 shadowType;     // see ShadowType enum in shadow.h
 };
 
 /** GraphNode that contains as its sharedChild a group node containing all
@@ -370,10 +380,10 @@ struct GraphNodeCullingRadius {
     // u8 filler[2];
 };
 
-extern struct GraphNodeMasterList  *gCurGraphNodeMasterList;
+extern struct GraphNodeMasterList *gCurGraphNodeMasterList;
 extern struct GraphNodePerspective *gCurGraphNodeCamFrustum;
-extern struct GraphNodeCamera      *gCurGraphNodeCamera;
-extern struct GraphNodeHeldObject  *gCurGraphNodeHeldObject;
+extern struct GraphNodeCamera *gCurGraphNodeCamera;
+extern struct GraphNodeHeldObject *gCurGraphNodeHeldObject;
 extern u16 gAreaUpdateCounter;
 extern Mat4 gCameraTransform;
 
@@ -384,51 +394,102 @@ extern s16 gCurGraphNodeIndex;
 
 void init_scene_graph_node_links(struct GraphNode *graphNode, s32 type);
 
-struct GraphNodeRoot                *init_graph_node_root                (struct AllocOnlyPool *pool, struct GraphNodeRoot                *graphNode, s16 areaIndex, s16 x, s16 y, s16 width, s16 height);
-struct GraphNodeOrthoProjection     *init_graph_node_ortho_projection    (struct AllocOnlyPool *pool, struct GraphNodeOrthoProjection     *graphNode, f32 scale);
-struct GraphNodePerspective         *init_graph_node_perspective         (struct AllocOnlyPool *pool, struct GraphNodePerspective         *graphNode, f32 fov, u16 near, u16 far, GraphNodeFunc nodeFunc);
-struct GraphNodeStart               *init_graph_node_start               (struct AllocOnlyPool *pool, struct GraphNodeStart               *graphNode);
-struct GraphNodeMasterList          *init_graph_node_master_list         (struct AllocOnlyPool *pool, struct GraphNodeMasterList          *graphNode, s16 on);
-struct GraphNodeLevelOfDetail       *init_graph_node_render_range        (struct AllocOnlyPool *pool, struct GraphNodeLevelOfDetail       *graphNode, s16 minDistance, s16 maxDistance);
-struct GraphNodeSwitchCase          *init_graph_node_switch_case         (struct AllocOnlyPool *pool, struct GraphNodeSwitchCase          *graphNode, s16 numCases, s16 selectedCase, GraphNodeFunc nodeFunc, s32 unused);
-struct GraphNodeCamera              *init_graph_node_camera              (struct AllocOnlyPool *pool, struct GraphNodeCamera              *graphNode, f32 *pos, f32 *focus, GraphNodeFunc func, s32 mode);
-struct GraphNodeTranslationRotation *init_graph_node_translation_rotation(struct AllocOnlyPool *pool, struct GraphNodeTranslationRotation *graphNode, s32 drawingLayer, void *displayList, Vec3s translation, Vec3s rotation);
-struct GraphNodeTranslation         *init_graph_node_translation         (struct AllocOnlyPool *pool, struct GraphNodeTranslation         *graphNode, s32 drawingLayer, void *displayList, Vec3s translation);
-struct GraphNodeRotation            *init_graph_node_rotation            (struct AllocOnlyPool *pool, struct GraphNodeRotation            *graphNode, s32 drawingLayer, void *displayList, Vec3s rotation);
-struct GraphNodeScale               *init_graph_node_scale               (struct AllocOnlyPool *pool, struct GraphNodeScale               *graphNode, s32 drawingLayer, void *displayList, f32 scale);
-struct GraphNodeObject              *init_graph_node_object              (struct AllocOnlyPool *pool, struct GraphNodeObject              *graphNode, struct GraphNode *sharedChild, Vec3f pos, Vec3s angle, Vec3f scale);
-struct GraphNodeCullingRadius       *init_graph_node_culling_radius      (struct AllocOnlyPool *pool, struct GraphNodeCullingRadius       *graphNode, s16 radius);
-struct GraphNodeAnimatedPart        *init_graph_node_animated_part       (struct AllocOnlyPool *pool, struct GraphNodeAnimatedPart        *graphNode, s32 drawingLayer, void *displayList, Vec3s translation);
-struct GraphNodeBillboard           *init_graph_node_billboard           (struct AllocOnlyPool *pool, struct GraphNodeBillboard           *graphNode, s32 drawingLayer, void *displayList, Vec3s translation, Vec3s axis, u8 isCylindrical);
-struct GraphNodeDisplayList         *init_graph_node_display_list        (struct AllocOnlyPool *pool, struct GraphNodeDisplayList         *graphNode, s32 drawingLayer, void *displayList);
-struct GraphNodeShadow              *init_graph_node_shadow              (struct AllocOnlyPool *pool, struct GraphNodeShadow              *graphNode, s16 shadowScale, u8 shadowSolidity, u8 shadowType);
-struct GraphNodeObjectParent        *init_graph_node_object_parent       (struct AllocOnlyPool *pool, struct GraphNodeObjectParent        *graphNode, struct GraphNode *sharedChild);
-struct GraphNodeGenerated           *init_graph_node_generated           (struct AllocOnlyPool *pool, struct GraphNodeGenerated           *graphNode, GraphNodeFunc gfxFunc, s32 parameter);
-struct GraphNodeBackground          *init_graph_node_background          (struct AllocOnlyPool *pool, struct GraphNodeBackground          *graphNode, u16 background, GraphNodeFunc backgroundFunc, s32 zero);
-struct GraphNodeHeldObject          *init_graph_node_held_object         (struct AllocOnlyPool *pool, struct GraphNodeHeldObject          *graphNode, struct Object *objNode, Vec3s translation, GraphNodeFunc nodeFunc, s32 playerIndex);
+struct GraphNodeRoot *init_graph_node_root(struct AllocOnlyPool *pool, struct GraphNodeRoot *graphNode,
+                                           s16 areaIndex, s16 x, s16 y, s16 width, s16 height);
+struct GraphNodeOrthoProjection *
+init_graph_node_ortho_projection(struct AllocOnlyPool *pool, struct GraphNodeOrthoProjection *graphNode,
+                                 f32 scale);
+struct GraphNodePerspective *init_graph_node_perspective(struct AllocOnlyPool *pool,
+                                                         struct GraphNodePerspective *graphNode,
+                                                         f32 fov, u16 near, u16 far,
+                                                         GraphNodeFunc nodeFunc);
+struct GraphNodeStart *init_graph_node_start(struct AllocOnlyPool *pool,
+                                             struct GraphNodeStart *graphNode);
+struct GraphNodeMasterList *init_graph_node_master_list(struct AllocOnlyPool *pool,
+                                                        struct GraphNodeMasterList *graphNode, s16 on);
+struct GraphNodeLevelOfDetail *init_graph_node_render_range(struct AllocOnlyPool *pool,
+                                                            struct GraphNodeLevelOfDetail *graphNode,
+                                                            s16 minDistance, s16 maxDistance);
+struct GraphNodeSwitchCase *init_graph_node_switch_case(struct AllocOnlyPool *pool,
+                                                        struct GraphNodeSwitchCase *graphNode,
+                                                        s16 numCases, s16 selectedCase,
+                                                        GraphNodeFunc nodeFunc, s32 unused);
+struct GraphNodeCamera *init_graph_node_camera(struct AllocOnlyPool *pool,
+                                               struct GraphNodeCamera *graphNode, f32 *pos, f32 *focus,
+                                               GraphNodeFunc func, s32 mode);
+struct GraphNodeTranslationRotation *
+init_graph_node_translation_rotation(struct AllocOnlyPool *pool,
+                                     struct GraphNodeTranslationRotation *graphNode, s32 drawingLayer,
+                                     void *displayList, Vec3s translation, Vec3s rotation);
+struct GraphNodeTranslation *init_graph_node_translation(struct AllocOnlyPool *pool,
+                                                         struct GraphNodeTranslation *graphNode,
+                                                         s32 drawingLayer, void *displayList,
+                                                         Vec3s translation);
+struct GraphNodeRotation *init_graph_node_rotation(struct AllocOnlyPool *pool,
+                                                   struct GraphNodeRotation *graphNode,
+                                                   s32 drawingLayer, void *displayList, Vec3s rotation);
+struct GraphNodeScale *init_graph_node_scale(struct AllocOnlyPool *pool,
+                                             struct GraphNodeScale *graphNode, s32 drawingLayer,
+                                             void *displayList, f32 scale);
+struct GraphNodeObject *init_graph_node_object(struct AllocOnlyPool *pool,
+                                               struct GraphNodeObject *graphNode,
+                                               struct GraphNode *sharedChild, Vec3f pos, Vec3s angle,
+                                               Vec3f scale);
+struct GraphNodeCullingRadius *init_graph_node_culling_radius(struct AllocOnlyPool *pool,
+                                                              struct GraphNodeCullingRadius *graphNode,
+                                                              s16 radius);
+struct GraphNodeAnimatedPart *init_graph_node_animated_part(struct AllocOnlyPool *pool,
+                                                            struct GraphNodeAnimatedPart *graphNode,
+                                                            s32 drawingLayer, void *displayList,
+                                                            Vec3s translation);
+struct GraphNodeBillboard *init_graph_node_billboard(struct AllocOnlyPool *pool,
+                                                     struct GraphNodeBillboard *graphNode,
+                                                     s32 drawingLayer, void *displayList,
+                                                     Vec3s translation, Vec3s axis, u8 isCylindrical);
+struct GraphNodeDisplayList *init_graph_node_display_list(struct AllocOnlyPool *pool,
+                                                          struct GraphNodeDisplayList *graphNode,
+                                                          s32 drawingLayer, void *displayList);
+struct GraphNodeShadow *init_graph_node_shadow(struct AllocOnlyPool *pool,
+                                               struct GraphNodeShadow *graphNode, s16 shadowScale,
+                                               u8 shadowSolidity, u8 shadowType);
+struct GraphNodeObjectParent *init_graph_node_object_parent(struct AllocOnlyPool *pool,
+                                                            struct GraphNodeObjectParent *graphNode,
+                                                            struct GraphNode *sharedChild);
+struct GraphNodeGenerated *init_graph_node_generated(struct AllocOnlyPool *pool,
+                                                     struct GraphNodeGenerated *graphNode,
+                                                     GraphNodeFunc gfxFunc, s32 parameter);
+struct GraphNodeBackground *init_graph_node_background(struct AllocOnlyPool *pool,
+                                                       struct GraphNodeBackground *graphNode,
+                                                       u16 background, GraphNodeFunc backgroundFunc,
+                                                       s32 zero);
+struct GraphNodeHeldObject *init_graph_node_held_object(struct AllocOnlyPool *pool,
+                                                        struct GraphNodeHeldObject *graphNode,
+                                                        struct Object *objNode, Vec3s translation,
+                                                        GraphNodeFunc nodeFunc, s32 playerIndex);
 
-struct GraphNode *geo_add_child       (struct GraphNode *parent, struct GraphNode *childNode);
-struct GraphNode *geo_remove_child    (struct GraphNode *graphNode);
+struct GraphNode *geo_add_child(struct GraphNode *parent, struct GraphNode *childNode);
+struct GraphNode *geo_remove_child(struct GraphNode *graphNode);
 struct GraphNode *geo_make_first_child(struct GraphNode *newFirstChild);
 void geo_call_global_function_nodes_helper(struct GraphNode *graphNode, s32 callContext);
-void geo_call_global_function_nodes       (struct GraphNode *graphNode, s32 callContext);
+void geo_call_global_function_nodes(struct GraphNode *graphNode, s32 callContext);
 void geo_reset_object_node(struct GraphNodeObject *graphNode);
 void geo_obj_init(struct GraphNodeObject *graphNode, void *sharedChild, Vec3f pos, Vec3s angle);
 void geo_obj_init_spawninfo(struct GraphNodeObject *graphNode, struct SpawnInfo *spawn);
 void geo_obj_init_animation(struct GraphNodeObject *graphNode, struct Animation **animPtrAddr);
-void geo_obj_init_animation_accel(struct GraphNodeObject *graphNode, struct Animation **animPtrAddr, u32 animAccel);
+void geo_obj_init_animation_accel(struct GraphNodeObject *graphNode, struct Animation **animPtrAddr,
+                                  u32 animAccel);
 
-s32  retrieve_animation_index(s32 frame, u16 **attributes);
+s32 retrieve_animation_index(s32 frame, u16 **attributes);
 
-s32  geo_update_animation_frame(struct AnimInfo *obj, s32 *accelAssist);
+s32 geo_update_animation_frame(struct AnimInfo *obj, s32 *accelAssist);
 void geo_retreive_animation_translation(struct GraphNodeObject *obj, Vec3f position);
 
 struct GraphNodeRoot *geo_find_root(struct GraphNode *graphNode);
 
 // graph_node_manager
 s16 *read_vec3s_to_vec3f(Vec3f dst, s16 *src);
-s16 *read_vec3s(         Vec3s dst, s16 *src);
-s16 *read_vec3s_angle(   Vec3s dst, s16 *src);
+s16 *read_vec3s(Vec3s dst, s16 *src);
+s16 *read_vec3s_angle(Vec3s dst, s16 *src);
 void register_scene_graph_node(struct GraphNode *graphNode);
 
 #endif // GRAPH_NODE_H

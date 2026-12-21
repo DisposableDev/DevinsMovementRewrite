@@ -53,7 +53,8 @@ static void fish_spawner_act_spawn(void) {
     // Spawn and animate the schoolQuantity of fish if Mario enters render distance
     // or if the stage is fully submerged like Secret Aquarium.
     // Fish moves randomly within a range of 700.0f.
-    if (o->oDistanceToMario < minDistToMario || (o->oBehParams2ndByte & FISH_BP_FLAG_IN_FULL_WATER_LEVEL)) {
+    if (o->oDistanceToMario < minDistToMario
+        || (o->oBehParams2ndByte & FISH_BP_FLAG_IN_FULL_WATER_LEVEL)) {
         struct Object *fishObject;
         for (i = 0; i < schoolQuantity; i++) {
             fishObject = spawn_object(o, model, bhvFish);
@@ -105,9 +106,9 @@ static void fish_vertical_roam(s32 speed) {
         }
         o->oPosY = approach_f32_symmetric(o->oPosY, o->oFishGoalY, speed);
 
-    // Allow the fish to roam vertically if within range of the fish spawner.
+        // Allow the fish to roam vertically if within range of the fish spawner.
     } else if (((parentY - 100.0f - o->oFishDepthDistance) < o->oPosY)
-            && (o->oPosY < (parentY + 1000.0f + o->oFishDepthDistance))) {
+               && (o->oPosY < (parentY + 1000.0f + o->oFishDepthDistance))) {
         o->oPosY = approach_f32_symmetric(o->oPosY, o->oFishGoalY, speed);
     }
 }
@@ -128,7 +129,8 @@ static void fish_act_roam(void) {
     // Initializes some variables when the fish first begins roaming.
     if (o->oTimer == 0) {
         o->oForwardVel = random_float() * 2 + 3.0f;
-        o->oFishHeightOffset = random_float()
+        o->oFishHeightOffset =
+            random_float()
             * ((o->oBehParams2ndByte & FISH_BP_FLAG_IN_FULL_WATER_LEVEL) ? 700.0f : 100.0f);
         o->oFishRoamDistance = random_float() * 500 + 200.0f;
     }
@@ -145,7 +147,7 @@ static void fish_act_roam(void) {
             fish_vertical_roam(4);
         }
 
-    // Don't let the fish leave the water vertically.
+        // Don't let the fish leave the water vertically.
     } else {
         o->oPosY = o->oFishWaterLevel - 50.0f;
         if (fishY > 300.0f) {
@@ -199,7 +201,7 @@ static void fish_act_flee(void) {
             fish_vertical_roam(4);
         }
 
-    // Don't let the fish leave the water vertically.
+        // Don't let the fish leave the water vertically.
     } else {
         // Don't let the fish leave the water vertically.
         o->oPosY = o->oFishWaterLevel - 50.0f;
@@ -219,7 +221,7 @@ static void fish_act_flee(void) {
  */
 static void fish_act_init(void) {
     cur_obj_init_animation_with_accel_and_sound(0, 1.0f);
-    o->header.gfx.animInfo.animFrame = (s16)(random_float() * 28.0f);
+    o->header.gfx.animInfo.animFrame = (s16) (random_float() * 28.0f);
     o->oFishDepthDistance = random_float() * 300.0f;
     cur_obj_scale(random_float() * 0.4f + 0.8f);
     o->oAction = FISH_ACT_ROAM;

@@ -54,8 +54,8 @@ u32 collision_mesh_storage_size(const TerrainData *data, u32 wordCount, u32 stri
 // Storage is eight-byte aligned. Returns TRUE on success; FALSE clears mesh.
 s32 collision_mesh_build(struct CollisionMesh *mesh, const TerrainData *data, u32 wordCount, u32 stride,
                          void *storage, u32 storageBytes);
-// Copies the effective affine transform, including scale. A singular transform
-// disables the instance rather than leaving an older pose queryable.
+// Copies the effective affine transform, including scale. Singular, nonfinite or
+// unrepresentable transforms disable the instance rather than retaining an older pose.
 s32 collision_mesh_instance_update(struct CollisionMeshInstance *instance,
                                    const struct CollisionMesh *mesh, Mat4 transform);
 // Endpoints and hit positions use world units. TRUE writes the nearest hit,

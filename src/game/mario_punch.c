@@ -66,6 +66,20 @@ s32 mario_is_first_punch(struct MarioState *m) {
     }
 }
 
+s32 mario_is_first_punch_grab_active(struct MarioState *m) {
+    if (!mario_is_first_punch(m)) {
+        return FALSE;
+    }
+
+    struct AnimInfo *animInfo = &m->marioObj->header.gfx.animInfo;
+    // Gameplay samples the previous rendered pose. Switching clips primes recovery at -1.
+    if (animInfo->animID == MARIO_ANIM_FIRST_PUNCH_FAST) {
+        return animInfo->animFrame >= -1 && animInfo->animFrame <= 0;
+    }
+    return animInfo->animID == MARIO_ANIM_FIRST_PUNCH && animInfo->animFrame >= 2
+           && animInfo->animFrame <= 4;
+}
+
 static void update_punch_input(struct MarioState *m) {
     if (!(m->input & INPUT_B_DOWN)) {
         sPunchSequence.bReleased = TRUE;
@@ -318,43 +332,27 @@ s32 mario_update_punch_sequence(struct MarioState *m) {
             play_sound(SOUND_MARIO_PUNCH_YAH, m->marioObj->header.gfx.cameraToObject);
             FALL_THROUGH;
         case ACT_ARG_PUNCH_SEQUENCE_FIRST_PUNCH:
-            update_punch_input(m);
+        case ACT_ARG_PUNCH_SEQUENCE_FIRST_PUNCH_FAST:
             mario_set_punch_hit_phase(1);
-            set_mario_animation(m, MARIO_ANIM_FIRST_PUNCH);
-            if (is_anim_past_end(m)) {
-                m->actionArg = ACT_ARG_PUNCH_SEQUENCE_FIRST_PUNCH_FAST;
+            if (m->actionArg == ACT_ARG_PUNCH_SEQUENCE_FIRST_PUNCH_FAST) {
+                set_mario_animation(m, MARIO_ANIM_FIRST_PUNCH_FAST);
             } else {
+                set_mario_animation(m, MARIO_ANIM_FIRST_PUNCH);
                 m->actionArg = ACT_ARG_PUNCH_SEQUENCE_FIRST_PUNCH;
             }
-
-            if (m->marioObj->header.gfx.animInfo.animFrame >= 2) {
+            update_punch_input(m);
+            if (mario_is_first_punch_grab_active(m)) {
                 if (mario_check_object_grab(m)) {
                     return TRUE;
                 }
-
                 m->flags |= MARIO_PUNCHING;
             }
-
             if (m->actionArg == ACT_ARG_PUNCH_SEQUENCE_FIRST_PUNCH_FAST) {
-                m->marioBodyState->punchState = (PUNCH_STATE_TYPE_FIRST_PUNCH | 0x4);
-            }
-            break;
-
-        case ACT_ARG_PUNCH_SEQUENCE_FIRST_PUNCH_FAST:
-            mario_set_punch_hit_phase(1);
-            set_mario_animation(m, MARIO_ANIM_FIRST_PUNCH_FAST);
-            update_punch_input(m);
-
-            if (mario_check_object_grab(m)) {
-                return TRUE;
-            }
-
-            if (m->marioObj->header.gfx.animInfo.animFrame <= 0) {
-                m->flags |= MARIO_PUNCHING;
-            }
-
-            if (update_punch_recovery(m, endAction)) {
-                return TRUE;
+                if (update_punch_recovery(m, endAction)) {
+                    return TRUE;
+                }
+            } else if (is_anim_past_end(m)) {
+                m->actionArg = ACT_ARG_PUNCH_SEQUENCE_FIRST_PUNCH_FAST;
             }
             break;
 

@@ -25,8 +25,12 @@ void bhv_orange_number_loop(void) {
         o->oPosZ = o->oHomeZ + offsetZ;
 
         if (o->oTimer == 35) {
-            struct Object *sparkleObj = spawn_object(o, MODEL_SPARKLES, bhvCoinSparklesSpawner);
-            sparkleObj->oPosY -= 30.0f;
+            struct Object *sparkleObj = try_spawn_particle(o, MODEL_SPARKLES, bhvCoinSparklesSpawner,
+                                                           PARTICLE_PRIORITY_FEEDBACK);
+            if (sparkleObj != NULL) {
+                sparkleObj->bowserArenaOwner = o->bowserArenaOwner;
+                sparkleObj->oPosY -= 30.0f;
+            }
             obj_mark_for_deletion(o);
         }
 #ifdef DIALOG_INDICATOR

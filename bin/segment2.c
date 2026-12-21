@@ -25,176 +25,228 @@ ALIGNED8 static const Texture small_font_vanilla[] = {
 };
 
 const u8 small_font_kerning_default[] = {
-    /*!*/ 4, /*"*/ 5, /*#*/ 0, /*$*/ 0, /*%*/ 8, /*&*/ 8, /*'*/ 2, /*(*/ 5, /*)*/ 5, /***/ 0, /*+*/ 8, /*,*/ 3, /*-*/ 8, /*.*/ 3, /*/*/ 8, /*0*/ 6,
-    /*1*/ 5, /*2*/ 7, /*3*/ 7, /*4*/ 7, /*5*/ 7, /*6*/ 8, /*7*/ 7, /*8*/ 7, /*9*/ 6, /*:*/ 3, /*;*/ 3, /*<*/ 0, /*=*/ 0, /*>*/ 0, /*?*/ 6, /*@*/ 0,
-    /*A*/ 7, /*B*/ 7, /*C*/ 7, /*D*/ 7, /*E*/ 6, /*F*/ 5, /*G*/ 8, /*H*/ 6, /*I*/ 6, /*J*/ 5, /*K*/ 7, /*L*/ 6, /*M*/ 7, /*N*/ 7, /*O*/ 7, /*P*/ 6, 
-    /*Q*/ 8, /*R*/ 6, /*S*/ 7, /*T*/ 7, /*U*/ 7, /*V*/ 7, /*W*/ 8, /*X*/ 7, /*Y*/ 7, /*Z*/ 7, /*[*/ 0, /*\\*/ 0, /*]*/ 0, /*^*/ 8, /*_*/ 0, /*`*/ 0, 
-    /*a*/ 7, /*b*/ 7, /*c*/ 6, /*d*/ 7, /*e*/ 7, /*f*/ 7, /*g*/ 7, /*h*/ 7, /*i*/ 3, /*j*/ 5, /*k*/ 8, /*l*/ 4, /*m*/ 7, /*n*/ 7, /*o*/ 7, /*p*/ 7, 
-    /*q*/ 7, /*r*/ 6, /*s*/ 6, /*t*/ 6, /*u*/ 6, /*v*/ 7, /*w*/ 8, /*x*/ 6, /*y*/ 8, /*z*/ 7, /*{*/ 0, /*|*/ 0, /*}*/ 0, /*~*/ 8, 
+    /*!*/ 4, /*"*/ 5, /*#*/ 0, /*$*/ 0,  /*%*/ 8, /*&*/ 8, /*'*/ 2, /*(*/ 5,
+    /*)*/ 5, /***/ 0, /*+*/ 8, /*,*/ 3,  /*-*/ 8, /*.*/ 3, /*/*/ 8, /*0*/ 6,
+    /*1*/ 5, /*2*/ 7, /*3*/ 7, /*4*/ 7,  /*5*/ 7, /*6*/ 8, /*7*/ 7, /*8*/ 7,
+    /*9*/ 6, /*:*/ 3, /*;*/ 3, /*<*/ 0,  /*=*/0,  /*>*/ 0, /*?*/ 6, /*@*/ 0,
+    /*A*/ 7, /*B*/ 7, /*C*/ 7, /*D*/ 7,  /*E*/ 6, /*F*/ 5, /*G*/ 8, /*H*/ 6,
+    /*I*/ 6, /*J*/ 5, /*K*/ 7, /*L*/ 6,  /*M*/ 7, /*N*/ 7, /*O*/ 7, /*P*/ 6,
+    /*Q*/ 8, /*R*/ 6, /*S*/ 7, /*T*/ 7,  /*U*/ 7, /*V*/ 7, /*W*/ 8, /*X*/ 7,
+    /*Y*/ 7, /*Z*/ 7, /*[*/ 0, /*\\*/ 0, /*]*/ 0, /*^*/ 8, /*_*/ 0, /*`*/ 0,
+    /*a*/ 7, /*b*/ 7, /*c*/ 6, /*d*/ 7,  /*e*/ 7, /*f*/ 7, /*g*/ 7, /*h*/ 7,
+    /*i*/ 3, /*j*/ 5, /*k*/ 8, /*l*/ 4,  /*m*/ 7, /*n*/ 7, /*o*/ 7, /*p*/ 7,
+    /*q*/ 7, /*r*/ 6, /*s*/ 6, /*t*/ 6,  /*u*/ 6, /*v*/ 7, /*w*/ 8, /*x*/ 6,
+    /*y*/ 8, /*z*/ 7, /*{*/ 0, /*|*/ 0,  /*}*/ 0, /*~*/ 8,
 };
 
 const u16 small_font_offsets_default[] = {
-    /*!*/ 0, /*"*/ 8, /*#*/ 16, /*$*/ 24, /*%*/ 32, /*&*/ 40, /*'*/ 48, /*(*/ 56, /*)*/ 64, /***/ 72, /*+*/ 80, /*,*/ 88, /*-*/ 96, /*.*/ 104, /*/*/ 112,
-    /*0*/ 120, /*1*/ 128, /*2*/ 136, /*3*/ 144, /*4*/ 152, /*5*/ 160, /*6*/ 168, /*7*/ 176, /*8*/ 184, /*9*/ 192, /*:*/ 200, /*;*/ 208, /*<*/ 216, /*=*/ 216,
-    /*>*/ 216, /*?*/ 216, /*@*/ 224, /*A*/ 224, /*B*/ 232, /*C*/ 240, /*D*/ 248, /*E*/ 256, /*F*/ 264, /*G*/ 272, /*H*/ 280, /*I*/ 288, /*J*/ 296, /*K*/ 304,
-    /*L*/ 312, /*M*/ 320, /*N*/ 328, /*O*/ 336, /*P*/ 344, /*Q*/ 352, /*R*/ 360, /*S*/ 368, /*T*/ 376, /*U*/ 384, /*V*/ 392, /*W*/ 400, /*X*/ 408, /*Y*/ 416,
-    /*Z*/ 424, /*[*/ 432, /*\*/ 432, /*]*/ 432, /*^*/ 432, /*_*/ 440, /*`*/ 440, /*a*/ 440, /*b*/ 448, /*c*/ 456, /*d*/ 464, /*e*/ 472, /*f*/ 480, /*g*/ 488, 
-    /*h*/ 496, /*i*/ 504, /*j*/ 512, /*k*/ 520, /*l*/ 528, /*m*/ 536, /*n*/ 544, /*o*/ 552, /*p*/ 560, /*q*/ 568, /*r*/ 576, /*s*/ 584, /*t*/ 592, /*u*/ 600, 
-    /*v*/ 608, /*w*/ 616, /*x*/ 624, /*y*/ 632, /*z*/ 640, /*{*/ 648, /*|*/ 648, /*}*/ 648, /*~*/ 648, /*:)*/ 656
+    /*!*/ 0,   /*"*/ 8,   /*#*/ 16,  /*$*/ 24,  /*%*/ 32,  /*&*/ 40,  /*'*/ 48,  /*(*/ 56,
+    /*)*/ 64,  /***/ 72,  /*+*/ 80,  /*,*/ 88,  /*-*/ 96,  /*.*/ 104, /*/*/ 112,
+    /*0*/ 120, /*1*/ 128, /*2*/ 136, /*3*/ 144, /*4*/ 152, /*5*/ 160, /*6*/ 168, /*7*/ 176,
+    /*8*/ 184, /*9*/ 192, /*:*/ 200, /*;*/ 208, /*<*/ 216, /*=*/216,
+    /*>*/ 216, /*?*/ 216, /*@*/ 224, /*A*/ 224, /*B*/ 232, /*C*/ 240, /*D*/ 248, /*E*/ 256,
+    /*F*/ 264, /*G*/ 272, /*H*/ 280, /*I*/ 288, /*J*/ 296, /*K*/ 304,
+    /*L*/ 312, /*M*/ 320, /*N*/ 328, /*O*/ 336, /*P*/ 344, /*Q*/ 352, /*R*/ 360, /*S*/ 368,
+    /*T*/ 376, /*U*/ 384, /*V*/ 392, /*W*/ 400, /*X*/ 408, /*Y*/ 416,
+    /*Z*/ 424, /*[*/ 432, /*\*/ 432, /*]*/ 432, /*^*/ 432, /*_*/ 440, /*`*/ 440, /*a*/ 440,
+    /*b*/ 448, /*c*/ 456, /*d*/ 464, /*e*/ 472, /*f*/ 480, /*g*/ 488,
+    /*h*/ 496, /*i*/ 504, /*j*/ 512, /*k*/ 520, /*l*/ 528, /*m*/ 536, /*n*/ 544, /*o*/ 552,
+    /*p*/ 560, /*q*/ 568, /*r*/ 576, /*s*/ 584, /*t*/ 592, /*u*/ 600,
+    /*v*/ 608, /*w*/ 616, /*x*/ 624, /*y*/ 632, /*z*/ 640, /*{*/ 648, /*|*/ 648, /*}*/ 648,
+    /*~*/ 648, /*:)*/ 656
 };
 
 static const u8 small_font_kerning_outline[] = {
-    /*!*/ 3, /*"*/ 4, /*#*/ 0, /*$*/ 0, /*%*/ 6, /*&*/ 6, /*'*/ 2, /*(*/ 4, /*)*/ 4, /***/ 0, /*+*/ 6, /*,*/ 2, /*-*/ 6, /*.*/ 2, /*/*/ 6, /*0*/ 6,
-    /*1*/ 6, /*2*/ 6, /*3*/ 6, /*4*/ 6, /*5*/ 6, /*6*/ 6, /*7*/ 6, /*8*/ 6, /*9*/ 6, /*:*/ 2, /*;*/ 2, /*<*/ 0, /*=*/ 0, /*>*/ 0, /*?*/ 6, /*@*/ 0, 
-    /*A*/ 6, /*B*/ 6, /*C*/ 6, /*D*/ 6, /*E*/ 6, /*F*/ 6, /*G*/ 6, /*H*/ 6, /*I*/ 5, /*J*/ 7, /*K*/ 6, /*L*/ 6, /*M*/ 6, /*N*/ 6, /*O*/ 6, /*P*/ 6, 
-    /*Q*/ 6, /*R*/ 6, /*S*/ 6, /*T*/ 6, /*U*/ 6, /*V*/ 6, /*W*/ 6, /*X*/ 6, /*Y*/ 6, /*Z*/ 6, /*[*/ 0, /*\\*/ 0, /*]*/ 0, /*^*/ 7, /*_*/ 0, /*`*/ 0,  
-    /*a*/ 5, /*b*/ 5, /*c*/ 5, /*d*/ 5, /*e*/ 5, /*f*/ 5, /*g*/ 5, /*h*/ 5, /*i*/ 2, /*j*/ 6, /*k*/ 4, /*l*/ 2, /*m*/ 5, /*n*/ 5, /*o*/ 5, /*p*/ 5, 
-    /*q*/ 5, /*r*/ 5, /*s*/ 5, /*t*/ 5, /*u*/ 5, /*v*/ 5, /*w*/ 5, /*x*/ 5, /*y*/ 5, /*z*/ 5, /*{*/ 0, /*|*/ 0, /*}*/ 0, /*~*/ 6,   
+    /*!*/ 3, /*"*/ 4, /*#*/ 0, /*$*/ 0,  /*%*/ 6, /*&*/ 6, /*'*/ 2, /*(*/ 4,
+    /*)*/ 4, /***/ 0, /*+*/ 6, /*,*/ 2,  /*-*/ 6, /*.*/ 2, /*/*/ 6, /*0*/ 6,
+    /*1*/ 6, /*2*/ 6, /*3*/ 6, /*4*/ 6,  /*5*/ 6, /*6*/ 6, /*7*/ 6, /*8*/ 6,
+    /*9*/ 6, /*:*/ 2, /*;*/ 2, /*<*/ 0,  /*=*/0,  /*>*/ 0, /*?*/ 6, /*@*/ 0,
+    /*A*/ 6, /*B*/ 6, /*C*/ 6, /*D*/ 6,  /*E*/ 6, /*F*/ 6, /*G*/ 6, /*H*/ 6,
+    /*I*/ 5, /*J*/ 7, /*K*/ 6, /*L*/ 6,  /*M*/ 6, /*N*/ 6, /*O*/ 6, /*P*/ 6,
+    /*Q*/ 6, /*R*/ 6, /*S*/ 6, /*T*/ 6,  /*U*/ 6, /*V*/ 6, /*W*/ 6, /*X*/ 6,
+    /*Y*/ 6, /*Z*/ 6, /*[*/ 0, /*\\*/ 0, /*]*/ 0, /*^*/ 7, /*_*/ 0, /*`*/ 0,
+    /*a*/ 5, /*b*/ 5, /*c*/ 5, /*d*/ 5,  /*e*/ 5, /*f*/ 5, /*g*/ 5, /*h*/ 5,
+    /*i*/ 2, /*j*/ 6, /*k*/ 4, /*l*/ 2,  /*m*/ 5, /*n*/ 5, /*o*/ 5, /*p*/ 5,
+    /*q*/ 5, /*r*/ 5, /*s*/ 5, /*t*/ 5,  /*u*/ 5, /*v*/ 5, /*w*/ 5, /*x*/ 5,
+    /*y*/ 5, /*z*/ 5, /*{*/ 0, /*|*/ 0,  /*}*/ 0, /*~*/ 6,
 };
 
 const u16 small_font_offsets_outline[] = {
-    /*!*/ 0, /*"*/ 8, /*#*/ 16, /*$*/ 24, /*%*/ 32, /*&*/ 40, /*'*/ 48, /*(*/ 56, /*)*/ 64, /***/ 72, /*+*/ 80, /*,*/ 88, /*-*/ 96, /*.*/ 104, /*/*/ 112,
-    /*0*/ 120, /*1*/ 128, /*2*/ 136, /*3*/ 144, /*4*/ 152, /*5*/ 160, /*6*/ 168, /*7*/ 176, /*8*/ 184, /*9*/ 192, /*:*/ 200, /*;*/ 208, /*<*/ 216, /*=*/ 216,
-    /*>*/ 216, /*?*/ 216, /*@*/ 224, /*A*/ 224, /*B*/ 232, /*C*/ 240, /*D*/ 248, /*E*/ 256, /*F*/ 264, /*G*/ 272, /*H*/ 280, /*I*/ 288, /*J*/ 296, /*K*/ 304,
-    /*L*/ 312, /*M*/ 320, /*N*/ 328, /*O*/ 336, /*P*/ 344, /*Q*/ 352, /*R*/ 360, /*S*/ 368, /*T*/ 376, /*U*/ 384, /*V*/ 392, /*W*/ 400, /*X*/ 408, /*Y*/ 416,
-    /*Z*/ 424, /*[*/ 432, /*\*/ 432, /*]*/ 432, /*^*/ 432, /*_*/ 440, /*`*/ 440, /*a*/ 440, /*b*/ 448, /*c*/ 456, /*d*/ 464, /*e*/ 472, /*f*/ 480, /*g*/ 488, 
-    /*h*/ 496, /*i*/ 504, /*j*/ 512, /*k*/ 520, /*l*/ 528, /*m*/ 536, /*n*/ 544, /*o*/ 552, /*p*/ 560, /*q*/ 568, /*r*/ 576, /*s*/ 584, /*t*/ 592, /*u*/ 600, 
-    /*v*/ 608, /*w*/ 616, /*x*/ 624, /*y*/ 632, /*z*/ 640, /*{*/ 648, /*|*/ 648, /*}*/ 648, /*~*/ 648, /*:)*/ 656
+    /*!*/ 0,   /*"*/ 8,   /*#*/ 16,  /*$*/ 24,  /*%*/ 32,  /*&*/ 40,  /*'*/ 48,  /*(*/ 56,
+    /*)*/ 64,  /***/ 72,  /*+*/ 80,  /*,*/ 88,  /*-*/ 96,  /*.*/ 104, /*/*/ 112,
+    /*0*/ 120, /*1*/ 128, /*2*/ 136, /*3*/ 144, /*4*/ 152, /*5*/ 160, /*6*/ 168, /*7*/ 176,
+    /*8*/ 184, /*9*/ 192, /*:*/ 200, /*;*/ 208, /*<*/ 216, /*=*/216,
+    /*>*/ 216, /*?*/ 216, /*@*/ 224, /*A*/ 224, /*B*/ 232, /*C*/ 240, /*D*/ 248, /*E*/ 256,
+    /*F*/ 264, /*G*/ 272, /*H*/ 280, /*I*/ 288, /*J*/ 296, /*K*/ 304,
+    /*L*/ 312, /*M*/ 320, /*N*/ 328, /*O*/ 336, /*P*/ 344, /*Q*/ 352, /*R*/ 360, /*S*/ 368,
+    /*T*/ 376, /*U*/ 384, /*V*/ 392, /*W*/ 400, /*X*/ 408, /*Y*/ 416,
+    /*Z*/ 424, /*[*/ 432, /*\*/ 432, /*]*/ 432, /*^*/ 432, /*_*/ 440, /*`*/ 440, /*a*/ 440,
+    /*b*/ 448, /*c*/ 456, /*d*/ 464, /*e*/ 472, /*f*/ 480, /*g*/ 488,
+    /*h*/ 496, /*i*/ 504, /*j*/ 512, /*k*/ 520, /*l*/ 528, /*m*/ 536, /*n*/ 544, /*o*/ 552,
+    /*p*/ 560, /*q*/ 568, /*r*/ 576, /*s*/ 584, /*t*/ 592, /*u*/ 600,
+    /*v*/ 608, /*w*/ 616, /*x*/ 624, /*y*/ 632, /*z*/ 640, /*{*/ 648, /*|*/ 648, /*}*/ 648,
+    /*~*/ 648, /*:)*/ 656
 };
 
 static const u8 small_font_kerning_plain[] = {
-    /*!*/ 5, /*"*/ 4, /*#*/ 0, /*$*/ 0, /*%*/ 6, /*&*/ 7, /*'*/ 2, /*(*/ 4, /*)*/ 4, /***/ 0, /*+*/ 6, /*,*/ 2, /*-*/ 6, /*.*/ 2, /*/*/ 6, /*0*/ 6,
-    /*1*/ 5, /*2*/ 5, /*3*/ 5, /*4*/ 5, /*5*/ 5, /*6*/ 5, /*7*/ 5, /*8*/ 5, /*9*/ 5, /*:*/ 3, /*;*/ 3, /*<*/ 0, /*=*/ 0, /*>*/ 0, /*?*/ 6, /*@*/ 0, 
-    /*A*/ 6, /*B*/ 6, /*C*/ 6, /*D*/ 6, /*E*/ 6, /*F*/ 6, /*G*/ 6, /*H*/ 6, /*I*/ 4, /*J*/ 6, /*K*/ 6, /*L*/ 6, /*M*/ 7, /*N*/ 7, /*O*/ 6, /*P*/ 6, 
-    /*Q*/ 6, /*R*/ 6, /*S*/ 6, /*T*/ 6, /*U*/ 6, /*V*/ 6, /*W*/ 7, /*X*/ 6, /*Y*/ 6, /*Z*/ 6, /*[*/ 0, /*\\*/ 0, /*]*/ 0, /*^*/ 7, /*_*/ 0, /*`*/ 0,
-    /*a*/ 6, /*b*/ 6, /*c*/ 6, /*d*/ 6, /*e*/ 6, /*f*/ 6, /*g*/ 6, /*h*/ 6, /*i*/ 3, /*j*/ 4, /*k*/ 6, /*l*/ 5, /*m*/ 7, /*n*/ 6, /*o*/ 6, /*p*/ 6, 
-    /*q*/ 6, /*r*/ 6, /*s*/ 6, /*t*/ 6, /*u*/ 6, /*v*/ 6, /*w*/ 7, /*x*/ 6, /*y*/ 6, /*z*/ 6, /*{*/ 0, /*|*/ 0, /*}*/ 0, /*~*/ 7,   
+    /*!*/ 5, /*"*/ 4, /*#*/ 0, /*$*/ 0,  /*%*/ 6, /*&*/ 7, /*'*/ 2, /*(*/ 4,
+    /*)*/ 4, /***/ 0, /*+*/ 6, /*,*/ 2,  /*-*/ 6, /*.*/ 2, /*/*/ 6, /*0*/ 6,
+    /*1*/ 5, /*2*/ 5, /*3*/ 5, /*4*/ 5,  /*5*/ 5, /*6*/ 5, /*7*/ 5, /*8*/ 5,
+    /*9*/ 5, /*:*/ 3, /*;*/ 3, /*<*/ 0,  /*=*/0,  /*>*/ 0, /*?*/ 6, /*@*/ 0,
+    /*A*/ 6, /*B*/ 6, /*C*/ 6, /*D*/ 6,  /*E*/ 6, /*F*/ 6, /*G*/ 6, /*H*/ 6,
+    /*I*/ 4, /*J*/ 6, /*K*/ 6, /*L*/ 6,  /*M*/ 7, /*N*/ 7, /*O*/ 6, /*P*/ 6,
+    /*Q*/ 6, /*R*/ 6, /*S*/ 6, /*T*/ 6,  /*U*/ 6, /*V*/ 6, /*W*/ 7, /*X*/ 6,
+    /*Y*/ 6, /*Z*/ 6, /*[*/ 0, /*\\*/ 0, /*]*/ 0, /*^*/ 7, /*_*/ 0, /*`*/ 0,
+    /*a*/ 6, /*b*/ 6, /*c*/ 6, /*d*/ 6,  /*e*/ 6, /*f*/ 6, /*g*/ 6, /*h*/ 6,
+    /*i*/ 3, /*j*/ 4, /*k*/ 6, /*l*/ 5,  /*m*/ 7, /*n*/ 6, /*o*/ 6, /*p*/ 6,
+    /*q*/ 6, /*r*/ 6, /*s*/ 6, /*t*/ 6,  /*u*/ 6, /*v*/ 6, /*w*/ 7, /*x*/ 6,
+    /*y*/ 6, /*z*/ 6, /*{*/ 0, /*|*/ 0,  /*}*/ 0, /*~*/ 7,
 };
 
 const u16 small_font_offsets_plain[] = {
-    /*!*/ 0, /*"*/ 8, /*#*/ 16, /*$*/ 24, /*%*/ 32, /*&*/ 40, /*'*/ 48, /*(*/ 56, /*)*/ 64, /***/ 72, /*+*/ 80, /*,*/ 88, /*-*/ 96, /*.*/ 104, /*/*/ 112,
-    /*0*/ 120, /*1*/ 128, /*2*/ 136, /*3*/ 144, /*4*/ 152, /*5*/ 160, /*6*/ 168, /*7*/ 176, /*8*/ 184, /*9*/ 192, /*:*/ 200, /*;*/ 208, /*<*/ 216, /*=*/ 216,
-    /*>*/ 216, /*?*/ 216, /*@*/ 224, /*A*/ 224, /*B*/ 232, /*C*/ 240, /*D*/ 248, /*E*/ 256, /*F*/ 264, /*G*/ 272, /*H*/ 280, /*I*/ 288, /*J*/ 296, /*K*/ 304,
-    /*L*/ 312, /*M*/ 320, /*N*/ 328, /*O*/ 336, /*P*/ 344, /*Q*/ 352, /*R*/ 360, /*S*/ 368, /*T*/ 376, /*U*/ 384, /*V*/ 392, /*W*/ 400, /*X*/ 408, /*Y*/ 416,
-    /*Z*/ 424, /*[*/ 432, /*\*/ 432, /*]*/ 432, /*^*/ 432, /*_*/ 440, /*`*/ 440, /*a*/ 440, /*b*/ 448, /*c*/ 456, /*d*/ 464, /*e*/ 472, /*f*/ 480, /*g*/ 488, 
-    /*h*/ 496, /*i*/ 504, /*j*/ 512, /*k*/ 520, /*l*/ 528, /*m*/ 536, /*n*/ 544, /*o*/ 552, /*p*/ 560, /*q*/ 568, /*r*/ 576, /*s*/ 584, /*t*/ 592, /*u*/ 600, 
-    /*v*/ 608, /*w*/ 616, /*x*/ 624, /*y*/ 632, /*z*/ 640, /*{*/ 648, /*|*/ 648, /*}*/ 648, /*~*/ 648, /*:)*/ 656
+    /*!*/ 0,   /*"*/ 8,   /*#*/ 16,  /*$*/ 24,  /*%*/ 32,  /*&*/ 40,  /*'*/ 48,  /*(*/ 56,
+    /*)*/ 64,  /***/ 72,  /*+*/ 80,  /*,*/ 88,  /*-*/ 96,  /*.*/ 104, /*/*/ 112,
+    /*0*/ 120, /*1*/ 128, /*2*/ 136, /*3*/ 144, /*4*/ 152, /*5*/ 160, /*6*/ 168, /*7*/ 176,
+    /*8*/ 184, /*9*/ 192, /*:*/ 200, /*;*/ 208, /*<*/ 216, /*=*/216,
+    /*>*/ 216, /*?*/ 216, /*@*/ 224, /*A*/ 224, /*B*/ 232, /*C*/ 240, /*D*/ 248, /*E*/ 256,
+    /*F*/ 264, /*G*/ 272, /*H*/ 280, /*I*/ 288, /*J*/ 296, /*K*/ 304,
+    /*L*/ 312, /*M*/ 320, /*N*/ 328, /*O*/ 336, /*P*/ 344, /*Q*/ 352, /*R*/ 360, /*S*/ 368,
+    /*T*/ 376, /*U*/ 384, /*V*/ 392, /*W*/ 400, /*X*/ 408, /*Y*/ 416,
+    /*Z*/ 424, /*[*/ 432, /*\*/ 432, /*]*/ 432, /*^*/ 432, /*_*/ 440, /*`*/ 440, /*a*/ 440,
+    /*b*/ 448, /*c*/ 456, /*d*/ 464, /*e*/ 472, /*f*/ 480, /*g*/ 488,
+    /*h*/ 496, /*i*/ 504, /*j*/ 512, /*k*/ 520, /*l*/ 528, /*m*/ 536, /*n*/ 544, /*o*/ 552,
+    /*p*/ 560, /*q*/ 568, /*r*/ 576, /*s*/ 584, /*t*/ 592, /*u*/ 600,
+    /*v*/ 608, /*w*/ 616, /*x*/ 624, /*y*/ 632, /*z*/ 640, /*{*/ 648, /*|*/ 648, /*}*/ 648,
+    /*~*/ 648, /*:)*/ 656
 };
 
 static const u8 small_font_kerning_vanilla[] = {
-    /*!*/ 4, /*"*/ 4, /*#*/ 0, /*$*/ 0, /*%*/ 6, /*&*/ 7, /*'*/ 3, /*(*/ 4, /*)*/ 4, /***/ 0, /*+*/ 6, /*,*/ 2, /*-*/ 4, /*.*/ 3, /*/*/ 4, /*0*/ 5,
-    /*1*/ 5, /*2*/ 6, /*3*/ 6, /*4*/ 6, /*5*/ 6, /*6*/ 6, /*7*/ 6, /*8*/ 6, /*9*/ 6, /*:*/ 4, /*;*/ 4, /*<*/ 0, /*=*/ 0, /*>*/ 0, /*?*/ 5, /*@*/ 0,  
-    /*A*/ 5, /*B*/ 5, /*C*/ 5, /*D*/ 5, /*E*/ 5, /*F*/ 5, /*G*/ 5, /*H*/ 5, /*I*/ 3, /*J*/ 5, /*K*/ 5, /*L*/ 5, /*M*/ 7, /*N*/ 7, /*O*/ 6, /*P*/ 5, 
-    /*Q*/ 6, /*R*/ 5, /*S*/ 5, /*T*/ 5, /*U*/ 5, /*V*/ 5, /*W*/ 7, /*X*/ 6, /*Y*/ 5, /*Z*/ 5, /*[*/ 0, /*\\*/ 0, /*]*/ 0, /*^*/ 7, /*_*/ 0, /*`*/ 0, 
-    /*a*/ 5, /*b*/ 4, /*c*/ 4, /*d*/ 4, /*e*/ 4, /*f*/ 5, /*g*/ 5, /*h*/ 4, /*i*/ 3, /*j*/ 4, /*k*/ 3, /*l*/ 2, /*m*/ 6, /*n*/ 4, /*o*/ 4, /*p*/ 4, 
-    /*q*/ 5, /*r*/ 4, /*s*/ 4, /*t*/ 4, /*u*/ 4, /*v*/ 4, /*w*/ 7, /*x*/ 5, /*y*/ 4, /*z*/ 5, /*{*/ 0, /*|*/ 0, /*}*/ 0, /*~*/ 6,   
+    /*!*/ 4, /*"*/ 4, /*#*/ 0, /*$*/ 0,  /*%*/ 6, /*&*/ 7, /*'*/ 3, /*(*/ 4,
+    /*)*/ 4, /***/ 0, /*+*/ 6, /*,*/ 2,  /*-*/ 4, /*.*/ 3, /*/*/ 4, /*0*/ 5,
+    /*1*/ 5, /*2*/ 6, /*3*/ 6, /*4*/ 6,  /*5*/ 6, /*6*/ 6, /*7*/ 6, /*8*/ 6,
+    /*9*/ 6, /*:*/ 4, /*;*/ 4, /*<*/ 0,  /*=*/0,  /*>*/ 0, /*?*/ 5, /*@*/ 0,
+    /*A*/ 5, /*B*/ 5, /*C*/ 5, /*D*/ 5,  /*E*/ 5, /*F*/ 5, /*G*/ 5, /*H*/ 5,
+    /*I*/ 3, /*J*/ 5, /*K*/ 5, /*L*/ 5,  /*M*/ 7, /*N*/ 7, /*O*/ 6, /*P*/ 5,
+    /*Q*/ 6, /*R*/ 5, /*S*/ 5, /*T*/ 5,  /*U*/ 5, /*V*/ 5, /*W*/ 7, /*X*/ 6,
+    /*Y*/ 5, /*Z*/ 5, /*[*/ 0, /*\\*/ 0, /*]*/ 0, /*^*/ 7, /*_*/ 0, /*`*/ 0,
+    /*a*/ 5, /*b*/ 4, /*c*/ 4, /*d*/ 4,  /*e*/ 4, /*f*/ 5, /*g*/ 5, /*h*/ 4,
+    /*i*/ 3, /*j*/ 4, /*k*/ 3, /*l*/ 2,  /*m*/ 6, /*n*/ 4, /*o*/ 4, /*p*/ 4,
+    /*q*/ 5, /*r*/ 4, /*s*/ 4, /*t*/ 4,  /*u*/ 4, /*v*/ 4, /*w*/ 7, /*x*/ 5,
+    /*y*/ 4, /*z*/ 5, /*{*/ 0, /*|*/ 0,  /*}*/ 0, /*~*/ 6,
 };
 
 const u16 small_font_offsets_vanilla[] = {
-    /*!*/ 0, /*"*/ 8, /*#*/ 16, /*$*/ 24, /*%*/ 32, /*&*/ 40, /*'*/ 48, /*(*/ 56, /*)*/ 64, /***/ 72, /*+*/ 80, /*,*/ 88, /*-*/ 96, /*.*/ 104, /*/*/ 112,
-    /*0*/ 120, /*1*/ 128, /*2*/ 136, /*3*/ 144, /*4*/ 152, /*5*/ 160, /*6*/ 168, /*7*/ 176, /*8*/ 184, /*9*/ 192, /*:*/ 200, /*;*/ 208, /*<*/ 216, /*=*/ 216,
-    /*>*/ 216, /*?*/ 216, /*@*/ 224, /*A*/ 224, /*B*/ 232, /*C*/ 240, /*D*/ 248, /*E*/ 256, /*F*/ 264, /*G*/ 272, /*H*/ 280, /*I*/ 288, /*J*/ 296, /*K*/ 304,
-    /*L*/ 312, /*M*/ 320, /*N*/ 328, /*O*/ 336, /*P*/ 344, /*Q*/ 352, /*R*/ 360, /*S*/ 368, /*T*/ 376, /*U*/ 384, /*V*/ 392, /*W*/ 400, /*X*/ 408, /*Y*/ 416,
-    /*Z*/ 424, /*[*/ 432, /*\*/ 432, /*]*/ 432, /*^*/ 432, /*_*/ 440, /*`*/ 440, /*a*/ 440, /*b*/ 448, /*c*/ 456, /*d*/ 464, /*e*/ 472, /*f*/ 480, /*g*/ 488, 
-    /*h*/ 496, /*i*/ 504, /*j*/ 512, /*k*/ 520, /*l*/ 528, /*m*/ 536, /*n*/ 544, /*o*/ 552, /*p*/ 560, /*q*/ 568, /*r*/ 576, /*s*/ 584, /*t*/ 592, /*u*/ 600, 
-    /*v*/ 608, /*w*/ 616, /*x*/ 624, /*y*/ 632, /*z*/ 640, /*{*/ 648, /*|*/ 648, /*}*/ 648, /*~*/ 648, /*:)*/ 656
+    /*!*/ 0,   /*"*/ 8,   /*#*/ 16,  /*$*/ 24,  /*%*/ 32,  /*&*/ 40,  /*'*/ 48,  /*(*/ 56,
+    /*)*/ 64,  /***/ 72,  /*+*/ 80,  /*,*/ 88,  /*-*/ 96,  /*.*/ 104, /*/*/ 112,
+    /*0*/ 120, /*1*/ 128, /*2*/ 136, /*3*/ 144, /*4*/ 152, /*5*/ 160, /*6*/ 168, /*7*/ 176,
+    /*8*/ 184, /*9*/ 192, /*:*/ 200, /*;*/ 208, /*<*/ 216, /*=*/216,
+    /*>*/ 216, /*?*/ 216, /*@*/ 224, /*A*/ 224, /*B*/ 232, /*C*/ 240, /*D*/ 248, /*E*/ 256,
+    /*F*/ 264, /*G*/ 272, /*H*/ 280, /*I*/ 288, /*J*/ 296, /*K*/ 304,
+    /*L*/ 312, /*M*/ 320, /*N*/ 328, /*O*/ 336, /*P*/ 344, /*Q*/ 352, /*R*/ 360, /*S*/ 368,
+    /*T*/ 376, /*U*/ 384, /*V*/ 392, /*W*/ 400, /*X*/ 408, /*Y*/ 416,
+    /*Z*/ 424, /*[*/ 432, /*\*/ 432, /*]*/ 432, /*^*/ 432, /*_*/ 440, /*`*/ 440, /*a*/ 440,
+    /*b*/ 448, /*c*/ 456, /*d*/ 464, /*e*/ 472, /*f*/ 480, /*g*/ 488,
+    /*h*/ 496, /*i*/ 504, /*j*/ 512, /*k*/ 520, /*l*/ 528, /*m*/ 536, /*n*/ 544, /*o*/ 552,
+    /*p*/ 560, /*q*/ 568, /*r*/ 576, /*s*/ 584, /*t*/ 592, /*u*/ 600,
+    /*v*/ 608, /*w*/ 616, /*x*/ 624, /*y*/ 632, /*z*/ 640, /*{*/ 648, /*|*/ 648, /*}*/ 648,
+    /*~*/ 648, /*:)*/ 656
 };
 
-const struct PPTextFont sPPFont_default = {
-    small_font_default,
-    small_font_kerning_default,
-    small_font_offsets_default,
-    NULL,
-    G_IM_FMT_I, G_IM_SIZ_4b,
-    672, 12,
-    8, 12
-};
+const struct PPTextFont sPPFont_default = { small_font_default,
+                                            small_font_kerning_default,
+                                            small_font_offsets_default,
+                                            NULL,
+                                            G_IM_FMT_I,
+                                            G_IM_SIZ_4b,
+                                            672,
+                                            12,
+                                            8,
+                                            12 };
 
-const struct PPTextFont sPPFont_outline = {
-    small_font_outline,
-    small_font_kerning_outline,
-    small_font_offsets_outline,
-    NULL,
-    G_IM_FMT_IA, G_IM_SIZ_4b,
-    672, 12,
-    8, 12
-};
+const struct PPTextFont sPPFont_outline = { small_font_outline,
+                                            small_font_kerning_outline,
+                                            small_font_offsets_outline,
+                                            NULL,
+                                            G_IM_FMT_IA,
+                                            G_IM_SIZ_4b,
+                                            672,
+                                            12,
+                                            8,
+                                            12 };
 
-const struct PPTextFont sPPFont_plain = {
-    small_font_plain,
-    small_font_kerning_plain,
-    small_font_offsets_plain,
-    NULL,
-    G_IM_FMT_I, G_IM_SIZ_4b,
-    672, 12,
-    8, 12
-};
+const struct PPTextFont sPPFont_plain = { small_font_plain,
+                                          small_font_kerning_plain,
+                                          small_font_offsets_plain,
+                                          NULL,
+                                          G_IM_FMT_I,
+                                          G_IM_SIZ_4b,
+                                          672,
+                                          12,
+                                          8,
+                                          12 };
 
-const struct PPTextFont sPPFont_vanilla = {
-    small_font_vanilla,
-    small_font_kerning_vanilla,
-    small_font_offsets_vanilla,
-    NULL,
-    G_IM_FMT_I, G_IM_SIZ_4b,
-    672, 12,
-    8, 12
-};
+const struct PPTextFont sPPFont_vanilla = { small_font_vanilla,
+                                            small_font_kerning_vanilla,
+                                            small_font_offsets_vanilla,
+                                            NULL,
+                                            G_IM_FMT_I,
+                                            G_IM_SIZ_4b,
+                                            672,
+                                            12,
+                                            8,
+                                            12 };
 
-const struct PPTextFont *const gPuppyPrintFontTable[] = {
-    &sPPFont_default, &sPPFont_outline, &sPPFont_plain, &sPPFont_vanilla
-};
-
-
-const Texture *const puppyprint_font_lut[] = {
-    small_font_default, small_font_outline, small_font_plain, small_font_vanilla
-};
-
-const u8 *const puppyprint_kerning_lut[][95] = {
-    small_font_kerning_default, small_font_kerning_outline, small_font_kerning_plain, small_font_kerning_vanilla
-};
+const struct PPTextFont *const gPuppyPrintFontTable[] = { &sPPFont_default, &sPPFont_outline,
+                                                          &sPPFont_plain, &sPPFont_vanilla };
 
 #endif
 
-ALIGNED8 static const Texture texture_hud_char_0[] = {
+ALIGNED8 static const Texture sColorDigitPage0[] = {
 #include "textures/segment2/segment2.00000.rgba16.inc.c"
-};
-
-ALIGNED8 static const Texture texture_hud_char_1[] = {
+    ,
 #include "textures/segment2/segment2.00200.rgba16.inc.c"
-};
-
-ALIGNED8 static const Texture texture_hud_char_2[] = {
+    ,
 #include "textures/segment2/segment2.00400.rgba16.inc.c"
-};
-
-ALIGNED8 static const Texture texture_hud_char_3[] = {
+    ,
 #include "textures/segment2/segment2.00600.rgba16.inc.c"
-};
-
-ALIGNED8 static const Texture texture_hud_char_4[] = {
+    ,
 #include "textures/segment2/segment2.00800.rgba16.inc.c"
 };
 
-ALIGNED8 static const Texture texture_hud_char_5[] = {
+const Gfx dl_color_digit_page0[] = {
+    gsDPLoadTextureBlock(sColorDigitPage0, G_IM_FMT_RGBA, G_IM_SIZ_16b, 16, 80, 0, G_TX_CLAMP,
+                         G_TX_CLAMP, 0, 0, 0, 0),
+    gsSPEndDisplayList(),
+};
+
+ALIGNED8 static const Texture sColorDigitPage1[] = {
 #include "textures/segment2/segment2.00A00.rgba16.inc.c"
-};
-
-ALIGNED8 static const Texture texture_hud_char_6[] = {
+    ,
 #include "textures/segment2/segment2.00C00.rgba16.inc.c"
-};
-
-ALIGNED8 static const Texture texture_hud_char_7[] = {
+    ,
 #include "textures/segment2/segment2.00E00.rgba16.inc.c"
-};
-
-ALIGNED8 static const Texture texture_hud_char_8[] = {
+    ,
 #include "textures/segment2/segment2.01000.rgba16.inc.c"
-};
-
-ALIGNED8 static const Texture texture_hud_char_9[] = {
+    ,
 #include "textures/segment2/segment2.01200.rgba16.inc.c"
 };
 
+const Gfx dl_color_digit_page1[] = {
+    gsDPLoadTextureBlock(sColorDigitPage1, G_IM_FMT_RGBA, G_IM_SIZ_16b, 16, 80, 0, G_TX_CLAMP,
+                         G_TX_CLAMP, 0, 0, 0, 0),
+    gsSPEndDisplayList(),
+};
+
+#define texture_hud_char_0 (sColorDigitPage0 + 0)
+#define texture_hud_char_1 (sColorDigitPage0 + 512)
+#define texture_hud_char_2 (sColorDigitPage0 + 1024)
+#define texture_hud_char_3 (sColorDigitPage0 + 1536)
+#define texture_hud_char_4 (sColorDigitPage0 + 2048)
+#define texture_hud_char_5 (sColorDigitPage1 + 0)
+#define texture_hud_char_6 (sColorDigitPage1 + 512)
+#define texture_hud_char_7 (sColorDigitPage1 + 1024)
+#define texture_hud_char_8 (sColorDigitPage1 + 1536)
+#define texture_hud_char_9 (sColorDigitPage1 + 2048)
 ALIGNED8 static const Texture texture_hud_char_A[] = {
 #include "textures/segment2/segment2.01400.rgba16.inc.c"
 };
@@ -231,7 +283,7 @@ ALIGNED8 static const Texture texture_hud_char_I[] = {
 #include "textures/segment2/segment2.02400.rgba16.inc.c"
 };
 
-#if defined(VERSION_JP) || defined(VERSION_SH) || defined(COMPLETE_EN_US_SEGMENT2)
+#if defined(VERSION_JP) || defined(VERSION_SH)
 ALIGNED8 static const Texture texture_hud_char_J[] = {
 #include "textures/segment2/segment2.02600.rgba16.inc.c"
 };
@@ -265,7 +317,7 @@ ALIGNED8 static const Texture texture_hud_char_P[] = {
 #include "textures/segment2/segment2.03200.rgba16.inc.c"
 };
 
-#if defined(VERSION_JP) || defined(VERSION_SH) || defined(COMPLETE_EN_US_SEGMENT2)
+#if defined(VERSION_JP) || defined(VERSION_SH)
 ALIGNED8 static const Texture texture_hud_char_Q[] = {
 #include "textures/segment2/segment2.03400.rgba16.inc.c"
 };
@@ -291,7 +343,7 @@ ALIGNED8 static const Texture texture_hud_char_U[] = {
 #include "textures/segment2/segment2.03C00.rgba16.inc.c"
 };
 
-#if defined(VERSION_JP) || defined(VERSION_EU) || defined(VERSION_SH) || defined(COMPLETE_EN_US_SEGMENT2)
+#if defined(VERSION_JP) || defined(VERSION_EU) || defined(VERSION_SH)
 ALIGNED8 static const Texture texture_hud_char_V[] = {
 #include "textures/segment2/segment2.03E00.rgba16.inc.c"
 };
@@ -305,7 +357,7 @@ ALIGNED8 static const Texture texture_hud_char_W[] = {
 #include "textures/segment2/segment2.04000.rgba16.inc.c"
 };
 
-#if defined(VERSION_JP) || defined(VERSION_SH) || defined(COMPLETE_EN_US_SEGMENT2)
+#if defined(VERSION_JP) || defined(VERSION_SH)
 ALIGNED8 static const Texture texture_hud_char_X[] = {
 #include "textures/segment2/segment2.04200.rgba16.inc.c"
 };
@@ -319,7 +371,7 @@ ALIGNED8 static const Texture texture_hud_char_Y[] = {
 #include "textures/segment2/segment2.04400.rgba16.inc.c"
 };
 
-#if defined(VERSION_JP) || defined(VERSION_EU) || defined(VERSION_SH) || defined(COMPLETE_EN_US_SEGMENT2)
+#if defined(VERSION_JP) || defined(VERSION_EU) || defined(VERSION_SH)
 ALIGNED8 static const Texture texture_hud_char_Z[] = {
 #include "textures/segment2/segment2.04600.rgba16.inc.c"
 };
@@ -337,56 +389,56 @@ ALIGNED8 static const Texture texture_hud_char_double_quote[] = {
 #include "textures/segment2/segment2.04A00.rgba16.inc.c"
 };
 
-#if defined(VERSION_EU) || defined(COMPLETE_EN_US_SEGMENT2)
+#if defined(VERSION_EU)
 ALIGNED8 static const Texture texture_hud_char_umlaut[] = {
-#include "textures/segment2/segment2.umlaut.rgba16.inc.c"// EU ¨
+#include "textures/segment2/segment2.umlaut.rgba16.inc.c" // EU ¨
 };
 #else
 ALIGNED8 static const Texture texture_hud_char_umlaut[] = {
-#include "textures/segment2/segment2.umlaut_us.rgba16.inc.c"// EU ¨
+#include "textures/segment2/segment2.umlaut_us.rgba16.inc.c" // EU ¨
 };
 #endif
 
-#if defined(VERSION_JP) || defined(VERSION_SH) || defined(COMPLETE_EN_US_SEGMENT2)
+#if defined(VERSION_JP) || defined(VERSION_SH)
 ALIGNED8 static const Texture texture_hud_char_exclamation[] = {
-#include "textures/segment2/segment2.04C00.rgba16.inc.c"// JP !
+#include "textures/segment2/segment2.04C00.rgba16.inc.c" // JP !
 };
 
 ALIGNED8 static const Texture texture_hud_char_double_exclamation[] = {
-#include "textures/segment2/segment2.04E00.rgba16.inc.c"// JP !!
+#include "textures/segment2/segment2.04E00.rgba16.inc.c" // JP !!
 };
 
 ALIGNED8 static const Texture texture_hud_char_question[] = {
-#include "textures/segment2/segment2.05000.rgba16.inc.c"// JP ?
+#include "textures/segment2/segment2.05000.rgba16.inc.c" // JP ?
 };
 
 ALIGNED8 static const Texture texture_hud_char_ampersand[] = {
-#include "textures/segment2/segment2.05200.rgba16.inc.c"// JP &
+#include "textures/segment2/segment2.05200.rgba16.inc.c" // JP &
 };
 
 ALIGNED8 static const Texture texture_hud_char_percent[] = {
-#include "textures/segment2/segment2.05400.rgba16.inc.c"// JP %
+#include "textures/segment2/segment2.05400.rgba16.inc.c" // JP %
 };
 #else
 ALIGNED8 static const Texture texture_hud_char_exclamation[] = {
-#include "textures/segment2/segment2.exclamation.rgba16.inc.c"// JP !
+#include "textures/segment2/segment2.exclamation.rgba16.inc.c"        // JP !
 };
 
 ALIGNED8 static const Texture texture_hud_char_double_exclamation[] = {
-#include "textures/segment2/segment2.double_exclamation.rgba16.inc.c"// JP !!
+#include "textures/segment2/segment2.double_exclamation.rgba16.inc.c" // JP !!
 };
 
 ALIGNED8 static const Texture texture_hud_char_question[] = {
-#include "textures/segment2/segment2.question.rgba16.inc.c"// JP ?
-// #include "levels/menu/main_menu_seg7.0A1D0.rgba16.png"
+#include "textures/segment2/segment2.question.rgba16.inc.c"           // JP ?
+    // #include "levels/menu/main_menu_seg7.0A1D0.rgba16.png"
 };
 
 ALIGNED8 static const Texture texture_hud_char_ampersand[] = {
-#include "textures/segment2/segment2.ampersand.rgba16.inc.c"// JP &
+#include "textures/segment2/segment2.ampersand.rgba16.inc.c"          // JP &
 };
 
 ALIGNED8 static const Texture texture_hud_char_percent[] = {
-#include "textures/segment2/segment2.percent.rgba16.inc.c"// JP %
+#include "textures/segment2/segment2.percent.rgba16.inc.c"            // JP %
 };
 #endif
 
@@ -418,7 +470,7 @@ ALIGNED8 static const Texture texture_hud_char_star[] = {
 #include "textures/segment2/segment2.05C00.rgba16.inc.c"
 };
 
-#if defined(VERSION_JP) || defined(VERSION_SH) || defined(COMPLETE_EN_US_SEGMENT2)
+#if defined(VERSION_JP) || defined(VERSION_SH)
 ALIGNED8 static const Texture texture_hud_char_decimal_point[] = {
 #include "textures/segment2/segment2.05E00.rgba16.inc.c"
 };
@@ -1993,48 +2045,143 @@ ALIGNED8 static const Texture texture_font_char_us_button_C_right[] = {
 #endif
 
 ALIGNED8 static const Texture texture_hud_char_camera[] = {
-#include "textures/segment2/segment2.07B50.rgba16.inc.c"
+    0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+    0x00, 0x00, 0x00, 0x00, 0x00, 0x01, 0x02, 0x01, 0x00, 0x01, 0x02, 0x01, 0x00, 0x00, 0x00, 0x00,
+    0x00, 0x00, 0x00, 0x00, 0x01, 0x03, 0x03, 0x04, 0x04, 0x04, 0x03, 0x03, 0x04, 0x00, 0x00, 0x00,
+    0x00, 0x00, 0x00, 0x01, 0x03, 0x01, 0x01, 0x05, 0x03, 0x06, 0x01, 0x07, 0x03, 0x04, 0x00, 0x00,
+    0x00, 0x00, 0x00, 0x03, 0x03, 0x05, 0x08, 0x01, 0x09, 0x01, 0x08, 0x01, 0x03, 0x03, 0x00, 0x00,
+    0x00, 0x00, 0x00, 0x03, 0x03, 0x05, 0x02, 0x02, 0x0A, 0x05, 0x02, 0x02, 0x03, 0x0A, 0x00, 0x00,
+    0x00, 0x00, 0x00, 0x00, 0x03, 0x03, 0x03, 0x03, 0x03, 0x03, 0x03, 0x03, 0x0B, 0x00, 0x00, 0x00,
+    0x00, 0x01, 0x00, 0x00, 0x00, 0x0C, 0x03, 0x03, 0x03, 0x03, 0x03, 0x0D, 0x00, 0x00, 0x00, 0x00,
+    0x00, 0x02, 0x01, 0x00, 0x01, 0x0E, 0x08, 0x0E, 0x0E, 0x0E, 0x0F, 0x01, 0x04, 0x00, 0x01, 0x00,
+    0x00, 0x10, 0x01, 0x04, 0x03, 0x02, 0x11, 0x01, 0x01, 0x01, 0x01, 0x04, 0x01, 0x12, 0x13, 0x00,
+    0x00, 0x02, 0x01, 0x0E, 0x03, 0x14, 0x15, 0x10, 0x10, 0x10, 0x10, 0x04, 0x12, 0x12, 0x01, 0x00,
+    0x00, 0x02, 0x01, 0x04, 0x03, 0x14, 0x0B, 0x03, 0x03, 0x03, 0x03, 0x03, 0x03, 0x00, 0x0C, 0x00,
+    0x00, 0x01, 0x03, 0x03, 0x03, 0x14, 0x0B, 0x03, 0x03, 0x0A, 0x0D, 0x0C, 0x03, 0x00, 0x00, 0x00,
+    0x00, 0x03, 0x03, 0x00, 0x03, 0x03, 0x14, 0x01, 0x01, 0x05, 0x16, 0x04, 0x03, 0x00, 0x00, 0x00,
+    0x00, 0x03, 0x00, 0x00, 0x05, 0x03, 0x03, 0x03, 0x03, 0x03, 0x03, 0x03, 0x00, 0x00, 0x00, 0x00,
+    0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
 };
 
 ALIGNED8 static const Texture texture_hud_char_lakitu[] = {
-#include "textures/segment2/segment2.07D50.rgba16.inc.c"
+    0x17, 0x17, 0x17, 0x17, 0x17, 0x17, 0x17, 0x17, 0x18, 0x18, 0x17, 0x17, 0x19, 0x1A, 0x17, 0x17,
+    0x17, 0x17, 0x17, 0x17, 0x17, 0x17, 0x17, 0x17, 0x1B, 0x1C, 0x1D, 0x18, 0x17, 0x17, 0x17, 0x17,
+    0x17, 0x17, 0x17, 0x17, 0x17, 0x17, 0x1E, 0x1F, 0x20, 0x21, 0x22, 0x23, 0x17, 0x17, 0x17, 0x17,
+    0x17, 0x17, 0x17, 0x24, 0x0D, 0x25, 0x26, 0x27, 0x28, 0x29, 0x2A, 0x2B, 0x2C, 0x17, 0x17, 0x17,
+    0x17, 0x17, 0x2D, 0x2E, 0x2F, 0x30, 0x31, 0x32, 0x32, 0x13, 0x33, 0x34, 0x2C, 0x35, 0x17, 0x17,
+    0x17, 0x17, 0x36, 0x37, 0x38, 0x39, 0x3A, 0x32, 0x32, 0x32, 0x0B, 0x3B, 0x3C, 0x3C, 0x17, 0x17,
+    0x17, 0x17, 0x3D, 0x3E, 0x39, 0x3F, 0x02, 0x32, 0x32, 0x40, 0x0B, 0x41, 0x42, 0x0A, 0x43, 0x17,
+    0x17, 0x17, 0x44, 0x45, 0x46, 0x47, 0x15, 0x32, 0x32, 0x48, 0x49, 0x4A, 0x4B, 0x4C, 0x4C, 0x17,
+    0x17, 0x17, 0x4D, 0x4E, 0x4F, 0x50, 0x51, 0x13, 0x14, 0x42, 0x52, 0x53, 0x54, 0x55, 0x56, 0x17,
+    0x17, 0x57, 0x1B, 0x58, 0x59, 0x5A, 0x5B, 0x5C, 0x5C, 0x5D, 0x2C, 0x5E, 0x58, 0x5F, 0x56, 0x17,
+    0x17, 0x2B, 0x22, 0x3C, 0x2B, 0x57, 0x60, 0x61, 0x60, 0x2B, 0x2C, 0x62, 0x63, 0x3C, 0x64, 0x17,
+    0x17, 0x65, 0x5E, 0x66, 0x67, 0x68, 0x2B, 0x2B, 0x69, 0x54, 0x55, 0x35, 0x6A, 0x3B, 0x4A, 0x17,
+    0x17, 0x17, 0x5F, 0x6B, 0x6C, 0x6D, 0x62, 0x6E, 0x63, 0x35, 0x6F, 0x70, 0x64, 0x4A, 0x4A, 0x17,
+    0x17, 0x17, 0x17, 0x71, 0x72, 0x73, 0x53, 0x53, 0x70, 0x74, 0x75, 0x4B, 0x4C, 0x76, 0x17, 0x17,
+    0x17, 0x17, 0x17, 0x17, 0x71, 0x6F, 0x56, 0x64, 0x64, 0x75, 0x4B, 0x4B, 0x4C, 0x17, 0x17, 0x17,
+    0x17, 0x17, 0x17, 0x17, 0x17, 0x17, 0x64, 0x64, 0x75, 0x1D, 0x4B, 0x17, 0x17, 0x17, 0x17, 0x17,
 };
 
 ALIGNED8 static const Texture texture_hud_char_no_camera[] = {
-#include "textures/segment2/segment2.07F50.rgba16.inc.c"
+    0x77, 0x77, 0x77, 0x78, 0x79, 0x77, 0x77, 0x77, 0x77, 0x77, 0x77, 0x7A, 0x7B, 0x77, 0x77, 0x77,
+    0x77, 0x77, 0x78, 0x7C, 0x7D, 0x7E, 0x77, 0x77, 0x77, 0x77, 0x7F, 0x80, 0x81, 0x7B, 0x77, 0x77,
+    0x77, 0x82, 0x7C, 0x83, 0x84, 0x85, 0x86, 0x77, 0x77, 0x82, 0x87, 0x88, 0x80, 0x81, 0x7B, 0x77,
+    0x78, 0x7C, 0x89, 0x8A, 0x8B, 0x8B, 0x8C, 0x7B, 0x7B, 0x8D, 0x8E, 0x88, 0x88, 0x80, 0x81, 0x77,
+    0x7B, 0x8F, 0x90, 0x8B, 0x8B, 0x91, 0x91, 0x7E, 0x8E, 0x8E, 0x88, 0x88, 0x88, 0x85, 0x92, 0x77,
+    0x77, 0x77, 0x93, 0x85, 0x91, 0x91, 0x91, 0x94, 0x91, 0x88, 0x88, 0x88, 0x80, 0x92, 0x77, 0x77,
+    0x77, 0x77, 0x77, 0x95, 0x85, 0x91, 0x96, 0x97, 0x98, 0x99, 0x88, 0x9A, 0x9B, 0x77, 0x77, 0x77,
+    0x77, 0x77, 0x77, 0x77, 0x95, 0x9C, 0x9D, 0x9E, 0x9F, 0xA0, 0xA1, 0x9B, 0x77, 0x77, 0x77, 0x77,
+    0x77, 0x77, 0x77, 0x77, 0xA2, 0x90, 0xA3, 0xA4, 0xA5, 0xA6, 0xA7, 0xA8, 0x77, 0x77, 0x77, 0x77,
+    0x77, 0x77, 0x77, 0xA9, 0x91, 0x88, 0xAA, 0xAB, 0xAC, 0xA7, 0xAD, 0x88, 0xAE, 0x7B, 0x77, 0x77,
+    0x77, 0x77, 0x8C, 0xAF, 0x88, 0x88, 0x88, 0x80, 0xA7, 0xB0, 0xB1, 0x88, 0x88, 0xB2, 0x7B, 0x77,
+    0x7B, 0xB3, 0x88, 0x88, 0x88, 0x88, 0x88, 0xAD, 0xB4, 0xA1, 0x88, 0x88, 0x88, 0x88, 0xB5, 0x77,
+    0x7B, 0xB4, 0xB6, 0x88, 0x88, 0x88, 0xB7, 0x77, 0x77, 0x7E, 0x88, 0x88, 0x88, 0x81, 0xB8, 0xB9,
+    0x77, 0x77, 0xB4, 0xBA, 0x85, 0xBB, 0x77, 0x77, 0x77, 0x77, 0x8C, 0x88, 0xB1, 0xBC, 0x77, 0x77,
+    0x77, 0x77, 0x77, 0x92, 0x81, 0x9B, 0x77, 0x77, 0x77, 0x77, 0x95, 0xBD, 0xB8, 0x77, 0x77, 0x77,
+    0x77, 0x77, 0x77, 0x77, 0xB9, 0x77, 0x77, 0x77, 0x77, 0x77, 0x77, 0xBE, 0x77, 0x77, 0x77, 0x77,
 };
 
 ALIGNED8 static const Texture texture_hud_char_arrow_up[] = {
-#include "textures/segment2/segment2.08150.rgba16.inc.c"
+    0xBF, 0xBF, 0xBF, 0xBF, 0xBF, 0xBF, 0xBF, 0xBF, 0xBF, 0xBF, 0xBF, 0xBF, 0xBF, 0xBF, 0xBF, 0xBF,
+    0xBF, 0xBF, 0xBF, 0xC0, 0xC1, 0xBF, 0xBF, 0xBF, 0xBF, 0xBF, 0xC0, 0xC2, 0xC2, 0xC1, 0xBF, 0xBF,
+    0xBF, 0xC0, 0xC2, 0xC3, 0xC4, 0xC2, 0xC1, 0xBF, 0xC0, 0xC2, 0xC3, 0xC5, 0xC5, 0xC5, 0xC2, 0xC1,
+    0xC0, 0xC2, 0xC2, 0xC2, 0xC2, 0xC2, 0xC2, 0xC1, 0xC1, 0xC6, 0xC6, 0xC6, 0xC6, 0xC6, 0xC6, 0xC6,
 };
 
 ALIGNED8 static const Texture texture_hud_char_arrow_down[] = {
-#include "textures/segment2/segment2.081D0.rgba16.inc.c"
+    0xC7, 0xC8, 0xC8, 0xC8, 0xC8, 0xC8, 0xC8, 0xC0, 0xC8, 0xC2, 0xC2, 0xC2, 0xC2, 0xC2, 0xC2, 0xC6,
+    0xC9, 0xC2, 0xC4, 0xC3, 0xC3, 0xC4, 0xC2, 0xCA, 0xBF, 0xC9, 0xC2, 0xC5, 0xC5, 0xC2, 0xCA, 0xBF,
+    0xBF, 0xBF, 0xC9, 0xC2, 0xC2, 0xCA, 0xBF, 0xBF, 0xBF, 0xBF, 0xBF, 0xC6, 0xCA, 0xBF, 0xBF, 0xBF,
+    0xBF, 0xBF, 0xBF, 0xBF, 0xBF, 0xBF, 0xBF, 0xBF, 0xBF, 0xBF, 0xBF, 0xBF, 0xBF, 0xBF, 0xBF, 0xBF,
 };
 
 // Main HUD print table 0x02008250-0x02008337
 const Texture *const main_hud_lut[] = {
-    texture_hud_char_0, texture_hud_char_1, texture_hud_char_2, texture_hud_char_3,
-    texture_hud_char_4, texture_hud_char_5, texture_hud_char_6, texture_hud_char_7,
-    texture_hud_char_8, texture_hud_char_9, texture_hud_char_A, texture_hud_char_B,
-    texture_hud_char_C, texture_hud_char_D, texture_hud_char_E, texture_hud_char_F,
-    texture_hud_char_G, texture_hud_char_H, texture_hud_char_I, texture_hud_char_J,
-    texture_hud_char_K, texture_hud_char_L, texture_hud_char_M, texture_hud_char_N,
-    texture_hud_char_O, texture_hud_char_P, texture_hud_char_Q, texture_hud_char_R,
-    texture_hud_char_S, texture_hud_char_T, texture_hud_char_U, texture_hud_char_V,
-    texture_hud_char_W, texture_hud_char_X, texture_hud_char_Y, texture_hud_char_Z,
-    texture_hud_char_exclamation, texture_hud_char_double_exclamation, texture_hud_char_question, texture_hud_char_ampersand,
-    texture_hud_char_percent,                0x0,                0x0,                0x0,
-                   0x0,                0x0,                0x0, texture_hud_char_minus,
-    texture_hud_char_multiply, texture_hud_char_coin, texture_hud_char_red_coin, texture_hud_char_silver_coin,
-    texture_hud_char_mario_head, texture_hud_char_star, texture_hud_char_decimal_point, texture_hud_char_beta_key,
-    texture_hud_char_apostrophe, texture_hud_char_double_quote, texture_hud_char_umlaut,
+    texture_hud_char_0,
+    texture_hud_char_1,
+    texture_hud_char_2,
+    texture_hud_char_3,
+    texture_hud_char_4,
+    texture_hud_char_5,
+    texture_hud_char_6,
+    texture_hud_char_7,
+    texture_hud_char_8,
+    texture_hud_char_9,
+    texture_hud_char_A,
+    texture_hud_char_B,
+    texture_hud_char_C,
+    texture_hud_char_D,
+    texture_hud_char_E,
+    texture_hud_char_F,
+    texture_hud_char_G,
+    texture_hud_char_H,
+    texture_hud_char_I,
+    texture_hud_char_J,
+    texture_hud_char_K,
+    texture_hud_char_L,
+    texture_hud_char_M,
+    texture_hud_char_N,
+    texture_hud_char_O,
+    texture_hud_char_P,
+    texture_hud_char_Q,
+    texture_hud_char_R,
+    texture_hud_char_S,
+    texture_hud_char_T,
+    texture_hud_char_U,
+    texture_hud_char_V,
+    texture_hud_char_W,
+    texture_hud_char_X,
+    texture_hud_char_Y,
+    texture_hud_char_Z,
+    texture_hud_char_exclamation,
+    texture_hud_char_double_exclamation,
+    texture_hud_char_question,
+    texture_hud_char_ampersand,
+    texture_hud_char_percent,
+    0x0,
+    0x0,
+    0x0,
+    0x0,
+    0x0,
+    0x0,
+    texture_hud_char_minus,
+    texture_hud_char_multiply,
+    texture_hud_char_coin,
+    texture_hud_char_red_coin,
+    texture_hud_char_silver_coin,
+    texture_hud_char_mario_head,
+    texture_hud_char_star,
+    texture_hud_char_decimal_point,
+    texture_hud_char_beta_key,
+    texture_hud_char_apostrophe,
+    texture_hud_char_double_quote,
+    texture_hud_char_umlaut,
 };
 
 // Semicolon for emoticons; EF was unused in every region.
 ALIGNED8 static const Texture texture_font_char_semicolon[] = {
 #if defined(VERSION_EU)
-    0x00, 0x60, 0x00, 0x60, 0x20, 0x40, 0x00, 0x00,
+    0x00, 0x00, 0x00, 0x00, 0x60, 0x60, 0x00, 0x00, 0x60, 0x60, 0x20, 0x40, 0x00, 0x00, 0x00, 0x00,
 #elif defined(VERSION_JP) || defined(VERSION_SH)
     0x00, 0x00, 0x00, 0x00, 0x60, 0x60, 0x00, 0x00, 0x60, 0x60, 0x20, 0x40, 0x00, 0x00, 0x00, 0x00,
 #else
@@ -2281,32 +2428,83 @@ const Texture *const main_font_lut[] = {
 
 // credits font LUT 0x02008738-0x020087CB
 const Texture *const main_credits_font_lut[] = {
-                       0x0,                    0x0,                    0x0, texture_credits_char_3,
-    texture_credits_char_4,                    0x0, texture_credits_char_6,                    0x0,
-                       0x0,                    0x0, texture_credits_char_A, texture_credits_char_B,
-    texture_credits_char_C, texture_credits_char_D, texture_credits_char_E, texture_credits_char_F,
-    texture_credits_char_G, texture_credits_char_H, texture_credits_char_I, texture_credits_char_J,
-    texture_credits_char_K, texture_credits_char_L, texture_credits_char_M, texture_credits_char_N,
-    texture_credits_char_O, texture_credits_char_P, texture_credits_char_Q, texture_credits_char_R,
-    texture_credits_char_S, texture_credits_char_T, texture_credits_char_U, texture_credits_char_V,
-    texture_credits_char_W, texture_credits_char_X, texture_credits_char_Y, texture_credits_char_Z,
+    0x0,
+    0x0,
+    0x0,
+    texture_credits_char_3,
+    texture_credits_char_4,
+    0x0,
+    texture_credits_char_6,
+    0x0,
+    0x0,
+    0x0,
+    texture_credits_char_A,
+    texture_credits_char_B,
+    texture_credits_char_C,
+    texture_credits_char_D,
+    texture_credits_char_E,
+    texture_credits_char_F,
+    texture_credits_char_G,
+    texture_credits_char_H,
+    texture_credits_char_I,
+    texture_credits_char_J,
+    texture_credits_char_K,
+    texture_credits_char_L,
+    texture_credits_char_M,
+    texture_credits_char_N,
+    texture_credits_char_O,
+    texture_credits_char_P,
+    texture_credits_char_Q,
+    texture_credits_char_R,
+    texture_credits_char_S,
+    texture_credits_char_T,
+    texture_credits_char_U,
+    texture_credits_char_V,
+    texture_credits_char_W,
+    texture_credits_char_X,
+    texture_credits_char_Y,
+    texture_credits_char_Z,
     texture_credits_char_period,
+};
+
+ALIGNED8 static const u16 sHudCameraPalette[256] = {
+    0x2108, 0x5AD7, 0x739D, 0x0001, 0x4211, 0x5295, 0x5297, 0x5A95, 0xB5AB, 0x0043, 0x0843, 0x1085,
+    0x18C7, 0x2109, 0x8C63, 0x8421, 0xBDEF, 0x6319, 0x0885, 0x94A5, 0x4A53, 0xF7BD, 0x4A51, 0x0842,
+    0x20C3, 0x2903, 0x3145, 0xECC7, 0x7243, 0x6A03, 0x6A05, 0x49C5, 0x6A89, 0xAB89, 0xFD07, 0xF447,
+    0x31CF, 0x28C3, 0x39D1, 0xB5AF, 0xADAD, 0x318D, 0xDC49, 0xFCC7, 0xE407, 0x210B, 0xCEFB, 0x9CE9,
+    0x8465, 0xF7FF, 0xFFFF, 0x41CB, 0xFC87, 0xB305, 0x635D, 0xADB1, 0xCEB7, 0xD6F9, 0xC633, 0x7A05,
+    0xA2C5, 0x9D2D, 0x5AD9, 0x8CA5, 0xEFBD, 0x1883, 0x1043, 0x30C3, 0x94EB, 0xAD29, 0x2107, 0x94A7,
+    0x631B, 0x2083, 0x5983, 0x69C3, 0x61C3, 0x6A8D, 0xFE0B, 0xC385, 0x2905, 0x7BDF, 0x4943, 0x8A85,
+    0xE3C7, 0xC345, 0x9285, 0xFD47, 0xDBC7, 0x92C5, 0xB449, 0xB3C7, 0xC447, 0xDC47, 0xEC07, 0xBB45,
+    0xFD89, 0xFE4D, 0xD385, 0xCB85, 0x7205, 0xD3C5, 0xAA05, 0x8183, 0xA245, 0xFC47, 0xAB05, 0xDAC5,
+    0x7043, 0x68C3, 0xDBC5, 0x9AC5, 0x8A45, 0x8245, 0xDA45, 0xCA85, 0x7A45, 0x7203, 0x6183, 0x4842,
+    0x5842, 0x9106, 0x70C4, 0x5042, 0xD9CD, 0xF2D3, 0x8909, 0x80C7, 0xA98B, 0x7107, 0x6082, 0xFB99,
+    0xDA51, 0xB18B, 0x5882, 0xD1CD, 0xB98B, 0xFB17, 0xD20F, 0xC9CB, 0xA149, 0xC9CD, 0xC18B, 0x894B,
+    0xCA0D, 0xC1CB, 0x4885, 0x68C5, 0xDA0D, 0x5885, 0xE28F, 0xFD0F, 0xDC0D, 0xBA0B, 0xA189, 0x4043,
+    0xC20D, 0xF48F, 0xFE97, 0xD44B, 0x8A89, 0x9949, 0x9107, 0xCB8B, 0xC40B, 0x9B49, 0x5185, 0x40C5,
+    0x5085, 0x9909, 0xB9CB, 0x71C7, 0x4945, 0x48C5, 0x70C7, 0xC1CD, 0x4085, 0x6907, 0x7907, 0xA949,
+    0x50C5, 0x60C7, 0x9149, 0x68C7, 0x1843, 0x4042, 0x8949, 0x8149, 0x2043, 0x58C7, 0x3842, 0x0000,
+    0xCC01, 0xBB41, 0xFFC1, 0xE581, 0xE601, 0xFE41, 0xA201, 0xFD81, 0xE481, 0xC381, 0x8A41, 0x0000,
+    0x0000, 0x0000, 0x0000, 0x0000, 0x0000, 0x0000, 0x0000, 0x0000, 0x0000, 0x0000, 0x0000, 0x0000,
+    0x0000, 0x0000, 0x0000, 0x0000, 0x0000, 0x0000, 0x0000, 0x0000, 0x0000, 0x0000, 0x0000, 0x0000,
+    0x0000, 0x0000, 0x0000, 0x0000, 0x0000, 0x0000, 0x0000, 0x0000, 0x0000, 0x0000, 0x0000, 0x0000,
+    0x0000, 0x0000, 0x0000, 0x0000, 0x0000, 0x0000, 0x0000, 0x0000, 0x0000, 0x0000, 0x0000, 0x0000,
+    0x0000, 0x0000, 0x0000, 0x0000,
+};
+
+const Gfx dl_hud_camera_palette[] = {
+    gsDPSetTextureLUT(G_TT_RGBA16),
+    gsDPLoadTLUT_pal256(sHudCameraPalette),
+    gsSPEndDisplayList(),
 };
 
 // HUD camera table 0x020087CC-0x020087E3
 const Texture *const main_hud_camera_lut[] = {
-    texture_hud_char_camera, texture_hud_char_mario_head, texture_hud_char_lakitu, texture_hud_char_no_camera,
-    texture_hud_char_arrow_up, texture_hud_char_arrow_down,
+    texture_hud_char_camera,    texture_hud_char_mario_head, texture_hud_char_lakitu,
+    texture_hud_char_no_camera, texture_hud_char_arrow_up,   texture_hud_char_arrow_down,
 };
 
-// If you change the language here, the following Makefile rule also needs to
-// change, to generate the right version of define_text.inc.c:
-// $(BUILD_DIR)/bin/segment2.o: $(BUILD_DIR)/text/$(VERSION)/define_text.inc.c
-#if defined(VERSION_JP) || defined(VERSION_SH)
-#include "text/jp/define_text.inc.c"
-#elif defined(VERSION_US)
-#include "text/us/define_text.inc.c"
-#endif
+#include "text/encoded_text.inc.c"
 
 // 0x0200EC60 - 0x0200EC98
 const Gfx dl_hud_img_begin[] = {
@@ -2322,10 +2520,12 @@ const Gfx dl_hud_img_begin[] = {
 
 // 0x0200EC98 - 0x0200ECC8
 const Gfx dl_hud_img_load_tex_block[] = {
-    gsDPSetTile(G_IM_FMT_RGBA, G_IM_SIZ_16b, 0, 0, G_TX_LOADTILE, 0, (G_TX_WRAP | G_TX_NOMIRROR), 4, G_TX_NOLOD, (G_TX_WRAP | G_TX_NOMIRROR), 4, G_TX_NOLOD),
+    gsDPSetTile(G_IM_FMT_RGBA, G_IM_SIZ_16b, 0, 0, G_TX_LOADTILE, 0, (G_TX_WRAP | G_TX_NOMIRROR), 4,
+                G_TX_NOLOD, (G_TX_WRAP | G_TX_NOMIRROR), 4, G_TX_NOLOD),
     gsDPLoadSync(),
     gsDPLoadBlock(G_TX_LOADTILE, 0, 0, ((16 * 16) - 1), CALC_DXT(16, G_IM_SIZ_16b_BYTES)),
-    gsDPSetTile(G_IM_FMT_RGBA, G_IM_SIZ_16b, 4, 0, G_TX_RENDERTILE, 0, (G_TX_WRAP | G_TX_NOMIRROR), 4, G_TX_NOLOD, (G_TX_WRAP | G_TX_NOMIRROR), 4, G_TX_NOLOD),
+    gsDPSetTile(G_IM_FMT_RGBA, G_IM_SIZ_16b, 4, 0, G_TX_RENDERTILE, 0, (G_TX_WRAP | G_TX_NOMIRROR), 4,
+                G_TX_NOLOD, (G_TX_WRAP | G_TX_NOMIRROR), 4, G_TX_NOLOD),
     gsDPSetTileSize(0, 0, 0, ((16 - 1) << G_TEXTURE_IMAGE_FRAC), ((16 - 1) << G_TEXTURE_IMAGE_FRAC)),
     gsSPEndDisplayList(),
 };
@@ -2354,10 +2554,12 @@ const Gfx dl_rgba16_text_begin[] = {
 
 // 0x0200ED38 - 0x0200ED68
 const Gfx dl_rgba16_load_tex_block[] = {
-    gsDPSetTile(G_IM_FMT_RGBA, G_IM_SIZ_16b, 0, 0, G_TX_LOADTILE, 0, (G_TX_WRAP | G_TX_NOMIRROR), 4, G_TX_NOLOD, (G_TX_WRAP | G_TX_NOMIRROR), 4, G_TX_NOLOD),
+    gsDPSetTile(G_IM_FMT_RGBA, G_IM_SIZ_16b, 0, 0, G_TX_LOADTILE, 0, (G_TX_WRAP | G_TX_NOMIRROR), 4,
+                G_TX_NOLOD, (G_TX_WRAP | G_TX_NOMIRROR), 4, G_TX_NOLOD),
     gsDPLoadSync(),
     gsDPLoadBlock(G_TX_LOADTILE, 0, 0, ((16 * 16) - 1), CALC_DXT(16, G_IM_SIZ_16b_BYTES)),
-    gsDPSetTile(G_IM_FMT_RGBA, G_IM_SIZ_16b, 4, 0, G_TX_RENDERTILE, 0, (G_TX_WRAP | G_TX_NOMIRROR), 4, G_TX_NOLOD, (G_TX_WRAP | G_TX_NOMIRROR), 4, G_TX_NOLOD),
+    gsDPSetTile(G_IM_FMT_RGBA, G_IM_SIZ_16b, 4, 0, G_TX_RENDERTILE, 0, (G_TX_WRAP | G_TX_NOMIRROR), 4,
+                G_TX_NOLOD, (G_TX_WRAP | G_TX_NOMIRROR), 4, G_TX_NOLOD),
     gsDPSetTileSize(0, 0, 0, ((16 - 1) << G_TEXTURE_IMAGE_FRAC), ((16 - 1) << G_TEXTURE_IMAGE_FRAC)),
     gsSPEndDisplayList(),
 };
@@ -2393,10 +2595,10 @@ const Gfx dl_shade_screen_end[] = {
 
 // 0x0200EDA8 - 0x0200EDE8
 static const Vtx vertex_text_bg_box[] = {
-    {{{     0,    -80,      0}, 0, {     0,      0}, {0xff, 0xff, 0xff, 0xff}}},
-    {{{   130,    -80,      0}, 0, {     0,      0}, {0xff, 0xff, 0xff, 0xff}}},
-    {{{   130,      0,      0}, 0, {     0,      0}, {0xff, 0xff, 0xff, 0xff}}},
-    {{{     0,      0,      0}, 0, {     0,      0}, {0xff, 0xff, 0xff, 0xff}}},
+    { { { 0, -80, 0 }, 0, { 0, 0 }, { 0xff, 0xff, 0xff, 0xff } } },
+    { { { 130, -80, 0 }, 0, { 0, 0 }, { 0xff, 0xff, 0xff, 0xff } } },
+    { { { 130, 0, 0 }, 0, { 0, 0 }, { 0xff, 0xff, 0xff, 0xff } } },
+    { { { 0, 0, 0 }, 0, { 0, 0 }, { 0xff, 0xff, 0xff, 0xff } } },
 };
 
 // 0x0200EDE8 - 0x0200EE28
@@ -2406,22 +2608,22 @@ const Gfx dl_draw_text_bg_box[] = {
     gsDPSetCombineMode(G_CC_FADE, G_CC_FADE),
     gsDPSetRenderMode(G_RM_XLU_SURF, G_RM_XLU_SURF2),
     gsSPVertex(vertex_text_bg_box, 4, 0),
-    gsSP2Triangles( 0,  1,  2, 0x0,  0,  2,  3, 0x0),
+    gsSP2Triangles(0, 1, 2, 0x0, 0, 2, 3, 0x0),
     gsSPEndDisplayList(),
 };
 
 // 0x0200EE28 - 0x0200EE68
 static const Vtx vertex_ia8_char[] = {
 #if defined(VERSION_JP) || defined(VERSION_SH)
-    {{{     0,      0,      0}, 0, {     0,   1024}, {0xff, 0xff, 0xff, 0xff}}},
-    {{{     8,      0,      0}, 0, {   512,   1024}, {0xff, 0xff, 0xff, 0xff}}},
-    {{{     8,     16,      0}, 0, {   512,      0}, {0xff, 0xff, 0xff, 0xff}}},
-    {{{     0,     16,      0}, 0, {     0,      0}, {0xff, 0xff, 0xff, 0xff}}},
+    { { { 0, 0, 0 }, 0, { 0, 1024 }, { 0xff, 0xff, 0xff, 0xff } } },
+    { { { 8, 0, 0 }, 0, { 512, 1024 }, { 0xff, 0xff, 0xff, 0xff } } },
+    { { { 8, 16, 0 }, 0, { 512, 0 }, { 0xff, 0xff, 0xff, 0xff } } },
+    { { { 0, 16, 0 }, 0, { 0, 0 }, { 0xff, 0xff, 0xff, 0xff } } },
 #else
-    {{{     0,      0,      0}, 0, {     0,    256}, {0xff, 0xff, 0xff, 0xff}}},
-    {{{     8,      0,      0}, 0, {     0,      0}, {0xff, 0xff, 0xff, 0xff}}},
-    {{{     8,     16,      0}, 0, {   512,      0}, {0xff, 0xff, 0xff, 0xff}}},
-    {{{     0,     16,      0}, 0, {   512,    256}, {0xff, 0xff, 0xff, 0xff}}},
+    { { { 0, 0, 0 }, 0, { 0, 256 }, { 0xff, 0xff, 0xff, 0xff } } },
+    { { { 8, 0, 0 }, 0, { 0, 0 }, { 0xff, 0xff, 0xff, 0xff } } },
+    { { { 8, 16, 0 }, 0, { 512, 0 }, { 0xff, 0xff, 0xff, 0xff } } },
+    { { { 0, 16, 0 }, 0, { 512, 256 }, { 0xff, 0xff, 0xff, 0xff } } },
 #endif
 };
 
@@ -2440,13 +2642,16 @@ const Gfx dl_ia_text_begin[] = {
 
 // 0x020073E8 - 0x02007418
 const Gfx dl_ia_text_tex_settings[] = {
-    gsDPSetTile(G_IM_FMT_IA, G_IM_SIZ_16b, 0, 0, G_TX_LOADTILE, 0, G_TX_WRAP | G_TX_NOMIRROR, 3, G_TX_NOLOD, G_TX_WRAP | G_TX_NOMIRROR, 4, G_TX_NOLOD),
+    gsDPSetTile(G_IM_FMT_IA, G_IM_SIZ_16b, 0, 0, G_TX_LOADTILE, 0, G_TX_WRAP | G_TX_NOMIRROR, 3,
+                G_TX_NOLOD, G_TX_WRAP | G_TX_NOMIRROR, 4, G_TX_NOLOD),
     gsDPLoadSync(),
-    gsDPLoadBlock(G_TX_LOADTILE, 0, 0, ((16 * 8 + G_IM_SIZ_4b_INCR) >> G_IM_SIZ_4b_SHIFT) - 1, CALC_DXT(16, G_IM_SIZ_4b_BYTES)),
-    gsDPSetTile(G_IM_FMT_IA, G_IM_SIZ_4b, 1, 0, G_TX_RENDERTILE, 0, G_TX_WRAP | G_TX_NOMIRROR, 3, G_TX_NOLOD, G_TX_WRAP | G_TX_NOMIRROR, 4, G_TX_NOLOD),
+    gsDPLoadBlock(G_TX_LOADTILE, 0, 0, ((16 * 8 + G_IM_SIZ_4b_INCR) >> G_IM_SIZ_4b_SHIFT) - 1,
+                  CALC_DXT(16, G_IM_SIZ_4b_BYTES)),
+    gsDPSetTile(G_IM_FMT_IA, G_IM_SIZ_4b, 1, 0, G_TX_RENDERTILE, 0, G_TX_WRAP | G_TX_NOMIRROR, 3,
+                G_TX_NOLOD, G_TX_WRAP | G_TX_NOMIRROR, 4, G_TX_NOLOD),
     gsDPSetTileSize(0, 0, 0, (16 - 1) << G_TEXTURE_IMAGE_FRAC, (8 - 1) << G_TEXTURE_IMAGE_FRAC),
     gsSPVertex(vertex_ia8_char, 4, 0),
-    gsSP2Triangles( 0,  1,  2, 0x0, 0,  2,  3, 0x0),
+    gsSP2Triangles(0, 1, 2, 0x0, 0, 2, 3, 0x0),
     gsSPEndDisplayList(),
 };
 #elif defined(VERSION_JP) || defined(VERSION_SH)
@@ -2464,13 +2669,15 @@ const Gfx dl_ia_text_begin[] = {
 
 // 0x0200EEA8 - 0x0200EEF0
 const Gfx dl_ia_text_tex_settings[] = {
-    gsDPSetTile(G_IM_FMT_IA, G_IM_SIZ_8b, 0, 0, G_TX_LOADTILE, 0, G_TX_CLAMP, 4, G_TX_NOLOD, G_TX_CLAMP, 3, G_TX_NOLOD),
+    gsDPSetTile(G_IM_FMT_IA, G_IM_SIZ_8b, 0, 0, G_TX_LOADTILE, 0, G_TX_CLAMP, 4, G_TX_NOLOD, G_TX_CLAMP,
+                3, G_TX_NOLOD),
     gsDPLoadSync(),
     gsDPLoadBlock(G_TX_LOADTILE, 0, 0, ((8 * 16) - 1), CALC_DXT(8, G_IM_SIZ_8b_BYTES)),
-    gsDPSetTile(G_IM_FMT_IA, G_IM_SIZ_8b, 1, 0, G_TX_RENDERTILE, 0, G_TX_CLAMP, 4, G_TX_NOLOD, G_TX_CLAMP, 3, G_TX_NOLOD),
+    gsDPSetTile(G_IM_FMT_IA, G_IM_SIZ_8b, 1, 0, G_TX_RENDERTILE, 0, G_TX_CLAMP, 4, G_TX_NOLOD,
+                G_TX_CLAMP, 3, G_TX_NOLOD),
     gsDPSetTileSize(0, 0, 0, ((8 - 1) << G_TEXTURE_IMAGE_FRAC), ((16 - 1) << G_TEXTURE_IMAGE_FRAC)),
     gsSPVertex(vertex_ia8_char, 4, 0),
-    gsSP2Triangles( 0,  1,  2, 0x0, 0,  2,  3, 0x0),
+    gsSP2Triangles(0, 1, 2, 0x0, 0, 2, 3, 0x0),
     gsSPEndDisplayList(),
 };
 #endif
@@ -2489,9 +2696,9 @@ const Gfx dl_ia_text_end[] = {
 
 // 0x0200EF30 - 0x0200EF60
 static const Vtx vertex_triangle[] = {
-    {{{     0,      0,      0}, 0, {     0,      0}, {0xff, 0xff, 0xff, 0xff}}},
-    {{{     8,      8,      0}, 0, {     0,      0}, {0xff, 0xff, 0xff, 0xff}}},
-    {{{     0,     16,      0}, 0, {     0,      0}, {0xff, 0xff, 0xff, 0xff}}},
+    { { { 0, 0, 0 }, 0, { 0, 0 }, { 0xff, 0xff, 0xff, 0xff } } },
+    { { { 8, 8, 0 }, 0, { 0, 0 }, { 0xff, 0xff, 0xff, 0xff } } },
+    { { { 0, 16, 0 }, 0, { 0, 0 }, { 0xff, 0xff, 0xff, 0xff } } },
 };
 
 // 0x0200EF60 - 0x0200EFB0
@@ -2501,7 +2708,7 @@ const Gfx dl_draw_triangle[] = {
     gsDPSetRenderMode(G_RM_XLU_SURF, G_RM_XLU_SURF2),
     gsDPSetTextureFilter(G_TF_POINT),
     gsSPVertex(vertex_triangle, 3, 0),
-    gsSP1Triangle( 0,  1,  2, 0x0),
+    gsSP1Triangle(0, 1, 2, 0x0),
     gsSPSetGeometryMode(G_LIGHTING),
     gsDPPipeSync(),
     gsDPSetRenderMode(G_RM_AA_ZB_OPA_SURF, G_RM_AA_ZB_OPA_SURF2),
@@ -2511,10 +2718,10 @@ const Gfx dl_draw_triangle[] = {
 
 // 0x0200EFB0 - 0x0200EFF0
 static const Vtx vertex_billboard_num[] = {
-    {{{   -32,    -32,      0}, 0, {     0,  32<<5}, {0xff, 0xff, 0xff, 0xff}}},
-    {{{    32,    -32,      0}, 0, { 32<<5,  32<<5}, {0xff, 0xff, 0xff, 0xff}}},
-    {{{    32,     32,      0}, 0, { 32<<5,      0}, {0xff, 0xff, 0xff, 0xff}}},
-    {{{   -32,     32,      0}, 0, {     0,      0}, {0xff, 0xff, 0xff, 0xff}}},
+    { { { -32, -32, 0 }, 0, { 0, 32 << 5 }, { 0xff, 0xff, 0xff, 0xff } } },
+    { { { 32, -32, 0 }, 0, { 32 << 5, 32 << 5 }, { 0xff, 0xff, 0xff, 0xff } } },
+    { { { 32, 32, 0 }, 0, { 32 << 5, 0 }, { 0xff, 0xff, 0xff, 0xff } } },
+    { { { -32, 32, 0 }, 0, { 0, 0 }, { 0xff, 0xff, 0xff, 0xff } } },
 };
 
 // 0x0200EFF0 - 0x0200F038
@@ -2523,10 +2730,12 @@ const Gfx dl_billboard_num_begin[] = {
     gsDPSetTextureFilter(G_TF_POINT),
     gsDPSetCombineMode(G_CC_DECALRGBA, G_CC_DECALRGBA),
     gsSPClearGeometryMode(G_LIGHTING),
-    gsDPSetTile(G_IM_FMT_RGBA, G_IM_SIZ_16b, 0, 0, G_TX_LOADTILE, 0, (G_TX_WRAP | G_TX_NOMIRROR), G_TX_NOMASK, G_TX_NOLOD, (G_TX_WRAP | G_TX_NOMIRROR), G_TX_NOMASK, G_TX_NOLOD),
+    gsDPSetTile(G_IM_FMT_RGBA, G_IM_SIZ_16b, 0, 0, G_TX_LOADTILE, 0, (G_TX_WRAP | G_TX_NOMIRROR),
+                G_TX_NOMASK, G_TX_NOLOD, (G_TX_WRAP | G_TX_NOMIRROR), G_TX_NOMASK, G_TX_NOLOD),
     gsSPTexture(0x8000, 0x8000, 0, G_TX_RENDERTILE, G_ON),
     gsDPTileSync(),
-    gsDPSetTile(G_IM_FMT_RGBA, G_IM_SIZ_16b, 4, 0, G_TX_RENDERTILE, 0, G_TX_CLAMP, 4, G_TX_NOLOD, G_TX_CLAMP, 4, G_TX_NOLOD),
+    gsDPSetTile(G_IM_FMT_RGBA, G_IM_SIZ_16b, 4, 0, G_TX_RENDERTILE, 0, G_TX_CLAMP, 4, G_TX_NOLOD,
+                G_TX_CLAMP, 4, G_TX_NOLOD),
     gsDPSetTileSize(0, 0, 0, ((16 - 1) << G_TEXTURE_IMAGE_FRAC), ((16 - 1) << G_TEXTURE_IMAGE_FRAC)),
     gsSPEndDisplayList(),
 };
@@ -2534,7 +2743,7 @@ const Gfx dl_billboard_num_begin[] = {
 // 0x0200F038 - 0x0200F078
 const Gfx dl_billboard_num_end[] = {
     gsSPVertex(vertex_billboard_num, 4, 0),
-    gsSP2Triangles( 0,  1,  2, 0x0,  0,  2,  3, 0x0),
+    gsSP2Triangles(0, 1, 2, 0x0, 0, 2, 3, 0x0),
     gsSPTexture(0x8000, 0x8000, 0, G_TX_RENDERTILE, G_OFF),
     gsDPPipeSync(),
     gsDPSetTextureFilter(G_TF_BILERP),
@@ -2699,6 +2908,10 @@ const Gfx dl_billboard_num_F[] = {
 };
 #endif
 
+ALIGNED8 static const Texture texture_shadow_quarter_circle[] = {
+#include "textures/segment2/shadow_quarter_circle.ia8.inc.c"
+};
+
 #ifdef HD_SHADOWS
 ALIGNED8 static const Texture texture_shadow_quarter_circle_32[] = {
 #include "textures/segment2/shadow_quarter_circle_32.ia8.inc.c"
@@ -2716,10 +2929,6 @@ ALIGNED8 static const Texture texture_shadow_quarter_square_64[] = {
 #include "textures/segment2/shadow_quarter_square_64.ia8.inc.c"
 };
 #else
-ALIGNED8 static const Texture texture_shadow_quarter_circle[] = {
-#include "textures/segment2/shadow_quarter_circle.ia8.inc.c"
-};
-
 ALIGNED8 static const Texture texture_shadow_quarter_square[] = {
 #include "textures/segment2/shadow_quarter_square.ia8.inc.c"
 };
@@ -2770,48 +2979,47 @@ const Texture texture_waterbox_lava[] = {
 // 0x02014470 - 0x020144B0
 static const Mtx matrix_identity = {
 #ifndef GBI_FLOATS
-    {{ 0x00010000, 0x00000000, 0x00000001, 0x00000000 },
-     { 0x00000000, 0x00010000, 0x00000000, 0x00000001 },
-     { 0x00000000, 0x00000000, 0x00000000, 0x00000000 },
-     { 0x00000000, 0x00000000, 0x00000000, 0x00000000 }}
+    { { 0x00010000, 0x00000000, 0x00000001, 0x00000000 },
+      { 0x00000000, 0x00010000, 0x00000000, 0x00000001 },
+      { 0x00000000, 0x00000000, 0x00000000, 0x00000000 },
+      { 0x00000000, 0x00000000, 0x00000000, 0x00000000 } }
 #else
-    {{ 1.0f, 0.0f, 0.0f, 0.0f },
-     { 0.0f, 1.0f, 0.0f, 0.0f },
-     { 0.0f, 0.0f, 1.0f, 0.0f },
-     { 0.0f, 0.0f, 0.0f, 1.0f }}
+    { { 1.0f, 0.0f, 0.0f, 0.0f },
+      { 0.0f, 1.0f, 0.0f, 0.0f },
+      { 0.0f, 0.0f, 1.0f, 0.0f },
+      { 0.0f, 0.0f, 0.0f, 1.0f } }
 #endif
 };
-
 
 // 0x020144B0 - 0x020144F0
 static const Mtx matrix_fullscreen = {
 #ifndef GBI_FLOATS
-    // {{                               0x00000000, 0x00000000,                              0x00000000, 0x00000000 },
-    //  {                               0x00000000, 0xffff0000,                              0xffffffff, 0xffff0001 },
-    //  { (((65536 * 2 / SCREEN_WIDTH) << 16) | 0), 0x00000000, (0 << 16) | (65536 * 2 / SCREEN_HEIGHT), 0x00000000 },
-    //  {                               0x00000000, 0x00000000,                              0x00000000, 0x00000000 }}
-    {{                      0x00000000, 0x00000000,               0x00000000, 0x00000000 },
-     {                      0x00000000, 0xffff0000,               0xffffffff, 0xffff0001 },
-     { ((131072 / SCREEN_WIDTH) << 16), 0x00000000, (131072 / SCREEN_HEIGHT), 0x00000000 },
-     {                      0x00000000, 0x00000000,               0x00000000, 0x00000000 }}
+    // {{                               0x00000000, 0x00000000, 0x00000000, 0x00000000 },
+    //  {                               0x00000000, 0xffff0000, 0xffffffff, 0xffff0001 },
+    //  { (((65536 * 2 / SCREEN_WIDTH) << 16) | 0), 0x00000000, (0 << 16) | (65536 * 2 /
+    //  SCREEN_HEIGHT), 0x00000000 },
+    //  {                               0x00000000, 0x00000000, 0x00000000, 0x00000000 }}
+    { { 0x00000000, 0x00000000, 0x00000000, 0x00000000 },
+      { 0x00000000, 0xffff0000, 0xffffffff, 0xffff0001 },
+      { ((131072 / SCREEN_WIDTH) << 16), 0x00000000, (131072 / SCREEN_HEIGHT), 0x00000000 },
+      { 0x00000000, 0x00000000, 0x00000000, 0x00000000 } }
 #else
-    {{ (2.0f / SCREEN_WIDTH),                   0.0f,  0.0f, 0.0f },
-     {                  0.0f, (2.0f / SCREEN_HEIGHT),  0.0f, 0.0f },
-     {                  0.0f,                   0.0f, -1.0f, 0.0f },
-     {                 -1.0f,                  -1.0f, -1.0f, 1.0f }}
+    { { (2.0f / SCREEN_WIDTH), 0.0f, 0.0f, 0.0f },
+      { 0.0f, (2.0f / SCREEN_HEIGHT), 0.0f, 0.0f },
+      { 0.0f, 0.0f, -1.0f, 0.0f },
+      { -1.0f, -1.0f, -1.0f, 1.0f } }
 #endif
 };
 
-
 // 0x020144F0 - 0x02014508
 const Gfx dl_draw_quad_verts_0123[] = {
-    gsSP2Triangles( 0,  1,  2, 0x0,  0,  2,  3, 0x0),
+    gsSP2Triangles(0, 1, 2, 0x0, 0, 2, 3, 0x0),
     gsSPEndDisplayList(),
 };
 
 // 0x02014508 - 0x02014520
 const Gfx dl_draw_quad_verts_4567[] = {
-    gsSP2Triangles( 4,  5,  6, 0x0,  4,  6,  7, 0x0),
+    gsSP2Triangles(4, 5, 6, 0x0, 4, 6, 7, 0x0),
     gsSPEndDisplayList(),
 };
 
@@ -2828,6 +3036,14 @@ const Gfx dl_shadow_begin[] = {
 };
 
 #ifdef HD_SHADOWS
+const Gfx dl_shadow_circle_classic[] = {
+    gsSPDisplayList(dl_shadow_begin),
+    // Match the vanilla texture while retaining the HD quad's texture coordinates.
+    gsDPLoadTextureBlock(texture_shadow_quarter_circle, G_IM_FMT_IA, G_IM_SIZ_8b, 16, 16, 0,
+                         (G_TX_WRAP | G_TX_MIRROR), (G_TX_WRAP | G_TX_MIRROR), 4, 4, 2, 2),
+    gsSPEndDisplayList(),
+};
+
 const Gfx dl_shadow_circle_32[] = {
     gsSPDisplayList(dl_shadow_begin),
     // Shift the unchanged HD vertex coordinates by one bit in each axis.
@@ -2854,35 +3070,47 @@ const Gfx dl_shadow_square_32[] = {
 
 const Gfx dl_shadow_square[] = {
     gsSPDisplayList(dl_shadow_begin),
-    gsDPLoadTextureBlock(texture_shadow_quarter_square_64, G_IM_FMT_IA, G_IM_SIZ_8b, 64, 64, 0, (G_TX_WRAP | G_TX_MIRROR), (G_TX_WRAP | G_TX_MIRROR), 6, 6, G_TX_NOLOD, G_TX_NOLOD),
+    gsDPLoadTextureBlock(texture_shadow_quarter_square_64, G_IM_FMT_IA, G_IM_SIZ_8b, 64, 64, 0,
+                         (G_TX_WRAP | G_TX_MIRROR), (G_TX_WRAP | G_TX_MIRROR), 6, 6, G_TX_NOLOD,
+                         G_TX_NOLOD),
     gsSPEndDisplayList(),
 };
 #else
 const Gfx dl_shadow_circle[] = {
     gsSPDisplayList(dl_shadow_begin),
-    gsDPLoadTextureBlock(texture_shadow_quarter_circle, G_IM_FMT_IA, G_IM_SIZ_8b, 16, 16, 0, (G_TX_WRAP | G_TX_MIRROR), (G_TX_WRAP | G_TX_MIRROR), 4, 4, G_TX_NOLOD, G_TX_NOLOD),
+    gsDPLoadTextureBlock(texture_shadow_quarter_circle, G_IM_FMT_IA, G_IM_SIZ_8b, 16, 16, 0,
+                         (G_TX_WRAP | G_TX_MIRROR), (G_TX_WRAP | G_TX_MIRROR), 4, 4, G_TX_NOLOD,
+                         G_TX_NOLOD),
     gsSPEndDisplayList(),
 };
 
 const Gfx dl_shadow_square[] = {
     gsSPDisplayList(dl_shadow_begin),
-    gsDPLoadTextureBlock(texture_shadow_quarter_square, G_IM_FMT_IA, G_IM_SIZ_8b, 16, 16, 0, (G_TX_WRAP | G_TX_MIRROR), (G_TX_WRAP | G_TX_MIRROR), 4, 4, G_TX_NOLOD, G_TX_NOLOD),
+    gsDPLoadTextureBlock(texture_shadow_quarter_square, G_IM_FMT_IA, G_IM_SIZ_8b, 16, 16, 0,
+                         (G_TX_WRAP | G_TX_MIRROR), (G_TX_WRAP | G_TX_MIRROR), 4, 4, G_TX_NOLOD,
+                         G_TX_NOLOD),
     gsSPEndDisplayList(),
 };
 #endif
 
 static const Vtx vertex_shadow[] = {
 #ifdef HD_SHADOWS
-    {{{    -1,      0,     -1}, 0, { -2048,  -2048}, {0xff, 0xff, 0xff, 0xff}}},
-    {{{     1,      0,     -1}, 0, {  2048,  -2048}, {0xff, 0xff, 0xff, 0xff}}},
-    {{{    -1,      0,      1}, 0, { -2048,   2048}, {0xff, 0xff, 0xff, 0xff}}},
-    {{{     1,      0,      1}, 0, {  2048,   2048}, {0xff, 0xff, 0xff, 0xff}}},
+    { { { -1, 0, -1 }, 0, { -2048, -2048 }, { 0xff, 0xff, 0xff, 0xff } } },
+    { { { 1, 0, -1 }, 0, { 2048, -2048 }, { 0xff, 0xff, 0xff, 0xff } } },
+    { { { -1, 0, 1 }, 0, { -2048, 2048 }, { 0xff, 0xff, 0xff, 0xff } } },
+    { { { 1, 0, 1 }, 0, { 2048, 2048 }, { 0xff, 0xff, 0xff, 0xff } } },
 #else
-    {{{    -1,      0,     -1}, 0, {  -512,   -512}, {0xff, 0xff, 0xff, 0xff}}},
-    {{{     1,      0,     -1}, 0, {   512,   -512}, {0xff, 0xff, 0xff, 0xff}}},
-    {{{    -1,      0,      1}, 0, {  -512,    512}, {0xff, 0xff, 0xff, 0xff}}},
-    {{{     1,      0,      1}, 0, {   512,    512}, {0xff, 0xff, 0xff, 0xff}}},
+    { { { -1, 0, -1 }, 0, { -512, -512 }, { 0xff, 0xff, 0xff, 0xff } } },
+    { { { 1, 0, -1 }, 0, { 512, -512 }, { 0xff, 0xff, 0xff, 0xff } } },
+    { { { -1, 0, 1 }, 0, { -512, 512 }, { 0xff, 0xff, 0xff, 0xff } } },
+    { { { 1, 0, 1 }, 0, { 512, 512 }, { 0xff, 0xff, 0xff, 0xff } } },
 #endif
+};
+
+const Gfx dl_shadow_quad[] = {
+    gsSPVertex(vertex_shadow, 4, 0),
+    gsSP2Triangles(0, 2, 1, 0x0, 1, 2, 3, 0x0),
+    gsSPEndDisplayList(),
 };
 
 // 0x02014638 - 0x02014660
@@ -2904,9 +3132,9 @@ const Gfx dl_shadow_end[] = {
 const Gfx dl_proj_mtx_fullscreen[] = {
     gsDPPipeSync(),
     gsSPClearGeometryMode(G_LIGHTING),
-    gsSPMatrix(&matrix_identity,   (G_MTX_PROJECTION | G_MTX_LOAD | G_MTX_NOPUSH)),
-    gsSPMatrix(&matrix_fullscreen, (G_MTX_PROJECTION | G_MTX_MUL  | G_MTX_NOPUSH)),
-    gsSPMatrix(&matrix_identity,   (G_MTX_MODELVIEW  | G_MTX_LOAD | G_MTX_NOPUSH)),
+    gsSPMatrix(&matrix_identity, (G_MTX_PROJECTION | G_MTX_LOAD | G_MTX_NOPUSH)),
+    gsSPMatrix(&matrix_fullscreen, (G_MTX_PROJECTION | G_MTX_MUL | G_MTX_NOPUSH)),
+    gsSPMatrix(&matrix_identity, (G_MTX_MODELVIEW | G_MTX_LOAD | G_MTX_NOPUSH)),
     gsSPPerspNormalize(0xFFFF),
     gsSPEndDisplayList(),
 };
@@ -2922,10 +3150,10 @@ const Gfx dl_screen_transition_end[] = {
 
 // 0x020146C0 - 0x02014708
 const Gfx dl_transition_draw_filled_region[] = {
-    gsSP2Triangles( 0,  4,  1, 0x0,  1,  4,  5, 0x0),
-    gsSP2Triangles( 1,  5,  2, 0x0,  2,  5,  6, 0x0),
-    gsSP2Triangles( 2,  6,  7, 0x0,  2,  7,  3, 0x0),
-    gsSP2Triangles( 3,  4,  0, 0x0,  3,  7,  4, 0x0),
+    gsSP2Triangles(0, 4, 1, 0x0, 1, 4, 5, 0x0),
+    gsSP2Triangles(1, 5, 2, 0x0, 2, 5, 6, 0x0),
+    gsSP2Triangles(2, 6, 7, 0x0, 2, 7, 3, 0x0),
+    gsSP2Triangles(3, 4, 0, 0x0, 3, 7, 4, 0x0),
     gsSPEndDisplayList(),
 };
 
@@ -2943,15 +3171,13 @@ const Gfx dl_skybox_begin[] = {
 const Gfx dl_skybox_tile_tex_settings[] = {
     gsSPMatrix(&matrix_identity, (G_MTX_MODELVIEW | G_MTX_LOAD | G_MTX_NOPUSH)),
     gsSPTexture(0xFFFF, 0xFFFF, 0, G_TX_RENDERTILE, G_ON),
-    gsDPTileSync(),
-    gsDPSetTile(G_IM_FMT_RGBA, G_IM_SIZ_16b, 8, 0, G_TX_RENDERTILE, 0, G_TX_CLAMP, 5, G_TX_NOLOD, G_TX_CLAMP, 5, G_TX_NOLOD),
-    gsDPSetTileSize(0, 0, 0, ((32 - 1) << G_TEXTURE_IMAGE_FRAC), ((32 - 1) << G_TEXTURE_IMAGE_FRAC)),
     gsSPEndDisplayList(),
 };
 
 // 0x02014768 - 0x02014790
 const Gfx dl_skybox_end[] = {
     gsDPPipeSync(),
+    gsDPSetTextureLUT(G_TT_NONE),
     gsSPTexture(0xFFFF, 0xFFFF, 0, G_TX_RENDERTILE, G_OFF),
     gsSPSetGeometryMode(G_LIGHTING),
     gsDPSetCombineMode(G_CC_SHADE, G_CC_SHADE),
@@ -2968,7 +3194,8 @@ const Gfx dl_waterbox_rgba16_begin[] = {
     gsSPClipRatio(FRUSTRATIO_1),
 #endif
     gsDPTileSync(),
-    gsDPSetTile(G_IM_FMT_RGBA, G_IM_SIZ_16b, 8, 0, G_TX_RENDERTILE, 0, (G_TX_WRAP | G_TX_NOMIRROR), 5, G_TX_NOLOD, (G_TX_WRAP | G_TX_NOMIRROR), 5, G_TX_NOLOD),
+    gsDPSetTile(G_IM_FMT_RGBA, G_IM_SIZ_16b, 8, 0, G_TX_RENDERTILE, 0, (G_TX_WRAP | G_TX_NOMIRROR), 5,
+                G_TX_NOLOD, (G_TX_WRAP | G_TX_NOMIRROR), 5, G_TX_NOLOD),
     gsDPSetTileSize(0, 0, 0, ((32 - 1) << G_TEXTURE_IMAGE_FRAC), ((32 - 1) << G_TEXTURE_IMAGE_FRAC)),
     gsSPEndDisplayList(),
 };
@@ -2983,7 +3210,8 @@ const Gfx dl_waterbox_ia16_begin[] = {
     gsSPClipRatio(FRUSTRATIO_1),
 #endif
     gsDPTileSync(),
-    gsDPSetTile(G_IM_FMT_IA, G_IM_SIZ_16b, 8, 0, G_TX_RENDERTILE, 0, (G_TX_WRAP | G_TX_NOMIRROR), 5, G_TX_NOLOD, (G_TX_WRAP | G_TX_NOMIRROR), 5, G_TX_NOLOD),
+    gsDPSetTile(G_IM_FMT_IA, G_IM_SIZ_16b, 8, 0, G_TX_RENDERTILE, 0, (G_TX_WRAP | G_TX_NOMIRROR), 5,
+                G_TX_NOLOD, (G_TX_WRAP | G_TX_NOMIRROR), 5, G_TX_NOLOD),
     gsDPSetTileSize(0, 0, 0, ((32 - 1) << G_TEXTURE_IMAGE_FRAC), ((32 - 1) << G_TEXTURE_IMAGE_FRAC)),
     gsSPEndDisplayList(),
 };
@@ -3021,7 +3249,8 @@ const Gfx dl_ia8_up_arrow_begin[] = {
 const Gfx dl_rgba16_unused[] = {
     gsSPMatrix(&matrix_identity, (G_MTX_MODELVIEW | G_MTX_LOAD | G_MTX_NOPUSH)),
     gsDPTileSync(),
-    gsDPSetTile(G_IM_FMT_RGBA, G_IM_SIZ_16b, 16, 0, G_TX_RENDERTILE, 0, G_TX_CLAMP, 5, G_TX_NOLOD, G_TX_CLAMP, 6, G_TX_NOLOD),
+    gsDPSetTile(G_IM_FMT_RGBA, G_IM_SIZ_16b, 16, 0, G_TX_RENDERTILE, 0, G_TX_CLAMP, 5, G_TX_NOLOD,
+                G_TX_CLAMP, 6, G_TX_NOLOD),
     gsDPSetTileSize(0, 0, 0, ((64 - 1) << G_TEXTURE_IMAGE_FRAC), ((32 - 1) << G_TEXTURE_IMAGE_FRAC)),
     gsSPTexture(0xFFFF, 0xFFFF, 0, G_TX_RENDERTILE, G_ON),
     gsSPEndDisplayList(),
@@ -3032,11 +3261,13 @@ const Gfx dl_ia8_up_arrow_load_texture_block[] = {
     gsDPPipeSync(),
     gsDPSetCombineMode(G_CC_MODULATEIA, G_CC_MODULATEIA),
     gsDPTileSync(),
-    gsDPSetTile(G_IM_FMT_IA, G_IM_SIZ_8b, 1, 0, G_TX_RENDERTILE, 0, G_TX_CLAMP, 3, G_TX_NOLOD, G_TX_CLAMP, 3, G_TX_NOLOD),
+    gsDPSetTile(G_IM_FMT_IA, G_IM_SIZ_8b, 1, 0, G_TX_RENDERTILE, 0, G_TX_CLAMP, 3, G_TX_NOLOD,
+                G_TX_CLAMP, 3, G_TX_NOLOD),
     gsDPSetTileSize(0, 0, 0, ((8 - 1) << G_TEXTURE_IMAGE_FRAC), ((8 - 1) << G_TEXTURE_IMAGE_FRAC)),
     gsDPSetTextureImage(G_IM_FMT_IA, G_IM_SIZ_8b, 1, texture_ia8_up_arrow),
     gsDPTileSync(),
-    gsDPSetTile(G_IM_FMT_IA, G_IM_SIZ_8b, 0, 0, G_TX_LOADTILE, 0, (G_TX_WRAP | G_TX_NOMIRROR), G_TX_NOMASK, G_TX_NOLOD, (G_TX_WRAP | G_TX_NOMIRROR), G_TX_NOMASK, G_TX_NOLOD),
+    gsDPSetTile(G_IM_FMT_IA, G_IM_SIZ_8b, 0, 0, G_TX_LOADTILE, 0, (G_TX_WRAP | G_TX_NOMIRROR),
+                G_TX_NOMASK, G_TX_NOLOD, (G_TX_WRAP | G_TX_NOMIRROR), G_TX_NOMASK, G_TX_NOLOD),
     gsDPLoadSync(),
     gsDPLoadBlock(G_TX_LOADTILE, 0, 0, ((8 * 8) - 1), CALC_DXT(8, G_IM_SIZ_8b_BYTES)),
     gsSPEndDisplayList(),
@@ -3093,9 +3324,9 @@ const Gfx dl_paintings_env_mapped_end[] = {
 
 // 0x02014A30 - 0x02014A60
 const Gfx dl_paintings_draw_ripples[] = {
-    gsSP2Triangles( 0,  1,  2, 0x0,  3,  4,  5, 0x0),
-    gsSP2Triangles( 6,  7,  8, 0x0,  9, 10, 11, 0x0),
-    gsSP1Triangle( 12, 13, 14, 0x0),
+    gsSP2Triangles(0, 1, 2, 0x0, 3, 4, 5, 0x0),
+    gsSP2Triangles(6, 7, 8, 0x0, 9, 10, 11, 0x0),
+    gsSP1Triangle(12, 13, 14, 0x0),
     gsSPEndDisplayList(),
 };
 
@@ -3105,429 +3336,428 @@ const s16 seg2_painting_triangle_mesh[] = {
     157, // numVtx
     // format:
     // 2D point (x, y), ripple (0 or 1)
-    614, 583,   0, // 0
-    614, 614,   0, // 1
-    562, 614,   0, // 2
-    562, 553,   1, // 3
-    614, 522,   0, // 4
-    511, 583,   1, // 5
-    511, 614,   0, // 6
-    307, 614,   0, // 7
-    307, 583,   1, // 8
-    358, 614,   0, // 9
-    256, 614,   0, // 10
-    256, 553,   1, // 11
-    307, 522,   1, // 12
-    358, 553,   1, // 13
-    409, 583,   1, // 14
-    460, 614,   0, // 15
-    511, 522,   1, // 16
-    460, 553,   1, // 17
-    409, 522,   1, // 18
-    562, 307,   1, // 19
-    614, 338,   0, // 20
-    562, 430,   1, // 21
-    614, 399,   0, // 22
-    562, 368,   1, // 23
-    511, 338,   1, // 24
-    460, 307,   1, // 25
-    460, 430,   1, // 26
-    511, 399,   1, // 27
-    511, 460,   1, // 28
-    409, 338,   1, // 29
-    460, 368,   1, // 30
-    358, 307,   1, // 31
-    409, 460,   1, // 32
-    358, 430,   1, // 33
-    409, 399,   1, // 34
-    358, 368,   1, // 35
-    307, 338,   1, // 36
-    256, 307,   1, // 37
-    307, 399,   1, // 38
-    256, 430,   1, // 39
-    307, 460,   1, // 40
-    614, 460,   0, // 41
-    562, 491,   1, // 42
-    460, 491,   1, // 43
-    358, 491,   1, // 44
-    256, 491,   1, // 45
-    409, 276,   1, // 46
-    511, 276,   1, // 47
-    307, 276,   1, // 48
-    614,  31,   0, // 49
-    614,   0,   0, // 50
-    562,   0,   0, // 51
-    562, 123,   1, // 52
-    614,  92,   0, // 53
-    511,  31,   1, // 54
-    562,  61,   1, // 55
-    460,   0,   0, // 56
-    511,   0,   0, // 57
-    460, 123,   1, // 58
-    511,  92,   1, // 59
-    511, 153,   1, // 60
-    409,  31,   1, // 61
-    460,  61,   1, // 62
-    358,   0,   0, // 63
-    409,   0,   0, // 64
-    409,  92,   1, // 65
-    358, 123,   1, // 66
-    409, 153,   1, // 67
-    307,  31,   1, // 68
-    358,  61,   1, // 69
-    256,   0,   0, // 70
-    307,   0,   0, // 71
-    256, 123,   1, // 72
-    307,  92,   1, // 73
-    307, 153,   1, // 74
-    614, 153,   0, // 75
-    562, 246,   1, // 76
-    614, 215,   0, // 77
-    562, 184,   1, // 78
-    460, 246,   1, // 79
-    511, 215,   1, // 80
-    460, 184,   1, // 81
-    358, 246,   1, // 82
-    409, 215,   1, // 83
-    358, 184,   1, // 84
-    256, 246,   1, // 85
-    307, 215,   1, // 86
-    205, 583,   1, // 87
-      0, 614,   0, // 88
-      0, 583,   0, // 89
-     51, 614,   0, // 90
-     51, 553,   1, // 91
-    102, 583,   1, // 92
-    205, 522,   1, // 93
-    153, 553,   1, // 94
-    153, 614,   0, // 95
-    102, 522,   1, // 96
-    256, 368,   1, // 97
-    205, 338,   1, // 98
-    153, 307,   1, // 99
-    153, 430,   1, // 100
-    205, 399,   1, // 101
-    205, 460,   1, // 102
-    153, 368,   1, // 103
-    102, 338,   1, // 104
-     51, 307,   1, // 105
-     51, 430,   1, // 106
-    102, 399,   1, // 107
-    102, 460,   1, // 108
-     51, 368,   1, // 109
-      0, 338,   0, // 110
-      0, 460,   0, // 111
-    153, 491,   1, // 112
-     51, 491,   1, // 113
-    153, 246,   1, // 114
-    102, 276,   1, // 115
-    205, 276,   1, // 116
-      0, 276,   0, // 117
-     51, 246,   1, // 118
-    205,  31,   1, // 119
-    256,  61,   1, // 120
-    205,   0,   0, // 121
-    153,   0,   0, // 122
-    205, 153,   1, // 123
-    205,  92,   1, // 124
-    153, 123,   1, // 125
-    102,  31,   1, // 126
-    153,  61,   1, // 127
-    102,   0,   0, // 128
-     51,   0,   0, // 129
-     51, 123,   1, // 130
-    102,  92,   1, // 131
-    102, 153,   1, // 132
-      0,  31,   0, // 133
-     51,  61,   1, // 134
-      0, 153,   0, // 135
-    256, 184,   1, // 136
-    205, 215,   1, // 137
-    153, 184,   1, // 138
-    102, 215,   1, // 139
-     51, 184,   1, // 140
-    409, 614,   0, // 141
-    614, 307,   0, // 142
-    614, 276,   0, // 143
-    511, 307,   1, // 144
-    409, 307,   1, // 145
-    307, 307,   1, // 146
-    205, 614,   0, // 147
-      0, 522,   0, // 148
-    102, 614,   0, // 149
-    205, 307,   1, // 150
-    102, 307,   1, // 151
-      0, 399,   0, // 152
-      0, 307,   0, // 153
-      0, 215,   0, // 154
-      0,  92,   0, // 155
-      0,   0,   0, // 156
+    614, 583, 0, // 0
+    614, 614, 0, // 1
+    562, 614, 0, // 2
+    562, 553, 1, // 3
+    614, 522, 0, // 4
+    511, 583, 1, // 5
+    511, 614, 0, // 6
+    307, 614, 0, // 7
+    307, 583, 1, // 8
+    358, 614, 0, // 9
+    256, 614, 0, // 10
+    256, 553, 1, // 11
+    307, 522, 1, // 12
+    358, 553, 1, // 13
+    409, 583, 1, // 14
+    460, 614, 0, // 15
+    511, 522, 1, // 16
+    460, 553, 1, // 17
+    409, 522, 1, // 18
+    562, 307, 1, // 19
+    614, 338, 0, // 20
+    562, 430, 1, // 21
+    614, 399, 0, // 22
+    562, 368, 1, // 23
+    511, 338, 1, // 24
+    460, 307, 1, // 25
+    460, 430, 1, // 26
+    511, 399, 1, // 27
+    511, 460, 1, // 28
+    409, 338, 1, // 29
+    460, 368, 1, // 30
+    358, 307, 1, // 31
+    409, 460, 1, // 32
+    358, 430, 1, // 33
+    409, 399, 1, // 34
+    358, 368, 1, // 35
+    307, 338, 1, // 36
+    256, 307, 1, // 37
+    307, 399, 1, // 38
+    256, 430, 1, // 39
+    307, 460, 1, // 40
+    614, 460, 0, // 41
+    562, 491, 1, // 42
+    460, 491, 1, // 43
+    358, 491, 1, // 44
+    256, 491, 1, // 45
+    409, 276, 1, // 46
+    511, 276, 1, // 47
+    307, 276, 1, // 48
+    614, 31, 0,  // 49
+    614, 0, 0,   // 50
+    562, 0, 0,   // 51
+    562, 123, 1, // 52
+    614, 92, 0,  // 53
+    511, 31, 1,  // 54
+    562, 61, 1,  // 55
+    460, 0, 0,   // 56
+    511, 0, 0,   // 57
+    460, 123, 1, // 58
+    511, 92, 1,  // 59
+    511, 153, 1, // 60
+    409, 31, 1,  // 61
+    460, 61, 1,  // 62
+    358, 0, 0,   // 63
+    409, 0, 0,   // 64
+    409, 92, 1,  // 65
+    358, 123, 1, // 66
+    409, 153, 1, // 67
+    307, 31, 1,  // 68
+    358, 61, 1,  // 69
+    256, 0, 0,   // 70
+    307, 0, 0,   // 71
+    256, 123, 1, // 72
+    307, 92, 1,  // 73
+    307, 153, 1, // 74
+    614, 153, 0, // 75
+    562, 246, 1, // 76
+    614, 215, 0, // 77
+    562, 184, 1, // 78
+    460, 246, 1, // 79
+    511, 215, 1, // 80
+    460, 184, 1, // 81
+    358, 246, 1, // 82
+    409, 215, 1, // 83
+    358, 184, 1, // 84
+    256, 246, 1, // 85
+    307, 215, 1, // 86
+    205, 583, 1, // 87
+    0, 614, 0,   // 88
+    0, 583, 0,   // 89
+    51, 614, 0,  // 90
+    51, 553, 1,  // 91
+    102, 583, 1, // 92
+    205, 522, 1, // 93
+    153, 553, 1, // 94
+    153, 614, 0, // 95
+    102, 522, 1, // 96
+    256, 368, 1, // 97
+    205, 338, 1, // 98
+    153, 307, 1, // 99
+    153, 430, 1, // 100
+    205, 399, 1, // 101
+    205, 460, 1, // 102
+    153, 368, 1, // 103
+    102, 338, 1, // 104
+    51, 307, 1,  // 105
+    51, 430, 1,  // 106
+    102, 399, 1, // 107
+    102, 460, 1, // 108
+    51, 368, 1,  // 109
+    0, 338, 0,   // 110
+    0, 460, 0,   // 111
+    153, 491, 1, // 112
+    51, 491, 1,  // 113
+    153, 246, 1, // 114
+    102, 276, 1, // 115
+    205, 276, 1, // 116
+    0, 276, 0,   // 117
+    51, 246, 1,  // 118
+    205, 31, 1,  // 119
+    256, 61, 1,  // 120
+    205, 0, 0,   // 121
+    153, 0, 0,   // 122
+    205, 153, 1, // 123
+    205, 92, 1,  // 124
+    153, 123, 1, // 125
+    102, 31, 1,  // 126
+    153, 61, 1,  // 127
+    102, 0, 0,   // 128
+    51, 0, 0,    // 129
+    51, 123, 1,  // 130
+    102, 92, 1,  // 131
+    102, 153, 1, // 132
+    0, 31, 0,    // 133
+    51, 61, 1,   // 134
+    0, 153, 0,   // 135
+    256, 184, 1, // 136
+    205, 215, 1, // 137
+    153, 184, 1, // 138
+    102, 215, 1, // 139
+    51, 184, 1,  // 140
+    409, 614, 0, // 141
+    614, 307, 0, // 142
+    614, 276, 0, // 143
+    511, 307, 1, // 144
+    409, 307, 1, // 145
+    307, 307, 1, // 146
+    205, 614, 0, // 147
+    0, 522, 0,   // 148
+    102, 614, 0, // 149
+    205, 307, 1, // 150
+    102, 307, 1, // 151
+    0, 399, 0,   // 152
+    0, 307, 0,   // 153
+    0, 215, 0,   // 154
+    0, 92, 0,    // 155
+    0, 0, 0,     // 156
     // triangles
-    264,
-      8,  12,  13, // 0
-      0,   1,   2, // 1
-      3,   0,   2, // 2
-      4,   0,   3, // 3
-      5,   2,   6, // 4
-      2,   5,   3, // 5
-      7,   8,   9, // 6
-      8,   7,  10, // 7
-     11,   8,  10, // 8
-     12,   8,  11, // 9
-      9,   8,  13, // 10
-     13,  14,   9, // 11
-     14, 141,   9, // 12
-      5,   6,  15, // 13
-      5,  16,   3, // 14
-     16,   5,  17, // 15
-     17,   5,  15, // 16
-     14,  15, 141, // 17
-     15,  14,  17, // 18
-     18,  14,  13, // 19
-     14,  18,  17, // 20
-     19, 142,  20, // 21
-     19,  20,  23, // 22
-     28,  27,  21, // 23
-     21,  23,  22, // 24
-     22,  41,  21, // 25
-     20,  22,  23, // 26
-     23,  24,  19, // 27
-     21,  27,  23, // 28
-     24,  23,  27, // 29
-     25, 144,  24, // 30
-     19,  24, 144, // 31
-     24,  27,  30, // 32
-     25,  24,  30, // 33
-     26,  30,  27, // 34
-     27,  28,  26, // 35
-     36,  38,  97, // 36
-     26,  34,  30, // 37
-     29,  30,  34, // 38
-     30,  29,  25, // 39
-     25,  29, 145, // 40
-     31, 145,  29, // 41
-     31,  29,  35, // 42
-     29,  34,  35, // 43
-     32,  34,  26, // 44
-     33,  35,  34, // 45
-     34,  32,  33, // 46
-     33,  38,  35, // 47
-     35,  36,  31, // 48
-     36,  35,  38, // 49
-     37,  36,  97, // 50
-     37, 146,  36, // 51
-     31,  36, 146, // 52
-     28,  16,  43, // 53
-     38,  40,  39, // 54
-     39,  97,  38, // 55
-     40,  38,  33, // 56
-     21,  41,  42, // 57
-     41,   4,  42, // 58
-      3,  42,   4, // 59
-     42,  28,  21, // 60
-     28,  42,  16, // 61
-      3,  16,  42, // 62
-     26,  28,  43, // 63
-     17,  43,  16, // 64
-     43,  32,  26, // 65
-     32,  43,  18, // 66
-     17,  18,  43, // 67
-     33,  32,  44, // 68
-     32,  18,  44, // 69
-     13,  44,  18, // 70
-     44,  40,  33, // 71
-     13,  12,  44, // 72
-     40,  44,  12, // 73
-     39,  40,  45, // 74
-     40,  12,  45, // 75
-     48,  31, 146, // 76
-     11,  45,  12, // 77
-     25,  47, 144, // 78
-     46,  25, 145, // 79
-     47,  19, 144, // 80
-     19, 143, 142, // 81
-     31,  46, 145, // 82
-     60,  59,  52, // 83
-     49,  53,  55, // 84
-     50,  49,  51, // 85
-     51,  49,  55, // 86
-     52,  55,  53, // 87
-     53,  75,  52, // 88
-     54,  55,  59, // 89
-     52,  59,  55, // 90
-     55,  54,  51, // 91
-     54,  59,  62, // 92
-     56,  54,  62, // 93
-     57,  54,  56, // 94
-     54,  57,  51, // 95
-     58,  62,  59, // 96
-     59,  60,  58, // 97
-     68,  71,  63, // 98
-     61,  62,  65, // 99
-     58,  65,  62, // 100
-     62,  61,  56, // 101
-     61,  65,  69, // 102
-     63,  61,  69, // 103
-     64,  61,  63, // 104
-     61,  64,  56, // 105
-     65,  67,  66, // 106
-     66,  69,  65, // 107
-     67,  65,  58, // 108
-     68,  69,  73, // 109
-     69,  68,  63, // 110
-     66,  73,  69, // 111
-     68,  73, 120, // 112
-     70,  68, 120, // 113
-     71,  68,  70, // 114
-     72, 120,  73, // 115
-     73,  74,  72, // 116
-     74,  73,  66, // 117
-     75,  77,  78, // 118
-     52,  75,  78, // 119
-     76,  78,  77, // 120
-     77, 143,  76, // 121
-     76,  80,  78, // 122
-     60,  78,  80, // 123
-     78,  60,  52, // 124
-     46,  83,  79, // 125
-     58,  60,  81, // 126
-     60,  80,  81, // 127
-     79,  81,  80, // 128
-     80,  47,  79, // 129
-     47,  80,  76, // 130
-     81,  67,  58, // 131
-     67,  81,  83, // 132
-     79,  83,  81, // 133
-     66,  67,  84, // 134
-     67,  83,  84, // 135
-     82,  84,  83, // 136
-     83,  46,  82, // 137
-     84,  74,  66, // 138
-     82,  86,  84, // 139
-     74,  84,  86, // 140
-     74,  86, 136, // 141
-     72,  74, 136, // 142
-     85, 136,  86, // 143
-     86,  48,  85, // 144
-     48,  86,  82, // 145
-     25,  46,  79, // 146
-     79,  47,  25, // 147
-     82,  46,  31, // 148
-     19,  47,  76, // 149
-     76, 143,  19, // 150
-     31,  48,  82, // 151
-     37,  48, 146, // 152
-     85,  48,  37, // 153
-     10,  87,  11, // 154
-     87,  10, 147, // 155
-     92,  95, 149, // 156
-     88,  89,  90, // 157
-     89, 148,  91, // 158
-     90,  89,  91, // 159
-     91,  92,  90, // 160
-     92, 149,  90, // 161
-     93,  87,  94, // 162
-     87,  93,  11, // 163
-     94,  87,  95, // 164
-     87, 147,  95, // 165
-     95,  92,  94, // 166
-     96,  92,  91, // 167
-     92,  96,  94, // 168
-     39, 101,  97, // 169
-     97,  98,  37, // 170
-     98,  97, 101, // 171
-     99,  98, 103, // 172
-     99, 150,  98, // 173
-     37,  98, 150, // 174
-     98, 101, 103, // 175
-    100, 103, 101, // 176
-    101, 102, 100, // 177
-    102, 101,  39, // 178
-    100, 107, 103, // 179
-    103, 104,  99, // 180
-    104, 103, 107, // 181
-    105, 104, 109, // 182
-    105, 151, 104, // 183
-     99, 104, 151, // 184
-    104, 107, 109, // 185
-    106, 109, 107, // 186
-    107, 108, 106, // 187
-    108, 107, 100, // 188
-    109, 110, 105, // 189
-    106, 152, 109, // 190
-    110, 109, 152, // 191
-    105, 110, 153, // 192
-    111, 152, 106, // 193
-     11,  93,  45, // 194
-    102,  45,  93, // 195
-     45, 102,  39, // 196
-    102,  93, 112, // 197
-    100, 102, 112, // 198
-     94, 112,  93, // 199
-    112, 108, 100, // 200
-    108, 112,  96, // 201
-     94,  96, 112, // 202
-    106, 108, 113, // 203
-    108,  96, 113, // 204
-     91, 113,  96, // 205
-     91, 148, 113, // 206
-    113, 111, 106, // 207
-    111, 113, 148, // 208
-    114, 116,  99, // 209
-     99, 115, 114, // 210
-    115,  99, 151, // 211
-     99, 116, 150, // 212
-     72, 124, 120, // 213
-    116,  37, 150, // 214
-     37, 116,  85, // 215
-    117, 105, 153, // 216
-    105, 115, 151, // 217
-    105, 117, 118, // 218
-    118, 115, 105, // 219
-    119, 120, 124, // 220
-    120, 119,  70, // 221
-    119, 124, 127, // 222
-    119, 121,  70, // 223
-    121, 119, 122, // 224
-    122, 119, 127, // 225
-    123, 124,  72, // 226
-    124, 123, 125, // 227
-    125, 127, 124, // 228
-    126, 127, 131, // 229
-    127, 126, 122, // 230
-    125, 131, 127, // 231
-    126, 131, 134, // 232
-    128, 126, 129, // 233
-    129, 126, 134, // 234
-    126, 128, 122, // 235
-    136, 123,  72, // 236
-    130, 134, 131, // 237
-    131, 132, 130, // 238
-    132, 131, 125, // 239
-    133, 134, 155, // 240
-    134, 133, 129, // 241
-    130, 155, 134, // 242
-    133, 156, 129, // 243
-    135, 155, 130, // 244
-    123, 136, 137, // 245
-     85, 137, 136, // 246
-    139, 115, 118, // 247
-    123, 137, 138, // 248
-    125, 123, 138, // 249
-    114, 138, 137, // 250
-    137, 116, 114, // 251
-    116, 137,  85, // 252
-    114, 139, 138, // 253
-    132, 138, 139, // 254
-    138, 132, 125, // 255
-    132, 139, 140, // 256
-    130, 132, 140, // 257
-    115, 139, 114, // 258
-    118, 140, 139, // 259
-    135, 140, 154, // 260
-    118, 154, 140, // 261
-    140, 135, 130, // 262
-    117, 154, 118, // 263
+    264, 8, 12, 13, // 0
+    0, 1, 2,        // 1
+    3, 0, 2,        // 2
+    4, 0, 3,        // 3
+    5, 2, 6,        // 4
+    2, 5, 3,        // 5
+    7, 8, 9,        // 6
+    8, 7, 10,       // 7
+    11, 8, 10,      // 8
+    12, 8, 11,      // 9
+    9, 8, 13,       // 10
+    13, 14, 9,      // 11
+    14, 141, 9,     // 12
+    5, 6, 15,       // 13
+    5, 16, 3,       // 14
+    16, 5, 17,      // 15
+    17, 5, 15,      // 16
+    14, 15, 141,    // 17
+    15, 14, 17,     // 18
+    18, 14, 13,     // 19
+    14, 18, 17,     // 20
+    19, 142, 20,    // 21
+    19, 20, 23,     // 22
+    28, 27, 21,     // 23
+    21, 23, 22,     // 24
+    22, 41, 21,     // 25
+    20, 22, 23,     // 26
+    23, 24, 19,     // 27
+    21, 27, 23,     // 28
+    24, 23, 27,     // 29
+    25, 144, 24,    // 30
+    19, 24, 144,    // 31
+    24, 27, 30,     // 32
+    25, 24, 30,     // 33
+    26, 30, 27,     // 34
+    27, 28, 26,     // 35
+    36, 38, 97,     // 36
+    26, 34, 30,     // 37
+    29, 30, 34,     // 38
+    30, 29, 25,     // 39
+    25, 29, 145,    // 40
+    31, 145, 29,    // 41
+    31, 29, 35,     // 42
+    29, 34, 35,     // 43
+    32, 34, 26,     // 44
+    33, 35, 34,     // 45
+    34, 32, 33,     // 46
+    33, 38, 35,     // 47
+    35, 36, 31,     // 48
+    36, 35, 38,     // 49
+    37, 36, 97,     // 50
+    37, 146, 36,    // 51
+    31, 36, 146,    // 52
+    28, 16, 43,     // 53
+    38, 40, 39,     // 54
+    39, 97, 38,     // 55
+    40, 38, 33,     // 56
+    21, 41, 42,     // 57
+    41, 4, 42,      // 58
+    3, 42, 4,       // 59
+    42, 28, 21,     // 60
+    28, 42, 16,     // 61
+    3, 16, 42,      // 62
+    26, 28, 43,     // 63
+    17, 43, 16,     // 64
+    43, 32, 26,     // 65
+    32, 43, 18,     // 66
+    17, 18, 43,     // 67
+    33, 32, 44,     // 68
+    32, 18, 44,     // 69
+    13, 44, 18,     // 70
+    44, 40, 33,     // 71
+    13, 12, 44,     // 72
+    40, 44, 12,     // 73
+    39, 40, 45,     // 74
+    40, 12, 45,     // 75
+    48, 31, 146,    // 76
+    11, 45, 12,     // 77
+    25, 47, 144,    // 78
+    46, 25, 145,    // 79
+    47, 19, 144,    // 80
+    19, 143, 142,   // 81
+    31, 46, 145,    // 82
+    60, 59, 52,     // 83
+    49, 53, 55,     // 84
+    50, 49, 51,     // 85
+    51, 49, 55,     // 86
+    52, 55, 53,     // 87
+    53, 75, 52,     // 88
+    54, 55, 59,     // 89
+    52, 59, 55,     // 90
+    55, 54, 51,     // 91
+    54, 59, 62,     // 92
+    56, 54, 62,     // 93
+    57, 54, 56,     // 94
+    54, 57, 51,     // 95
+    58, 62, 59,     // 96
+    59, 60, 58,     // 97
+    68, 71, 63,     // 98
+    61, 62, 65,     // 99
+    58, 65, 62,     // 100
+    62, 61, 56,     // 101
+    61, 65, 69,     // 102
+    63, 61, 69,     // 103
+    64, 61, 63,     // 104
+    61, 64, 56,     // 105
+    65, 67, 66,     // 106
+    66, 69, 65,     // 107
+    67, 65, 58,     // 108
+    68, 69, 73,     // 109
+    69, 68, 63,     // 110
+    66, 73, 69,     // 111
+    68, 73, 120,    // 112
+    70, 68, 120,    // 113
+    71, 68, 70,     // 114
+    72, 120, 73,    // 115
+    73, 74, 72,     // 116
+    74, 73, 66,     // 117
+    75, 77, 78,     // 118
+    52, 75, 78,     // 119
+    76, 78, 77,     // 120
+    77, 143, 76,    // 121
+    76, 80, 78,     // 122
+    60, 78, 80,     // 123
+    78, 60, 52,     // 124
+    46, 83, 79,     // 125
+    58, 60, 81,     // 126
+    60, 80, 81,     // 127
+    79, 81, 80,     // 128
+    80, 47, 79,     // 129
+    47, 80, 76,     // 130
+    81, 67, 58,     // 131
+    67, 81, 83,     // 132
+    79, 83, 81,     // 133
+    66, 67, 84,     // 134
+    67, 83, 84,     // 135
+    82, 84, 83,     // 136
+    83, 46, 82,     // 137
+    84, 74, 66,     // 138
+    82, 86, 84,     // 139
+    74, 84, 86,     // 140
+    74, 86, 136,    // 141
+    72, 74, 136,    // 142
+    85, 136, 86,    // 143
+    86, 48, 85,     // 144
+    48, 86, 82,     // 145
+    25, 46, 79,     // 146
+    79, 47, 25,     // 147
+    82, 46, 31,     // 148
+    19, 47, 76,     // 149
+    76, 143, 19,    // 150
+    31, 48, 82,     // 151
+    37, 48, 146,    // 152
+    85, 48, 37,     // 153
+    10, 87, 11,     // 154
+    87, 10, 147,    // 155
+    92, 95, 149,    // 156
+    88, 89, 90,     // 157
+    89, 148, 91,    // 158
+    90, 89, 91,     // 159
+    91, 92, 90,     // 160
+    92, 149, 90,    // 161
+    93, 87, 94,     // 162
+    87, 93, 11,     // 163
+    94, 87, 95,     // 164
+    87, 147, 95,    // 165
+    95, 92, 94,     // 166
+    96, 92, 91,     // 167
+    92, 96, 94,     // 168
+    39, 101, 97,    // 169
+    97, 98, 37,     // 170
+    98, 97, 101,    // 171
+    99, 98, 103,    // 172
+    99, 150, 98,    // 173
+    37, 98, 150,    // 174
+    98, 101, 103,   // 175
+    100, 103, 101,  // 176
+    101, 102, 100,  // 177
+    102, 101, 39,   // 178
+    100, 107, 103,  // 179
+    103, 104, 99,   // 180
+    104, 103, 107,  // 181
+    105, 104, 109,  // 182
+    105, 151, 104,  // 183
+    99, 104, 151,   // 184
+    104, 107, 109,  // 185
+    106, 109, 107,  // 186
+    107, 108, 106,  // 187
+    108, 107, 100,  // 188
+    109, 110, 105,  // 189
+    106, 152, 109,  // 190
+    110, 109, 152,  // 191
+    105, 110, 153,  // 192
+    111, 152, 106,  // 193
+    11, 93, 45,     // 194
+    102, 45, 93,    // 195
+    45, 102, 39,    // 196
+    102, 93, 112,   // 197
+    100, 102, 112,  // 198
+    94, 112, 93,    // 199
+    112, 108, 100,  // 200
+    108, 112, 96,   // 201
+    94, 96, 112,    // 202
+    106, 108, 113,  // 203
+    108, 96, 113,   // 204
+    91, 113, 96,    // 205
+    91, 148, 113,   // 206
+    113, 111, 106,  // 207
+    111, 113, 148,  // 208
+    114, 116, 99,   // 209
+    99, 115, 114,   // 210
+    115, 99, 151,   // 211
+    99, 116, 150,   // 212
+    72, 124, 120,   // 213
+    116, 37, 150,   // 214
+    37, 116, 85,    // 215
+    117, 105, 153,  // 216
+    105, 115, 151,  // 217
+    105, 117, 118,  // 218
+    118, 115, 105,  // 219
+    119, 120, 124,  // 220
+    120, 119, 70,   // 221
+    119, 124, 127,  // 222
+    119, 121, 70,   // 223
+    121, 119, 122,  // 224
+    122, 119, 127,  // 225
+    123, 124, 72,   // 226
+    124, 123, 125,  // 227
+    125, 127, 124,  // 228
+    126, 127, 131,  // 229
+    127, 126, 122,  // 230
+    125, 131, 127,  // 231
+    126, 131, 134,  // 232
+    128, 126, 129,  // 233
+    129, 126, 134,  // 234
+    126, 128, 122,  // 235
+    136, 123, 72,   // 236
+    130, 134, 131,  // 237
+    131, 132, 130,  // 238
+    132, 131, 125,  // 239
+    133, 134, 155,  // 240
+    134, 133, 129,  // 241
+    130, 155, 134,  // 242
+    133, 156, 129,  // 243
+    135, 155, 130,  // 244
+    123, 136, 137,  // 245
+    85, 137, 136,   // 246
+    139, 115, 118,  // 247
+    123, 137, 138,  // 248
+    125, 123, 138,  // 249
+    114, 138, 137,  // 250
+    137, 116, 114,  // 251
+    116, 137, 85,   // 252
+    114, 139, 138,  // 253
+    132, 138, 139,  // 254
+    138, 132, 125,  // 255
+    132, 139, 140,  // 256
+    130, 132, 140,  // 257
+    115, 139, 114,  // 258
+    118, 140, 139,  // 259
+    135, 140, 154,  // 260
+    118, 154, 140,  // 261
+    140, 135, 130,  // 262
+    117, 154, 118,  // 263
 };
 
 /* 0x02015444: seg2_painting_mesh_neighbor_tris
@@ -3539,161 +3769,67 @@ const s16 seg2_painting_triangle_mesh[] = {
  * The nth entry corresponds to the nth vertex in seg2_painting_triangle_mesh
  */
 const s16 seg2_painting_mesh_neighbor_tris[] = {
-      3,   1,   2,   3,
-      1,   1,
-      4,   1,   2,   4,   5,
-      6,   2,   3,   5,  14,  59,  62,
-      3,   3,  58,  59,
-      6,   4,   5,  13,  14,  15,  16,
-      2,   4,  13,
-      2,   6,   7,
-      6,   0,   6,   7,   8,   9,  10,
-      4,   6,  10,  11,  12,
-      4,   7,   8, 154, 155,
-      6,   8,   9,  77, 154, 163, 194,
-      6,   0,   9,  72,  73,  75,  77,
-      6,   0,  10,  11,  19,  70,  72,
-      6,  11,  12,  17,  18,  19,  20,
-      4,  13,  16,  17,  18,
-      6,  14,  15,  53,  61,  62,  64,
-      6,  15,  16,  18,  20,  64,  67,
-      6,  19,  20,  66,  67,  69,  70,
-      8,  21,  22,  27,  31,  80,  81, 149, 150,
-      3,  21,  22,  26,
-      6,  23,  24,  25,  28,  57,  60,
-      3,  24,  25,  26,
-      6,  22,  24,  26,  27,  28,  29,
-      6,  27,  29,  30,  31,  32,  33,
-      8,  30,  33,  39,  40,  78,  79, 146, 147,
-      6,  34,  35,  37,  44,  63,  65,
-      6,  23,  28,  29,  32,  34,  35,
-      6,  23,  35,  53,  60,  61,  63,
-      6,  38,  39,  40,  41,  42,  43,
-      6,  32,  33,  34,  37,  38,  39,
-      8,  41,  42,  48,  52,  76,  82, 148, 151,
-      6,  44,  46,  65,  66,  68,  69,
-      6,  45,  46,  47,  56,  68,  71,
-      6,  37,  38,  43,  44,  45,  46,
-      6,  42,  43,  45,  47,  48,  49,
-      6,  36,  48,  49,  50,  51,  52,
-      8,  50,  51, 152, 153, 170, 174, 214, 215,
-      6,  36,  47,  49,  54,  55,  56,
-      6,  54,  55,  74, 169, 178, 196,
-      6,  54,  56,  71,  73,  74,  75,
-      3,  25,  57,  58,
-      6,  57,  58,  59,  60,  61,  62,
-      6,  53,  63,  64,  65,  66,  67,
-      6,  68,  69,  70,  71,  72,  73,
-      6,  74,  75,  77, 194, 195, 196,
-      6,  79,  82, 125, 137, 146, 148,
-      6,  78,  80, 129, 130, 147, 149,
-      6,  76, 144, 145, 151, 152, 153,
-      3,  84,  85,  86,
-      1,  85,
-      4,  85,  86,  91,  95,
-      6,  83,  87,  88,  90, 119, 124,
-      3,  84,  87,  88,
-      6,  89,  91,  92,  93,  94,  95,
-      6,  84,  86,  87,  89,  90,  91,
-      4,  93,  94, 101, 105,
-      2,  94,  95,
-      6,  96,  97, 100, 108, 126, 131,
-      6,  83,  89,  90,  92,  96,  97,
-      6,  83,  97, 123, 124, 126, 127,
-      6,  99, 101, 102, 103, 104, 105,
-      6,  92,  93,  96,  99, 100, 101,
-      4,  98, 103, 104, 110,
-      2, 104, 105,
-      6,  99, 100, 102, 106, 107, 108,
-      6, 106, 107, 111, 117, 134, 138,
-      6, 106, 108, 131, 132, 134, 135,
-      6,  98, 109, 110, 112, 113, 114,
-      6, 102, 103, 107, 109, 110, 111,
-      4, 113, 114, 221, 223,
-      2,  98, 114,
-      6, 115, 116, 142, 213, 226, 236,
-      6, 109, 111, 112, 115, 116, 117,
-      6, 116, 117, 138, 140, 141, 142,
-      3,  88, 118, 119,
-      6, 120, 121, 122, 130, 149, 150,
-      3, 118, 120, 121,
-      6, 118, 119, 120, 122, 123, 124,
-      6, 125, 128, 129, 133, 146, 147,
-      6, 122, 123, 127, 128, 129, 130,
-      6, 126, 127, 128, 131, 132, 133,
-      6, 136, 137, 139, 145, 148, 151,
-      6, 125, 132, 133, 135, 136, 137,
-      6, 134, 135, 136, 138, 139, 140,
-      6, 143, 144, 153, 215, 246, 252,
-      6, 139, 140, 141, 143, 144, 145,
-      6, 154, 155, 162, 163, 164, 165,
-      1, 157,
-      3, 157, 158, 159,
-      4, 157, 159, 160, 161,
-      6, 158, 159, 160, 167, 205, 206,
-      6, 156, 160, 161, 166, 167, 168,
-      6, 162, 163, 194, 195, 197, 199,
-      6, 162, 164, 166, 168, 199, 202,
-      4, 156, 164, 165, 166,
-      6, 167, 168, 201, 202, 204, 205,
-      6,  36,  50,  55, 169, 170, 171,
-      6, 170, 171, 172, 173, 174, 175,
-      8, 172, 173, 180, 184, 209, 210, 211, 212,
-      6, 176, 177, 179, 188, 198, 200,
-      6, 169, 171, 175, 176, 177, 178,
-      6, 177, 178, 195, 196, 197, 198,
-      6, 172, 175, 176, 179, 180, 181,
-      6, 180, 181, 182, 183, 184, 185,
-      8, 182, 183, 189, 192, 216, 217, 218, 219,
-      6, 186, 187, 190, 193, 203, 207,
-      6, 179, 181, 185, 186, 187, 188,
-      6, 187, 188, 200, 201, 203, 204,
-      6, 182, 185, 186, 189, 190, 191,
-      3, 189, 191, 192,
-      3, 193, 207, 208,
-      6, 197, 198, 199, 200, 201, 202,
-      6, 203, 204, 205, 206, 207, 208,
-      6, 209, 210, 250, 251, 253, 258,
-      6, 210, 211, 217, 219, 247, 258,
-      6, 209, 212, 214, 215, 251, 252,
-      3, 216, 218, 263,
-      6, 218, 219, 247, 259, 261, 263,
-      6, 220, 221, 222, 223, 224, 225,
-      6, 112, 113, 115, 213, 220, 221,
-      2, 223, 224,
-      4, 224, 225, 230, 235,
-      6, 226, 227, 236, 245, 248, 249,
-      6, 213, 220, 222, 226, 227, 228,
-      6, 227, 228, 231, 239, 249, 255,
-      6, 229, 230, 232, 233, 234, 235,
-      6, 222, 225, 228, 229, 230, 231,
-      2, 233, 235,
-      4, 233, 234, 241, 243,
-      6, 237, 238, 242, 244, 257, 262,
-      6, 229, 231, 232, 237, 238, 239,
-      6, 238, 239, 254, 255, 256, 257,
-      3, 240, 241, 243,
-      6, 232, 234, 237, 240, 241, 242,
-      3, 244, 260, 262,
-      6, 141, 142, 143, 236, 245, 246,
-      6, 245, 246, 248, 250, 251, 252,
-      6, 248, 249, 250, 253, 254, 255,
-      6, 247, 253, 254, 256, 258, 259,
-      6, 256, 257, 259, 260, 261, 262,
-      2,  12,  17,
-      2,  21,  81,
-      3,  81, 121, 150,
-      4,  30,  31,  78,  80,
-      4,  40,  41,  79,  82,
-      4,  51,  52,  76, 152,
-      2, 155, 165,
-      3, 158, 206, 208,
-      2, 156, 161,
-      4, 173, 174, 212, 214,
-      4, 183, 184, 211, 217,
-      3, 190, 191, 193,
-      2, 192, 216,
-      3, 260, 261, 263,
-      3, 240, 242, 244,
-      1, 243,
+    3,   1,   2,   3,   1,   1,   4,   1,   2,   4,   5,   6,   2,   3,   5,   14,  59,  62,  3,   3,
+    58,  59,  6,   4,   5,   13,  14,  15,  16,  2,   4,   13,  2,   6,   7,   6,   0,   6,   7,   8,
+    9,   10,  4,   6,   10,  11,  12,  4,   7,   8,   154, 155, 6,   8,   9,   77,  154, 163, 194, 6,
+    0,   9,   72,  73,  75,  77,  6,   0,   10,  11,  19,  70,  72,  6,   11,  12,  17,  18,  19,  20,
+    4,   13,  16,  17,  18,  6,   14,  15,  53,  61,  62,  64,  6,   15,  16,  18,  20,  64,  67,  6,
+    19,  20,  66,  67,  69,  70,  8,   21,  22,  27,  31,  80,  81,  149, 150, 3,   21,  22,  26,  6,
+    23,  24,  25,  28,  57,  60,  3,   24,  25,  26,  6,   22,  24,  26,  27,  28,  29,  6,   27,  29,
+    30,  31,  32,  33,  8,   30,  33,  39,  40,  78,  79,  146, 147, 6,   34,  35,  37,  44,  63,  65,
+    6,   23,  28,  29,  32,  34,  35,  6,   23,  35,  53,  60,  61,  63,  6,   38,  39,  40,  41,  42,
+    43,  6,   32,  33,  34,  37,  38,  39,  8,   41,  42,  48,  52,  76,  82,  148, 151, 6,   44,  46,
+    65,  66,  68,  69,  6,   45,  46,  47,  56,  68,  71,  6,   37,  38,  43,  44,  45,  46,  6,   42,
+    43,  45,  47,  48,  49,  6,   36,  48,  49,  50,  51,  52,  8,   50,  51,  152, 153, 170, 174, 214,
+    215, 6,   36,  47,  49,  54,  55,  56,  6,   54,  55,  74,  169, 178, 196, 6,   54,  56,  71,  73,
+    74,  75,  3,   25,  57,  58,  6,   57,  58,  59,  60,  61,  62,  6,   53,  63,  64,  65,  66,  67,
+    6,   68,  69,  70,  71,  72,  73,  6,   74,  75,  77,  194, 195, 196, 6,   79,  82,  125, 137, 146,
+    148, 6,   78,  80,  129, 130, 147, 149, 6,   76,  144, 145, 151, 152, 153, 3,   84,  85,  86,  1,
+    85,  4,   85,  86,  91,  95,  6,   83,  87,  88,  90,  119, 124, 3,   84,  87,  88,  6,   89,  91,
+    92,  93,  94,  95,  6,   84,  86,  87,  89,  90,  91,  4,   93,  94,  101, 105, 2,   94,  95,  6,
+    96,  97,  100, 108, 126, 131, 6,   83,  89,  90,  92,  96,  97,  6,   83,  97,  123, 124, 126, 127,
+    6,   99,  101, 102, 103, 104, 105, 6,   92,  93,  96,  99,  100, 101, 4,   98,  103, 104, 110, 2,
+    104, 105, 6,   99,  100, 102, 106, 107, 108, 6,   106, 107, 111, 117, 134, 138, 6,   106, 108, 131,
+    132, 134, 135, 6,   98,  109, 110, 112, 113, 114, 6,   102, 103, 107, 109, 110, 111, 4,   113, 114,
+    221, 223, 2,   98,  114, 6,   115, 116, 142, 213, 226, 236, 6,   109, 111, 112, 115, 116, 117, 6,
+    116, 117, 138, 140, 141, 142, 3,   88,  118, 119, 6,   120, 121, 122, 130, 149, 150, 3,   118, 120,
+    121, 6,   118, 119, 120, 122, 123, 124, 6,   125, 128, 129, 133, 146, 147, 6,   122, 123, 127, 128,
+    129, 130, 6,   126, 127, 128, 131, 132, 133, 6,   136, 137, 139, 145, 148, 151, 6,   125, 132, 133,
+    135, 136, 137, 6,   134, 135, 136, 138, 139, 140, 6,   143, 144, 153, 215, 246, 252, 6,   139, 140,
+    141, 143, 144, 145, 6,   154, 155, 162, 163, 164, 165, 1,   157, 3,   157, 158, 159, 4,   157, 159,
+    160, 161, 6,   158, 159, 160, 167, 205, 206, 6,   156, 160, 161, 166, 167, 168, 6,   162, 163, 194,
+    195, 197, 199, 6,   162, 164, 166, 168, 199, 202, 4,   156, 164, 165, 166, 6,   167, 168, 201, 202,
+    204, 205, 6,   36,  50,  55,  169, 170, 171, 6,   170, 171, 172, 173, 174, 175, 8,   172, 173, 180,
+    184, 209, 210, 211, 212, 6,   176, 177, 179, 188, 198, 200, 6,   169, 171, 175, 176, 177, 178, 6,
+    177, 178, 195, 196, 197, 198, 6,   172, 175, 176, 179, 180, 181, 6,   180, 181, 182, 183, 184, 185,
+    8,   182, 183, 189, 192, 216, 217, 218, 219, 6,   186, 187, 190, 193, 203, 207, 6,   179, 181, 185,
+    186, 187, 188, 6,   187, 188, 200, 201, 203, 204, 6,   182, 185, 186, 189, 190, 191, 3,   189, 191,
+    192, 3,   193, 207, 208, 6,   197, 198, 199, 200, 201, 202, 6,   203, 204, 205, 206, 207, 208, 6,
+    209, 210, 250, 251, 253, 258, 6,   210, 211, 217, 219, 247, 258, 6,   209, 212, 214, 215, 251, 252,
+    3,   216, 218, 263, 6,   218, 219, 247, 259, 261, 263, 6,   220, 221, 222, 223, 224, 225, 6,   112,
+    113, 115, 213, 220, 221, 2,   223, 224, 4,   224, 225, 230, 235, 6,   226, 227, 236, 245, 248, 249,
+    6,   213, 220, 222, 226, 227, 228, 6,   227, 228, 231, 239, 249, 255, 6,   229, 230, 232, 233, 234,
+    235, 6,   222, 225, 228, 229, 230, 231, 2,   233, 235, 4,   233, 234, 241, 243, 6,   237, 238, 242,
+    244, 257, 262, 6,   229, 231, 232, 237, 238, 239, 6,   238, 239, 254, 255, 256, 257, 3,   240, 241,
+    243, 6,   232, 234, 237, 240, 241, 242, 3,   244, 260, 262, 6,   141, 142, 143, 236, 245, 246, 6,
+    245, 246, 248, 250, 251, 252, 6,   248, 249, 250, 253, 254, 255, 6,   247, 253, 254, 256, 258, 259,
+    6,   256, 257, 259, 260, 261, 262, 2,   12,  17,  2,   21,  81,  3,   81,  121, 150, 4,   30,  31,
+    78,  80,  4,   40,  41,  79,  82,  4,   51,  52,  76,  152, 2,   155, 165, 3,   158, 206, 208, 2,
+    156, 161, 4,   173, 174, 212, 214, 4,   183, 184, 211, 217, 3,   190, 191, 193, 2,   192, 216, 3,
+    260, 261, 263, 3,   240, 242, 244, 1,   243,
 };
+
+#ifdef VERSION_US
+#define HUD_TIMER_ATLAS_DEFINE_TEXTURE
+#include "textures/segment2/hud_timer_atlas.inc.h"
+#undef HUD_TIMER_ATLAS_DEFINE_TEXTURE
+
+_Static_assert(sizeof(sHudTimerAtlas) == HUD_TIMER_ATLAS_WIDTH * HUD_TIMER_ATLAS_HEIGHT / 2,
+               "Unexpected timer atlas size");
+
+const Gfx dl_hud_timer_load_atlas[] = {
+    gsDPLoadTextureBlock_4b(sHudTimerAtlas, G_IM_FMT_IA, HUD_TIMER_ATLAS_WIDTH, HUD_TIMER_ATLAS_HEIGHT,
+                            0, G_TX_CLAMP, G_TX_CLAMP, 0, 0, 0, 0),
+    gsSPEndDisplayList(),
+};
+#endif

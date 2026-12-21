@@ -9,7 +9,7 @@
 #define PLAYER_STATS_SRAM_OFFSET 0x4000
 #define PLAYER_STATS_SAVE_STRIDE 0x800
 #define PLAYER_STATS_FIXED_SCALE 256
-#define PLAYER_STATS_SAVE_VERSION 7
+#define PLAYER_STATS_SAVE_VERSION 8
 
 // Stored time counters use gameplay frames at the regional rate.
 #ifdef VERSION_EU
@@ -152,16 +152,16 @@ enum PlayerStatId {
     PS_POWER_CAPS_SHED_BY_BREAKDANCE = 130,
     PS_CAP_POWERS_LOST_TO_DAMAGE = 131,
     PS_BOWSER_TIMED_ESCAPES = 132,
-    PS_HE_THICC_PLAY_TIME = 133,
-    PS_HE_THICC_CLAPS = 134,
-    PS_HE_THICC_WAVEDASHES = 135,
-    PS_HE_THICC_BELLY_SLAMS = 136,
-    PS_HE_THICC_BELLY_BOUNCES = 137,
-    PS_HE_THICC_POUND_BOUNCES = 138,
-    PS_HE_THICC_WALL_KICKS = 139,
-    PS_HE_THICC_SLIDE_KICK_BOUNCES = 140,
-    PS_HE_THICC_EXPLOSIVE_STRIKES = 141,
-    PS_HE_THICC_SWIMMING_STROKES = 142,
+    PS_NEW_BROTHER_PLAY_TIME = 133,
+    PS_NEW_BROTHER_CLAPS = 134,
+    PS_NEW_BROTHER_WAVEDASHES = 135,
+    PS_NEW_BROTHER_BELLY_SLAMS = 136,
+    PS_NEW_BROTHER_BELLY_BOUNCES = 137,
+    PS_NEW_BROTHER_POUND_BOUNCES = 138,
+    PS_NEW_BROTHER_WALL_KICKS = 139,
+    PS_NEW_BROTHER_SLIDE_KICK_BOUNCES = 140,
+    PS_NEW_BROTHER_EXPLOSIVE_STRIKES = 141,
+    PS_NEW_BROTHER_SWIMMING_STROKES = 142,
     PS_DEFEATED_BY_BOWSER_1 = 143,
     PS_DEFEATED_BY_BOWSER_2 = 144,
     PS_DEFEATED_BY_BOWSER_3 = 145,
@@ -179,6 +179,7 @@ enum PlayerStatId {
     PS_TIME_USING_WING_CAP = 157,
     PS_TIME_USING_METAL_CAP = 158,
     PS_TIME_USING_VANISH_CAP = 159,
+    PS_USELESS_1_UPS_COLLECTED = 160,
     PLAYER_STAT_COUNT
 };
 
@@ -190,7 +191,7 @@ enum PlayerStatCategory {
     PS_CATEGORY_COMBAT = 4,
     PS_CATEGORY_DAMAGE = 5,
     PS_CATEGORY_WORLD = 6,
-    PS_CATEGORY_HE_THICC = 7,
+    PS_CATEGORY_NEW_BROTHER = 7,
     PS_CATEGORY_COUNT = 8,
 };
 
@@ -225,13 +226,27 @@ extern struct PlayerStatsData gPlayerStats[PLAYER_STATS_SAVE_FILES];
 extern const struct PlayerStatInfo gPlayerStatInfo[PLAYER_STAT_COUNT];
 
 void player_stats_init(PlayerStatsRead read, PlayerStatsWrite write);
+// Optional per-file permission gate for writes; cleared by init.
+void player_stats_set_write_guard(s32 (*guard)(s32 file));
 // File indices are zero-based; an invalid selection disables statistic updates.
 void player_stats_select_file(s32 fileIndex);
 s32 player_stats_active_file(void);
 void player_stats_add(enum PlayerStatId id, u64 amount);
 void player_stats_record(enum PlayerStatId id, u64 value, u16 level, u8 area);
-// TRUE means clean or successfully saved/read back. FALSE means invalid file or I/O failure;
-// a dirty valid file retains its pending work for a later retry.
+
+enum BowserRetryDialogue {
+    BOWSER_RETRY_ORIGINAL,
+    BOWSER_RETRY_SKIP,
+    BOWSER_RETRY_TAUNT,
+};
+
+// Session-only retry state. File and fight indices are zero-based.
+void player_stats_record_bowser_retry_defeat(s32 file, s32 fight);
+enum BowserRetryDialogue player_stats_take_bowser_retry_dialogue(s32 file, s32 fight);
+u8 player_stats_bowser3_dance_percent(void);
+void player_stats_reset_bowser3_dance(void);
+// TRUE means clean or successfully saved/read back. FALSE means invalid file, denied writes or
+// I/O failure; a dirty valid file retains its pending work for a later retry.
 // Initial read failures block writes until successful reload or explicit copy/erase.
 s32 player_stats_checkpoint(s32 fileIndex);
 // Reclaim old banks only after both new copies and legacy retirement are verified.
@@ -246,8 +261,8 @@ s32 player_stats_is_dirty(s32 fileIndex);
 struct MarioState;
 struct Object;
 
-/* Successful HE THICC move events; active palette and real gameplay are required. */
-void player_stats_he_thicc_event(enum PlayerStatId id);
+/* Successful new brother move events; active palette and real gameplay are required. */
+void player_stats_new_brother_event(enum PlayerStatId id);
 // Once per normal-play or frozen-entry-dialogue frame, before world updates.
 // Synchronizes file/visit identity even while counting is blocked.
 void player_stats_game_update(void);
@@ -264,22 +279,31 @@ void player_stats_death(s32 gameOver, s32 pit);
 void player_stats_action(struct MarioState *m, u32 action, u32 actionArg);
 void player_stats_damage(void);
 void player_stats_health(s32 before, s32 after);
+void player_stats_noncombat_health_loss(s32 before, s32 after);
 /* Respawn refill ticks still count damage, but their free healing is excluded. */
 void player_stats_health_non_restoring(s32 before, s32 after);
 void player_stats_fall_survived(struct MarioState *m);
 void player_stats_enemy_bounce(struct Object *obj);
 void player_stats_ground_contact(void);
 void player_stats_punch(u32 actionArg);
+// Record a confirmed positive-value pickup; the caller prevents duplicate events.
+// courseCoins is Mario's post-pickup coin total.
 void player_stats_coin(struct Object *obj, s32 courseCoins);
+void player_stats_one_up(struct MarioState *m);
 void player_stats_star(struct Object *obj, u32 starIndex);
 // Clear provenance and credit for a newly initialized or revived object.
 void player_stats_object_reset(struct Object *obj);
 // Tag temporary per-file attack credit; enemy_defeated confirms and counts a kill.
 void player_stats_attack(struct Object *obj, s32 attackType);
+// Record an applied hit on a multi-hit enemy using its existing attack credit.
+void player_stats_enemy_damaged(struct Object *obj);
+void player_stats_enemy_stunned(struct Object *obj);
 void player_stats_enemy_defeated(struct Object *obj);
 // Confirm a scripted defeat after dialogue without replacing its accepted attack.
 void player_stats_enemy_defeated_after_dialogue(struct Object *obj);
 void player_stats_inherit_attack(struct Object *source, struct Object *target);
+// Preserve a delayed hit's attribution; an invalid source discards the target's credit.
+void player_stats_copy_attack_credit(struct Object *source, struct Object *target);
 void player_stats_tag_star(struct Object *obj, s32 redCoins);
 void player_stats_grab(struct Object *obj);
 void player_stats_throw(struct Object *obj);

@@ -46,13 +46,23 @@ static const Vtx ttc_seg7_vertex_0700B0D0[] = {
 
 };
 
-// 0x0700B110 - 0x0700B1D8
-static const Gfx ttc_seg7_dl_0700B110[] = {
-    gsDPSetTextureImage(G_IM_FMT_RGBA, G_IM_SIZ_16b, 1, machine_09002800),
-    gsDPLoadSync(),
-    gsDPLoadBlock(G_TX_LOADTILE, 0, 0, 32 * 32 - 1, CALC_DXT(32, G_IM_SIZ_16b_BYTES)),
-    gsSPLightColor(LIGHT_1, 0xffffffff),
-    gsSPLightColor(LIGHT_2, 0x7f7f7fff),
+// Each group starts with the eight corners of its local bounds. Only geometry
+// belongs inside the culled list. The caller owns all material changes, and the
+// next group reloads every vertex it uses. Recompute bounds when editing vertices.
+static const Vtx ttc_terrain_group_35_bounds[] = {
+    {{{ -2080, -8703, -2080 }, 0, { 0, 0 }, { 0, 0, 0, 0 }}},
+    {{{ -2080, -8703, 2081 }, 0, { 0, 0 }, { 0, 0, 0, 0 }}},
+    {{{ -2080, -8191, -2080 }, 0, { 0, 0 }, { 0, 0, 0, 0 }}},
+    {{{ -2080, -8191, 2081 }, 0, { 0, 0 }, { 0, 0, 0, 0 }}},
+    {{{ 2081, -8703, -2080 }, 0, { 0, 0 }, { 0, 0, 0, 0 }}},
+    {{{ 2081, -8703, 2081 }, 0, { 0, 0 }, { 0, 0, 0, 0 }}},
+    {{{ 2081, -8191, -2080 }, 0, { 0, 0 }, { 0, 0, 0, 0 }}},
+    {{{ 2081, -8191, 2081 }, 0, { 0, 0 }, { 0, 0, 0, 0 }}},
+};
+
+static const Gfx ttc_terrain_group_35[] = {
+    gsSPVertex(ttc_terrain_group_35_bounds, 8, 0),
+    gsSPCullDisplayList(0, 7),
     gsSPVertex(ttc_seg7_vertex_0700AEF0, 15, 0),
     gsSP2Triangles( 0,  1,  2, 0x0,  3,  4,  5, 0x0),
     gsSP2Triangles( 3,  6,  4, 0x0,  7,  8,  9, 0x0),
@@ -65,6 +75,17 @@ static const Gfx ttc_seg7_dl_0700B110[] = {
     gsSP1Triangle( 0,  2, 14, 0x0),
     gsSPVertex(ttc_seg7_vertex_0700B0D0, 4, 0),
     gsSP2Triangles( 0,  1,  2, 0x0,  0,  3,  1, 0x0),
+    gsSPEndDisplayList(),
+};
+
+// 0x0700B110 - 0x0700B1D8
+static const Gfx ttc_seg7_dl_0700B110[] = {
+    gsDPSetTextureImage(G_IM_FMT_RGBA, G_IM_SIZ_16b, 1, machine_09002800),
+    gsDPLoadSync(),
+    gsDPLoadBlock(G_TX_LOADTILE, 0, 0, 32 * 32 - 1, CALC_DXT(32, G_IM_SIZ_16b_BYTES)),
+    gsSPLightColor(LIGHT_1, 0xffffffff),
+    gsSPLightColor(LIGHT_2, 0x7f7f7fff),
+    gsSPDisplayList(ttc_terrain_group_35),
     gsSPEndDisplayList(),
 };
 

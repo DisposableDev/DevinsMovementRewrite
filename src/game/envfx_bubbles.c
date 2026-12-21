@@ -163,7 +163,7 @@ void envfx_update_lava(Vec3s centerPos) {
     }
 
     // One ambient-sound random draw after all particle updates, regardless of floor validity.
-    if (((s8)(s32)(random_float() * 16.0f)) == 8) {
+    if (((s8) (s32) (random_float() * 16.0f)) == 8) {
         play_sound(SOUND_GENERAL_QUIET_BUBBLE2, gGlobalSoundSource);
     }
 }
@@ -265,15 +265,20 @@ void envfx_update_whirlpool(void) {
         }
     }
 }
+
+static s32 envfx_uses_timed_jetstream(void) {
+    return gCurrLevelNum == LEVEL_JRB || (gCurrLevelNum == LEVEL_DDD && gCurrAreaIndex == 1);
+}
+
 /**
  * Jet particles move up and outwards, recycling outside their native bounds.
- * JRB varies lifetime and spawn delay slightly, using otherwise unused fields.
+ * Timed jets vary lifetime and spawn delay using otherwise unused fields.
  */
 void envfx_update_jetstream(void) {
     s32 sourceX = gEnvFxBubbleConfig[ENVFX_STATE_SRC_X];
     s32 sourceY = gEnvFxBubbleConfig[ENVFX_STATE_SRC_Y];
     s32 sourceZ = gEnvFxBubbleConfig[ENVFX_STATE_SRC_Z];
-    s32 timedJet = gCurrLevelNum == LEVEL_JRB;
+    s32 timedJet = envfx_uses_timed_jetstream();
 
     for (s32 i = 0; i < sBubbleActiveCount; i++) {
         struct EnvFxParticle *particle = gEnvFxBuffer + i;
@@ -285,7 +290,7 @@ void envfx_update_jetstream(void) {
         s32 offsetX = particle->xPos - sourceX;
         s32 offsetZ = particle->zPos - sourceZ;
 
-        // isAlive selects recycling; JRB draws newly spawned particles by positive age.
+        // isAlive selects recycling; timed jets draw particles with positive age.
         particle->isAlive =
             (!timedJet
              || (particle->unusedBubbleVar > 0 && particle->unusedBubbleVar < particle->animFrame))
@@ -325,16 +330,13 @@ void envfx_update_jetstream(void) {
 
 /**
  * Allocate and reset bubble/flower storage, then publish the active mode.
- * NONE or allocation failure returns FALSE without activating the requested mode.
+ * Unsupported modes and allocation failure leave the active mode unchanged.
  * Flowers/lava use fixed active counts; whirlpool/jet counts come from emitters.
  */
 s32 envfx_init_bubble(s32 mode) {
     s32 i;
 
     switch (mode) {
-        case ENVFX_MODE_NONE:
-            return FALSE;
-
         case ENVFX_FLOWERS:
             sBubbleParticleCapacity = 30;
             sBubbleActiveCount = 30;
@@ -350,8 +352,11 @@ s32 envfx_init_bubble(s32 mode) {
             break;
 
         case ENVFX_JETSTREAM_BUBBLES:
-            sBubbleParticleCapacity = gCurrLevelNum == LEVEL_JRB ? JRB_JETSTREAM_BUBBLE_COUNT : 60;
+            sBubbleParticleCapacity = JETSTREAM_BUBBLE_COUNT;
             break;
+
+        default:
+            return FALSE;
     }
 
     gEnvFxBuffer =
@@ -365,7 +370,7 @@ s32 envfx_init_bubble(s32 mode) {
 
     switch (mode) {
         case ENVFX_JETSTREAM_BUBBLES:
-            if (gCurrLevelNum == LEVEL_JRB) {
+            if (envfx_uses_timed_jetstream()) {
                 for (i = 0; i < sBubbleParticleCapacity; i++) {
                     (gEnvFxBuffer + i)->unusedBubbleVar =
                         -((random_u16() * (JRB_JETSTREAM_BUBBLE_STARTUP_DELAY + 1)) >> 16);
@@ -480,17 +485,15 @@ void append_bubble_vertex_buffer(Gfx *gfx, Vtx *vertBuf, s32 firstParticleIndex,
  */
 static void *envfx_get_bubble_texture(s32 mode, s16 firstParticleIndex) {
     void **textureFrames;
-    s16 frame = (gEnvFxBuffer + firstParticleIndex)->animFrame;
+    s16 frame = gEnvFxBuffer[firstParticleIndex].animFrame;
 
     switch (mode) {
         case ENVFX_FLOWERS:
             textureFrames = segmented_to_virtual(&flower_bubbles_textures_ptr_0B002008);
-            frame = (gEnvFxBuffer + firstParticleIndex)->animFrame;
             break;
 
         case ENVFX_LAVA_BUBBLES:
             textureFrames = segmented_to_virtual(&lava_bubble_ptr_0B006020);
-            frame = (gEnvFxBuffer + firstParticleIndex)->animFrame;
             break;
 
         case ENVFX_WHIRLPOOL_BUBBLES:
@@ -502,11 +505,11 @@ static void *envfx_get_bubble_texture(s32 mode, s16 firstParticleIndex) {
             return NULL;
     }
 
-    return *(textureFrames + frame);
+    return textureFrames[frame];
 }
 
 /**
- * Conservatively test one complete five-particle JRB group, ignoring hidden ages.
+ * Conservatively test one complete five-particle jet group, ignoring hidden ages.
  * Keep groups whose vertex coordinates may wrap when narrowed to s16.
  */
 static s32 envfx_jetstream_group_in_view(s32 firstParticleIndex) {
@@ -537,7 +540,7 @@ static s32 envfx_jetstream_group_in_view(s32 firstParticleIndex) {
 /**
  * Allocate frame buffers, advance particles, then emit complete five-particle groups.
  * The active count must be a multiple of five. Allocation failure returns NULL
- * before advancement; JRB visibility rejection skips draw commands after advancement.
+ * before advancement; timed jet visibility rejection skips draws after advancement.
  */
 Gfx *envfx_update_bubble_particles(s32 mode, UNUSED Vec3s marioPos, Vec3s camFrom, Vec3s camTo) {
     s32 i;
@@ -548,7 +551,7 @@ Gfx *envfx_update_bubble_particles(s32 mode, UNUSED Vec3s marioPos, Vec3s camFro
     Vec3s vertex3;
     Vtx *vertices;
     void *lastTexture = NULL;
-    s32 timedJet = mode == ENVFX_JETSTREAM_BUBBLES && gCurrLevelNum == LEVEL_JRB;
+    s32 timedJet = mode == ENVFX_JETSTREAM_BUBBLES && envfx_uses_timed_jetstream();
 
     // At most nine commands per group, plus setup and cleanup.
     Gfx *gfxStart = alloc_display_list(((sBubbleActiveCount / 5) * 9 + 3) * sizeof(Gfx));
@@ -613,13 +616,8 @@ Gfx *envfx_update_bubble_particles(s32 mode, UNUSED Vec3s marioPos, Vec3s camFro
  * Flowers/lava retain the fixed count selected during initialization.
  */
 void envfx_set_max_bubble_particles(s32 mode) {
-    switch (mode) {
-        case ENVFX_WHIRLPOOL_BUBBLES:
-            sBubbleActiveCount = gEnvFxBubbleConfig[ENVFX_STATE_PARTICLECOUNT];
-            break;
-        case ENVFX_JETSTREAM_BUBBLES:
-            sBubbleActiveCount = gEnvFxBubbleConfig[ENVFX_STATE_PARTICLECOUNT];
-            break;
+    if (mode == ENVFX_WHIRLPOOL_BUBBLES || mode == ENVFX_JETSTREAM_BUBBLES) {
+        sBubbleActiveCount = gEnvFxBubbleConfig[ENVFX_STATE_PARTICLECOUNT];
     }
 }
 
@@ -630,38 +628,13 @@ void envfx_set_max_bubble_particles(s32 mode) {
  * frame allocation; otherwise return the particle display list.
  */
 Gfx *envfx_update_bubbles(s32 mode, Vec3s marioPos, Vec3s camTo, Vec3s camFrom) {
-    Gfx *gfx;
-
     if (gEnvFxMode == ENVFX_MODE_NONE && !envfx_init_bubble(mode)) {
         return NULL;
     }
 
     envfx_set_max_bubble_particles(mode);
-
     if (sBubbleActiveCount == 0) {
         return NULL;
     }
-
-    switch (mode) {
-        case ENVFX_FLOWERS:
-            gfx = envfx_update_bubble_particles(ENVFX_FLOWERS, marioPos, camFrom, camTo);
-            break;
-
-        case ENVFX_LAVA_BUBBLES:
-            gfx = envfx_update_bubble_particles(ENVFX_LAVA_BUBBLES, marioPos, camFrom, camTo);
-            break;
-
-        case ENVFX_WHIRLPOOL_BUBBLES:
-            gfx = envfx_update_bubble_particles(ENVFX_WHIRLPOOL_BUBBLES, marioPos, camFrom, camTo);
-            break;
-
-        case ENVFX_JETSTREAM_BUBBLES:
-            gfx = envfx_update_bubble_particles(ENVFX_JETSTREAM_BUBBLES, marioPos, camFrom, camTo);
-            break;
-
-        default:
-            return NULL;
-    }
-
-    return gfx;
+    return envfx_update_bubble_particles(mode, marioPos, camFrom, camTo);
 }

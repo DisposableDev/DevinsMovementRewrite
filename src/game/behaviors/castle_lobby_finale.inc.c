@@ -99,6 +99,9 @@ void bhv_castle_lobby_finale_init(void) {
     sCastleLobbyRestoreEnd = 0;
     if (castle_secret_lobby_rejection_dialog() >= 0) {
         obj_mark_for_deletion(o);
+    } else if (castle_secret_lobby_return_visit()) {
+        // Skip guest restoration. Only the sign can start the sunbeam on this visit.
+        o->oAction = CASTLE_LOBBY_FINISHED;
     } else {
         sCastleLobbyFinale = o;
         o->oAction = save_file_get_castle_lobby_progress(gCurrSaveFileNum - 1);
@@ -217,8 +220,13 @@ static void castle_lobby_guest_finished(struct Object *guest) {
 }
 
 void castle_lobby_finale_sign_read(struct Object *sign) {
-    if (obj_has_behavior(sign, bhvCastleLobbyGuest)
-        && GET_BPARAM1(sign->oBehParams) == CASTLE_LOBBY_SIGN) {
+    if (obj_has_behavior(sign, bhvCastleLobbyRejectionSign)
+        && sign->oBehParams2ndByte == DIALOG_CASTLE_LOBBY_RETURN) {
+        sign->oInteractType = INTERACT_NONE;
+        sign->oInteractionSubtype = 0;
+        sCastleLobbySunReady = TRUE;
+    } else if (obj_has_behavior(sign, bhvCastleLobbyGuest)
+               && GET_BPARAM1(sign->oBehParams) == CASTLE_LOBBY_SIGN) {
         castle_lobby_guest_finished(sign);
     }
 }

@@ -15,9 +15,11 @@ void bhv_sliding_platform_init(void) {
     s32 collisionDataIndex = GET_BPARAM1(o->oBehParams) & SLIDING_PLATFORM_BP1_TYPES_MASK;
 
     o->collisionData = segmented_to_virtual(sSlidingPlatformsCollisionData[collisionDataIndex]);
-    o->oBackAndForthPlatformPathLength = 50.0f * (GET_BPARAM2(o->oBehParams) & SLIDING_PLATFORM_BP2_LENGTH_MASK);
+    o->oBackAndForthPlatformPathLength =
+        50.0f * (GET_BPARAM2(o->oBehParams) & SLIDING_PLATFORM_BP2_LENGTH_MASK);
 
-    if (collisionDataIndex < SLIDING_PLATFORM_BP1_RR_PYRAMID || collisionDataIndex > SLIDING_PLATFORM_BP1_NULL) {
+    if (collisionDataIndex < SLIDING_PLATFORM_BP1_RR_PYRAMID
+        || collisionDataIndex > SLIDING_PLATFORM_BP1_NULL) {
         o->oBackAndForthPlatformVel = 15.0f;
         if (GET_BPARAM2(o->oBehParams) & SLIDING_PLATFORM_BP2_FLAG_INVERTED) {
             o->oMoveAngleYaw += 0x8000;

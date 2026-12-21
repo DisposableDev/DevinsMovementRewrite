@@ -19,7 +19,7 @@ void bhv_wf_sliding_platform_init(void) {
             break;
     }
 
-    o->oTimer = random_float() * 100.0f;
+    o->oTimer = rng_bounded(RNG_ENVIRONMENT, 100);
 }
 
 void bhv_wf_sliding_platform_loop(void) {

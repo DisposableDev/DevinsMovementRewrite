@@ -55,12 +55,10 @@ void bhv_red_coin_loop(void) {
                 if (o->parentObj->oHiddenStarTriggerCounter > 99) {
                     spawn_orange_number(9, 28, 0, 0);
                     spawn_orange_number(9, -28, 0, 0);
-                }
-                else if (o->parentObj->oHiddenStarTriggerCounter >= 10) {
+                } else if (o->parentObj->oHiddenStarTriggerCounter >= 10) {
                     spawn_orange_number(o->parentObj->oHiddenStarTriggerCounter % 10, 28, 0, 0);
                     spawn_orange_number(o->parentObj->oHiddenStarTriggerCounter / 10, -28, 0, 0);
-                }
-                else {
+                } else {
                     spawn_orange_number(o->parentObj->oHiddenStarTriggerCounter, 0, 0, 0);
                 }
             }
@@ -72,12 +70,14 @@ void bhv_red_coin_loop(void) {
             if (o->parentObj->oHiddenStarTriggerTotal - o->parentObj->oHiddenStarTriggerCounter > 7) {
                 // Play the first red coin sound until it gets to the final 8
                 play_sound(SOUND_MENU_COLLECT_RED_COIN, gGlobalSoundSource);
-            }
-            else {
+            } else {
                 // Select successive sound variants from the number still needed (the final eight).
                 play_sound(SOUND_MENU_COLLECT_RED_COIN
-                        + (((u8) 7 - (o->parentObj->oHiddenStarTriggerTotal - o->parentObj->oHiddenStarTriggerCounter)) << 16),
-                        gGlobalSoundSource);
+                               + (((u8) 7
+                                   - (o->parentObj->oHiddenStarTriggerTotal
+                                      - o->parentObj->oHiddenStarTriggerCounter))
+                                  << 16),
+                           gGlobalSoundSource);
             }
 #endif
         }

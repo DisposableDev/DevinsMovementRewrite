@@ -17,21 +17,22 @@ void one_up_spawn_sparkles(void) {
 }
 
 void bhv_1up_interact(void) {
-    if (obj_check_if_collided_with_object(o, gMarioObject)) {
-        player_stats_add(PS_1_UP_MUSHROOMS_COLLECTED, 1);
+    if (gMarioState->health > 0 && obj_check_if_collided_with_object(o, gMarioObject)
+        && !mario_is_collecting_star(gMarioState)) {
+        player_stats_one_up(gMarioState);
+        game_timing_collect_one_up(game_options_active_file());
         play_sound(SOUND_GENERAL_COLLECT_1UP, gGlobalSoundSource);
         mario_ground_twirl_reset_cooldown();
         mario_extinguish_fire(gMarioState);
 #ifdef MUSHROOMS_HEAL
-        if (gMarioState->health >= 0x100) {
-            // Use the level-exit refill so wedges return gradually.
-            gMarioState->respawnHealCounter = 0;
-            gMarioState->healCounter = 31;
-            gMarioState->hurtCounter = 0;
+        // Use the level-exit refill so wedges return gradually.
+        gMarioState->respawnHealCounter = 0;
+        gMarioState->healCounter = 31;
+        gMarioState->hurtCounter = 0;
+        gMarioState->wallBlastHurtTicks = 0;
 #ifdef BREATH_METER
-            gMarioState->breathCounter = 31;
+        gMarioState->breathCounter = 31;
 #endif
-        }
 #endif
 #ifdef ENABLE_LIVES
         gMarioState->numLives++;
@@ -222,16 +223,18 @@ void bhv_poison_mushroom_loop(void) {
     } else {
         one_up_steer_toward_mario();
         one_up_step();
-        if (obj_check_if_collided_with_object(o, gMarioObject) && gMarioState->health >= 0x100) {
+        if (obj_check_if_collided_with_object(o, gMarioObject) && !mario_is_collecting_star(gMarioState)
+            && gMarioState->health > 0) {
             struct MarioState *m = gMarioState;
             mario_stop_riding_and_holding(m);
             mario_extinguish_fire(m);
             player_stats_damage();
-            player_stats_health(m->health, 0xFF);
-            m->health = 0xFF;
+            player_stats_health(m->health, 0);
+            m->health = 0;
             m->healCounter = 0;
             m->respawnHealCounter = 0;
             m->hurtCounter = 0;
+            m->wallBlastHurtTicks = 0;
             m->yoshiCoinDeathPending = FALSE;
             // The death warp uses this latch to force Game Over; Mario initialization clears it.
             m->poisonMushroomDeathPending = TRUE;
@@ -349,7 +352,7 @@ void bhv_1up_jump_on_approach_loop(void) {
             break;
 
         case MUSHROOM_ACT_DISAPPEARING:
-            collisionFlags = one_up_step();
+            one_up_step();
             bhv_1up_interact();
             obj_flicker_and_disappear(o, 30);
             break;
@@ -379,13 +382,13 @@ void bhv_1up_hidden_loop(void) {
             break;
 
         case MUSHROOM_ACT_DISAPPEARING:
-            collisionFlags = one_up_step();
+            one_up_step();
             bhv_1up_interact();
             obj_flicker_and_disappear(o, 30);
             break;
 
         case MUSHROOM_ACT_LOOP_IN_AIR:
-            collisionFlags = one_up_step();
+            one_up_step();
             if (o->oTimer > 17) {
                 one_up_spawn_sparkles();
             }
@@ -402,7 +405,7 @@ void bhv_1up_hidden_loop(void) {
 }
 
 void bhv_1up_hidden_trigger_loop(void) {
-    if (obj_check_if_collided_with_object(o, gMarioObject)) {
+    if (obj_check_if_collided_with_object(o, gMarioObject) && !mario_is_collecting_star(gMarioState)) {
         struct Object *nearestHidden1up = cur_obj_nearest_object_with_behavior(bhvHidden1up);
         if (nearestHidden1up != NULL) {
             nearestHidden1up->o1UpHiddenTimesTriggered++;
@@ -447,8 +450,9 @@ void bhv_1up_hidden_in_pole_loop(void) {
 }
 
 void bhv_1up_hidden_in_pole_trigger_loop(void) {
-    if (obj_check_if_collided_with_object(o, gMarioObject)) {
-        struct Object *nearestHidden1upInPole = cur_obj_nearest_object_with_behavior(bhvHidden1upInPole);
+    if (obj_check_if_collided_with_object(o, gMarioObject) && !mario_is_collecting_star(gMarioState)) {
+        struct Object *nearestHidden1upInPole =
+            cur_obj_nearest_object_with_behavior(bhvHidden1upInPole);
         if (nearestHidden1upInPole != NULL) {
             nearestHidden1upInPole->o1UpHiddenTimesTriggered++;
         }

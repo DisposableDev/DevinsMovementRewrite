@@ -6,7 +6,11 @@
 
 // 0x080049B8
 ALIGNED8 static const Texture cannon_base_seg8_texture_080049B8[] = {
-#include "actors/cannon_base/cannon_base.rgba16.inc.c"
+#include "actors/cannon_base/cannon_base.rgba16.lossless_ci8.inc.c"
+};
+
+ALIGNED8 static const Texture cannon_base_seg8_texture_080049B8_tlut[] = {
+#include "actors/cannon_base/cannon_base.rgba16.lossless_ci8.pal"
 };
 
 // 0x080051B8
@@ -105,9 +109,10 @@ static const Vtx cannon_base_seg8_vertex_08005558[] = {
 
 // 0x08005658 - 0x080056D0
 const Gfx cannon_base_seg8_dl_08005658[] = {
-    gsDPSetTextureImage(G_IM_FMT_RGBA, G_IM_SIZ_16b, 1, cannon_base_seg8_texture_080049B8),
-    gsDPLoadSync(),
-    gsDPLoadBlock(G_TX_LOADTILE, 0, 0, 32 * 32 - 1, CALC_DXT(32, G_IM_SIZ_16b_BYTES)),
+    gsDPPipeSync(),
+    gsDPLoadTLUT_pal256(cannon_base_seg8_texture_080049B8_tlut),
+    gsDPSetTextureLUT(G_TT_RGBA16),
+    gsDPLoadTextureBlock(cannon_base_seg8_texture_080049B8, G_IM_FMT_CI, G_IM_SIZ_8b, 32, 32, 0, G_TX_CLAMP, G_TX_CLAMP, 5, 5, G_TX_NOLOD, G_TX_NOLOD),
     gsSPLightColor(LIGHT_1, 0xffffffff),
     gsSPLightColor(LIGHT_2, 0x4c4c4cff),
     gsSPVertex(cannon_base_seg8_vertex_080051B8, 12, 0),
@@ -115,6 +120,10 @@ const Gfx cannon_base_seg8_dl_08005658[] = {
     gsSP2Triangles( 0,  2,  5, 0x0,  0,  5,  3, 0x0),
     gsSP2Triangles( 6,  7,  8, 0x0,  6,  9, 10, 0x0),
     gsSP2Triangles( 6, 10, 11, 0x0,  6, 11,  7, 0x0),
+    gsDPPipeSync(),
+    gsDPSetTextureLUT(G_TT_NONE),
+    gsDPSetTile(G_IM_FMT_RGBA, G_IM_SIZ_16b, 0, 0, G_TX_LOADTILE, 0, G_TX_WRAP | G_TX_NOMIRROR, G_TX_NOMASK, G_TX_NOLOD, G_TX_WRAP | G_TX_NOMIRROR, G_TX_NOMASK, G_TX_NOLOD),
+    gsDPSetTile(G_IM_FMT_RGBA, G_IM_SIZ_16b, 8, 0, G_TX_RENDERTILE, 0, G_TX_CLAMP, 5, G_TX_NOLOD, G_TX_CLAMP, 5, G_TX_NOLOD),
     gsSPEndDisplayList(),
 };
 

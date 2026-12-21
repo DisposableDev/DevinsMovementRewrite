@@ -19,7 +19,9 @@ static void s2d_snprint(int x, int y, int align, const char *str, int len);
 extern void *s2d_calloc(size_t);
 
 void insert_el_char(S2DList *s, S2DListNode *n) {
-    if (n == NULL) return;
+    if (n == NULL) {
+        return;
+    }
 
     S2DListNode *pt = s->head;
 
@@ -30,9 +32,7 @@ void insert_el_char(S2DList *s, S2DListNode *n) {
             return;
         }
 
-        if (n->glyph >= pt->glyph
-            && n->glyph < pt->next->glyph)
-        {
+        if (n->glyph >= pt->glyph && n->glyph < pt->next->glyph) {
             S2DListNode *prev = pt;
             S2DListNode *next = pt->next;
 
@@ -49,23 +49,19 @@ void insert_el_char(S2DList *s, S2DListNode *n) {
     pt->next = n;
 }
 
-#define FTOFIX16(x) (long)((x) * (float)(1 << 2))
+#define FTOFIX16(x) (long) ((x) * (float) (1 << 2))
 void mtx_pipeline_op(uObjSubMtx *m, int x, int y, float scale) {
     m->m.BaseScaleX = FTOFIX32(scale);
     // m->m.B = 0;
     // m->m.C = 0;
     m->m.BaseScaleY = FTOFIX32(scale);
 
-    m->m.X = FTOFIX16((float)(x));
-    m->m.Y = FTOFIX16((float)(y));
+    m->m.X = FTOFIX16((float) (x));
+    m->m.Y = FTOFIX16((float) (y));
 }
 
-void make_glyph(S2DList *s, int x, int y,
-                int glyph,
-                int r, int g, int b, int a,
-                float scl,
-                int d, int dx, int dy
-) {
+void make_glyph(S2DList *s, int x, int y, int glyph, int r, int g, int b, int a, float scl, int d,
+                int dx, int dy) {
     S2DListNode *t = (S2DListNode *) s2d_calloc(sizeof(S2DListNode));
 
     t->mtx = (uObjSubMtx *) s2d_calloc(sizeof(uObjSubMtx));
@@ -92,7 +88,6 @@ void make_glyph(S2DList *s, int x, int y,
     }
 
     insert_el_char(s, t);
-
 }
 
 #define CLAMP_0(x) ((x < 0) ? 0 : x)
@@ -111,19 +106,15 @@ void draw_all_glyphs(S2DList *s) {
         if (tmp->prev == NULL) {
             gSPObjLoadTxtr(gdl_head++, &s2d_tex[tmp->glyph]);
             gDPLoadSync(gdl_head++);
-        }
-        else if (tmp->prev->glyph != tmp->glyph) {
+        } else if (tmp->prev->glyph != tmp->glyph) {
             gSPObjLoadTxtr(gdl_head++, &s2d_tex[tmp->glyph]);
             gDPLoadSync(gdl_head++);
         }
 
         if (tmp->dropshadow) {
             gDPPipeSync(gdl_head++);
-            gDPSetEnvColor(gdl_head++,
-                       CLAMP_0(tmp->envR - 100),
-                       CLAMP_0(tmp->envG - 100),
-                       CLAMP_0(tmp->envB - 100),
-                       tmp->envA);
+            gDPSetEnvColor(gdl_head++, CLAMP_0(tmp->envR - 100), CLAMP_0(tmp->envG - 100),
+                           CLAMP_0(tmp->envB - 100), tmp->envA);
             gSPObjSubMatrix(gdl_head++, &tmp->dropshadow);
             gSPObjSprite(gdl_head++, &s2d_dropshadow);
             gDPPipeSync(gdl_head++);
@@ -140,8 +131,6 @@ void draw_all_glyphs(S2DList *s) {
     gDPSetCycleType(gdl_head++, G_CYC_1CYCLE);
 }
 
-
-
 static void s2d_snprint(int x, int y, int align, const char *str, int len) {
     char *p = (char *) str;
     int tmp_len = 0;
@@ -149,7 +138,9 @@ static void s2d_snprint(int x, int y, int align, const char *str, int len) {
     int orig_y = y;
     int line = 0;
 
-    if (*p == '\0') return;
+    if (*p == '\0') {
+        return;
+    }
 
     s2d_rdp_init();
 
@@ -174,7 +165,7 @@ static void s2d_snprint(int x, int y, int align, const char *str, int len) {
         switch (current_char) {
             case CH_SCALE:
                 CH_SKIP(p);
-                myScale = (f32)s2d_atoi(p, &p) / 100.0f;
+                myScale = (f32) s2d_atoi(p, &p) / 100.0f;
                 break;
             case CH_ROT:
                 CH_SKIP(p);
@@ -202,14 +193,17 @@ static void s2d_snprint(int x, int y, int align, const char *str, int len) {
             case CH_COLOR:
                 CH_SKIP(p);
                 s2d_red = s2d_atoi(p, &p);
-                CH_SKIP(p); CH_SKIP(p);
+                CH_SKIP(p);
+                CH_SKIP(p);
 
                 s2d_green = s2d_atoi(p, &p);
-                CH_SKIP(p); CH_SKIP(p);
+                CH_SKIP(p);
+                CH_SKIP(p);
 
                 s2d_blue = s2d_atoi(p, &p);
-                CH_SKIP(p); CH_SKIP(p);
-                
+                CH_SKIP(p);
+                CH_SKIP(p);
+
                 s2d_alpha = s2d_atoi(p, &p);
                 break;
             case CH_DROPSHADOW:
@@ -253,18 +247,16 @@ static void s2d_snprint(int x, int y, int align, const char *str, int len) {
                     char *tbl = segmented_to_virtual(s2d_kerning_table);
 
                     if (current_char != ' ') {
-                        make_glyph(s2d_list, x, y,
-                                   current_char,
-                                   s2d_red, s2d_green, s2d_blue, s2d_alpha,
-                                   myScale,
-                                   drop_shadow, drop_x, drop_y
-                        );
+                        make_glyph(s2d_list, x, y, current_char, s2d_red, s2d_green, s2d_blue,
+                                   s2d_alpha, myScale, drop_shadow, drop_x, drop_y);
                     }
 
                     (x += (tbl[(int) current_char] * (BASE_SCALE * myScale)));
                 }
         }
-        if (*p == '\0') break;
+        if (*p == '\0') {
+            break;
+        }
         p++;
         tmp_len++;
     } while (tmp_len < len);
@@ -280,9 +272,11 @@ static void s2d_snprint(int x, int y, int align, const char *str, int len) {
 void s2d_print_optimized(int x, int y, const char *str) {
     int len;
 
-    if (s2d_check_str((char *)str)     != 0) return;
+    if (s2d_check_str((char *) str) != 0) {
+        return;
+    }
 
-    len = s2d_strlen((char *)str);
+    len = s2d_strlen((char *) str);
 
     s2d_snprint(x, y, ALIGN_LEFT, str, len);
 }
@@ -294,7 +288,9 @@ static int s2d_width(const char *str, int line, int len) {
     int width = 0;
     int scale = 1;
 
-    if (*p == '\0') return width;
+    if (*p == '\0') {
+        return width;
+    }
 
     do {
         char current_char = *p;
@@ -318,11 +314,14 @@ static int s2d_width(const char *str, int line, int len) {
             case CH_COLOR:
                 CH_SKIP(p);
                 s2d_atoi(p, &p);
-                CH_SKIP(p); CH_SKIP(p);
+                CH_SKIP(p);
+                CH_SKIP(p);
                 s2d_atoi(p, &p);
-                CH_SKIP(p); CH_SKIP(p);
+                CH_SKIP(p);
+                CH_SKIP(p);
                 s2d_atoi(p, &p);
-                CH_SKIP(p); CH_SKIP(p);
+                CH_SKIP(p);
+                CH_SKIP(p);
                 s2d_atoi(p, &p);
                 break;
             case CH_DROPSHADOW:
@@ -343,7 +342,9 @@ static int s2d_width(const char *str, int line, int len) {
                 if (current_char != '\0' && curLine == line)
                     width += s2d_kerning_table[(int) current_char] * scale;
         }
-        if (*p == '\0') break;
+        if (*p == '\0') {
+            break;
+        }
         p++;
         tmp_len++;
     } while (tmp_len < len && curLine <= line);

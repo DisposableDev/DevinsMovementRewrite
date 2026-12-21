@@ -20,6 +20,16 @@ static struct ObjectHitbox sGoombaHitbox = {
     /* hurtboxHeight:     */ 40,
 };
 
+static struct ObjectHitbox sHugeGoombaHitbox = {
+    .interactType = INTERACT_BOUNCE_TOP,
+    .damageOrCoinValue = 2,
+    .numLootCoins = 1,
+    .radius = 54,
+    .height = 50,
+    .hurtboxRadius = 42,
+    .hurtboxHeight = 40,
+};
+
 /**
  * Properties that vary based on goomba size.
  */
@@ -86,10 +96,13 @@ void bhv_goomba_triplet_spawner_update(void) {
                     s16 dx = 500.0f * coss(angle);
                     s16 dz = 500.0f * sins(angle);
 #ifdef FLOOMBAS
-                    spawn_object_relative((o->oBehParams2ndByte & GOOMBA_TRIPLET_SPAWNER_BP_SIZE_MASK) | (goombaFlag >> 6),
-                                          dx, 0, dz, o, MODEL_GOOMBA, (o->oIsFloomba ? bhvFloomba : bhvGoomba));
+                    spawn_object_relative((o->oBehParams2ndByte & GOOMBA_TRIPLET_SPAWNER_BP_SIZE_MASK)
+                                              | (goombaFlag >> 6),
+                                          dx, 0, dz, o, MODEL_GOOMBA,
+                                          (o->oIsFloomba ? bhvFloomba : bhvGoomba));
 #else
-                    spawn_object_relative((o->oBehParams2ndByte & GOOMBA_TRIPLET_SPAWNER_BP_SIZE_MASK) | (goombaFlag >> 6),
+                    spawn_object_relative((o->oBehParams2ndByte & GOOMBA_TRIPLET_SPAWNER_BP_SIZE_MASK)
+                                              | (goombaFlag >> 6),
                                           dx, 0, dz, o, MODEL_GOOMBA, bhvGoomba);
 #endif
                 }
@@ -113,7 +126,7 @@ void bhv_goomba_init(void) {
     o->oGoombaScale = sGoombaProperties[o->oGoombaSize].scale;
     o->oDeathSound = sGoombaProperties[o->oGoombaSize].deathSound;
 
-    obj_set_hitbox(o, &sGoombaHitbox);
+    obj_set_hitbox(o, o->oGoombaSize == GOOMBA_SIZE_HUGE ? &sHugeGoombaHitbox : &sGoombaHitbox);
 
     o->oDrawingDistance = sGoombaProperties[o->oGoombaSize].drawDistance;
     o->oDamageOrCoinValue = sGoombaProperties[o->oGoombaSize].damage;
@@ -152,8 +165,8 @@ static void goomba_begin_jump(void) {
  */
 static void mark_goomba_as_dead(void) {
     if (o->parentObj != o) {
-        set_object_respawn_info_bits(
-            o->parentObj, (o->oBehParams2ndByte & GOOMBA_BP_TRIPLET_FLAG_MASK) >> 2);
+        set_object_respawn_info_bits(o->parentObj,
+                                     (o->oBehParams2ndByte & GOOMBA_BP_TRIPLET_FLAG_MASK) >> 2);
 
         o->parentObj->oBehParams =
             o->parentObj->oBehParams | (o->oBehParams2ndByte & GOOMBA_BP_TRIPLET_FLAG_MASK) << 6;
@@ -211,7 +224,7 @@ static void goomba_act_walk(void) {
                 if (o->oGoombaWalkTimer != 0) {
                     o->oGoombaWalkTimer--;
                 } else {
-                    if (random_u16() & 3) {
+                    if (rng_u16(RNG_ENEMY) & 3) {
                         o->oGoombaTargetYaw = obj_random_fixed_turn(0x2000);
                         o->oGoombaWalkTimer = random_linear_offset(100, 100);
                     } else {
@@ -282,7 +295,7 @@ static void floomba_act_startup(void) {
         o->oBehParams--;
         return;
     }
-    
+
     cur_obj_unhide();
 
     if ((GET_BPARAM3(o->oBehParams) & 0x7F) > o->oZoomCounter) {
@@ -358,9 +371,11 @@ void bhv_goomba_update(void) {
                 break;
 #endif
         }
-        if (obj_handle_attacks(&sGoombaHitbox, GOOMBA_ACT_ATTACKED_MARIO,
+        struct ObjectHitbox *hitbox =
+            o->oGoombaSize == GOOMBA_SIZE_HUGE ? &sHugeGoombaHitbox : &sGoombaHitbox;
+        if (obj_handle_attacks(hitbox, GOOMBA_ACT_ATTACKED_MARIO,
                                sGoombaAttackHandlers[o->oGoombaSize & 0x1])
-                               && (o->oAction != GOOMBA_ACT_ATTACKED_MARIO)) {
+            && (o->oAction != GOOMBA_ACT_ATTACKED_MARIO)) {
             mark_goomba_as_dead();
         }
 

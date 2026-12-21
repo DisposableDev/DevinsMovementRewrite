@@ -14,13 +14,13 @@ struct ChainSegment {
 };
 
 enum WaterDropletFlags {
-    WATER_DROPLET_FLAG_RAND_ANGLE               = (1 << 1), // 0x02
-    WATER_DROPLET_FLAG_RAND_OFFSET_XZ           = (1 << 2), // 0x04 // Unused
-    WATER_DROPLET_FLAG_RAND_OFFSET_XYZ          = (1 << 3), // 0x08 // Unused
-    WATER_DROPLET_FLAG_UNUSED                   = (1 << 4), // 0x10 // Unused
-    WATER_DROPLET_FLAG_SET_Y_TO_WATER_LEVEL     = (1 << 5), // 0x20
+    WATER_DROPLET_FLAG_RAND_ANGLE = (1 << 1),               // 0x02
+    WATER_DROPLET_FLAG_RAND_OFFSET_XZ = (1 << 2),           // 0x04 // Unused
+    WATER_DROPLET_FLAG_RAND_OFFSET_XYZ = (1 << 3),          // 0x08 // Unused
+    WATER_DROPLET_FLAG_UNUSED = (1 << 4),                   // 0x10 // Unused
+    WATER_DROPLET_FLAG_SET_Y_TO_WATER_LEVEL = (1 << 5),     // 0x20
     WATER_DROPLET_FLAG_RAND_ANGLE_INCR_BACKWARD = (1 << 6), // 0x40
-    WATER_DROPLET_FLAG_RAND_ANGLE_INCR_FORWARD  = (1 << 7), // 0x80 // Unused
+    WATER_DROPLET_FLAG_RAND_ANGLE_INCR_FORWARD = (1 << 7),  // 0x80 // Unused
 };
 
 // Read-only spawn recipe; flags compose rather than select mutually exclusive modes.
@@ -69,14 +69,20 @@ Gfx *geo_update_small_water_splash_opacity(s32 callContext, struct GraphNode *no
                                            UNUSED void *context);
 Gfx *geo_switch_anim_state(s32 callContext, struct GraphNode *node, UNUSED void *context);
 Gfx *geo_switch_bowser_wave(s32 callContext, struct GraphNode *node, UNUSED void *context);
+// Query the enclosure volume; absent Mario state conservatively keeps it active.
 s32 bbh_merry_go_round_is_active(void);
 s32 bbh_merry_go_round_object_is_dormant(struct Object *obj);
+// TRUE requests an update skip; waking restores saved render/animation flags.
 s32 bbh_merry_go_round_update_dormancy(struct Object *obj);
 Gfx *geo_switch_bbh_merry_go_round(s32 callContext, struct GraphNode *node, void *context);
 Gfx *geo_switch_area(s32 callContext, struct GraphNode *node, UNUSED void *context);
+Gfx *geo_switch_castle_trap_door(s32 callContext, struct GraphNode *node, void *context);
 void obj_update_pos_from_parent_transformation(Mat4 mtx, struct Object *obj);
 void create_transformation_from_matrices(Mat4 a0, Mat4 a1, Mat4 a2);
+// Reset external history and throw-entry tracking before changing carry state.
+// Use the current object as parent; non-holdable command changes retain lookup behavior.
 void obj_set_held_state(struct Object *obj, const BehaviorScript *heldBehavior);
+// Observe before/after movement; consumed entries do not retry a failed particle spawn.
 void obj_update_thrown_water_splash(struct Object *obj, s32 afterMovement);
 f32 lateral_dist_between_objects(struct Object *obj1, struct Object *obj2);
 f32 dist_between_objects(struct Object *obj1, struct Object *obj2);
@@ -100,9 +106,13 @@ struct Object *spawn_object_abs_with_rot(struct Object *parent, s16 unusedArg, M
                                          const BehaviorScript *behavior, s16 x, s16 y, s16 z, s16 pitch,
                                          s16 yaw, s16 roll);
 // Stores offsets/angles; the relative-to-parent transform runs during object updates.
-struct Object *spawn_object_rel_with_rot(struct Object *parent, ModelID32 model, const BehaviorScript *behavior,
-                                         s16 xOff, s16 yOff, s16 zOff, s16 pitch, s16 yaw, s16 roll);
-struct Object *spawn_obj_with_transform_flags(struct Object *parent, ModelID32 model, const BehaviorScript *behavior);
+struct Object *spawn_object_rel_with_rot(struct Object *parent, ModelID32 model,
+                                         const BehaviorScript *behavior, s16 xOff, s16 yOff, s16 zOff,
+                                         s16 pitch, s16 yaw, s16 roll);
+struct Object *spawn_obj_with_transform_flags(struct Object *parent, ModelID32 model,
+                                              const BehaviorScript *behavior);
+// Optional creation copies parent pose/area and initializes the supplied model.
+// Arena ownership stays unset.
 struct Object *try_spawn_particle(struct Object *parent, ModelID32 model,
                                   const BehaviorScript *behavior, enum ParticlePriority priority);
 // Copies the parent pose and builds the offset immediately; scale is a multiplier.
@@ -117,16 +127,23 @@ struct Object *spawn_water_droplet(struct Object *parent, struct WaterDropletPar
 struct Object *spawn_water_droplet_at_water_level(struct Object *parent,
                                                   struct WaterDropletParams *params, s32 waterLevel);
 // Required origin creation initializes parent/area/model and inherits the arena owner.
-struct Object *spawn_object_at_origin(struct Object *parent, UNUSED s32 unusedArg, ModelID32 model, const BehaviorScript *behavior);
+void spawn_bowser_ground_flame(struct Object *parent);
+void spawn_bowser_flame_split(struct Object *parent, s32 count);
+struct Object *spawn_object_at_origin(struct Object *parent, UNUSED s32 unusedArg, ModelID32 model,
+                                      const BehaviorScript *behavior);
 // Required creation copies the parent's position and face/movement angles.
 struct Object *spawn_object(struct Object *parent, ModelID32 model, const BehaviorScript *behavior);
 // Optional effects use their particle policy; protected behaviors require a currently free slot.
 // Returns NULL when unavailable; offsetY adds world units and scale is a multiplier.
-struct Object *try_to_spawn_object(s16 offsetY, f32 scale, struct Object *parent, ModelID32 model, const BehaviorScript *behavior);
-struct Object *spawn_object_with_scale(struct Object *parent, ModelID32 model, const BehaviorScript *behavior, f32 scale);
+struct Object *try_to_spawn_object(s16 offsetY, f32 scale, struct Object *parent, ModelID32 model,
+                                   const BehaviorScript *behavior);
+struct Object *spawn_object_with_scale(struct Object *parent, ModelID32 model,
+                                       const BehaviorScript *behavior, f32 scale);
 // Required counterpart to try_spawn_particle_relative; constructs the offset immediately.
-struct Object *spawn_object_relative(s16 behaviorParam, s16 relativePosX, s16 relativePosY, s16 relativePosZ,
-                                     struct Object *parent, ModelID32 model, const BehaviorScript *behavior);
+struct Object *spawn_object_relative(s16 behaviorParam, s16 relativePosX, s16 relativePosY,
+                                     s16 relativePosZ, struct Object *parent, ModelID32 model,
+                                     const BehaviorScript *behavior);
+struct Object *try_spawn_coin_formation_member(s16 slot, Vec3i offset, struct Object *parent);
 struct Object *spawn_object_relative_with_scale(s16 behaviorParam, s16 relativePosX, s16 relativePosY,
                                                 s16 relativePosZ, f32 scale, struct Object *parent,
                                                 ModelID32 model, const BehaviorScript *behavior);
@@ -144,23 +161,27 @@ void cur_obj_scale(f32 scale);
 void cur_obj_init_animation_with_sound(s32 animIndex);
 void cur_obj_init_animation_with_accel_and_sound(s32 animIndex, f32 accel);
 void cur_obj_init_animation(s32 animIndex);
-void obj_init_animation_with_sound(struct Object *obj, const struct Animation * const* animations, s32 animIndex);
+// Uses the actor-remapped array; animIndex is also stored as oSoundStateID.
+void obj_init_animation_with_sound(struct Object *obj, const struct Animation *const *animations,
+                                   s32 animIndex);
 void cur_obj_enable_rendering(void);
 void cur_obj_disable_rendering(void);
 void cur_obj_unhide(void);
 void obj_set_blink_phase(struct Object *obj, s32 dim);
+void obj_set_disappearing_box_blink(struct Object *obj, s32 warningAge);
 void cur_obj_hide(void);
 void cur_obj_set_pos_relative(struct Object *other, f32 dleft, f32 dy, f32 dforward);
 u32 get_object_list_from_behavior(const BehaviorScript *behavior);
 struct Object *cur_obj_nearest_object_with_behavior(const BehaviorScript *behavior);
-f32 cur_obj_dist_to_nearest_object_with_behavior(const BehaviorScript* behavior);
-struct Object *cur_obj_find_nearest_object_with_behavior(const BehaviorScript * behavior, f32 *dist);
+f32 cur_obj_dist_to_nearest_object_with_behavior(const BehaviorScript *behavior);
+struct Object *cur_obj_find_nearest_object_with_behavior(const BehaviorScript *behavior, f32 *dist);
+// Legacy required-spawn candidate query; NULL when no reviewed particle is replaceable.
 struct Object *find_unimportant_object(void);
 s32 count_unimportant_objects(void);
 s32 count_objects_with_behavior(const BehaviorScript *behavior);
 struct Object *cur_obj_find_nearby_held_actor(const BehaviorScript *behavior, f32 maxDist);
 void cur_obj_change_action(s32 action);
-void cur_obj_set_vel_from_mario_vel(f32 f12,f32 f14);
+void cur_obj_set_vel_from_mario_vel(f32 f12, f32 f14);
 void cur_obj_reverse_animation(void);
 void cur_obj_extend_animation_if_at_end(void);
 s32 cur_obj_check_if_near_animation_end(void);
@@ -168,6 +189,7 @@ s32 cur_obj_check_if_at_animation_end(void);
 s32 cur_obj_check_anim_frame(s32 frame);
 s32 cur_obj_check_anim_frame_in_range(s32 startFrame, s32 rangeLength);
 s32 cur_obj_check_frame_prior_current_frame(s16 *a0);
+s32 mario_is_using_door(void);
 s32 mario_is_in_air_action(void);
 s32 mario_is_dive_sliding(void);
 void cur_obj_set_y_vel_and_animation(f32 yVel, s32 animIndex);
@@ -188,9 +210,12 @@ void cur_obj_disable(void);
 void cur_obj_become_intangible(void);
 void cur_obj_become_tangible(void);
 void obj_become_tangible(struct Object *obj);
+// Refresh oFloorHeight without replacing oFloor, oFloorType or oFloorRoom.
 void cur_obj_update_floor_height(void);
+// Same height update; return a borrowed terrain floor, or NULL.
 struct Surface *cur_obj_update_floor_height_and_get_floor(void);
 void cur_obj_apply_drag_xz(f32 dragStrength);
+// Apply eligible platform departure before native vertical integration.
 void cur_obj_move_y(f32 gravity, f32 bounciness, f32 buoyancy);
 void cur_obj_unused_resolve_wall_collisions(f32 offsetY, f32 radius);
 void cur_obj_move_xz_using_fvel_and_yaw(void);
@@ -198,13 +223,16 @@ void cur_obj_move_y_with_terminal_vel(void);
 void cur_obj_compute_vel_xz(void);
 f32 increment_velocity_toward_range(f32 value, f32 center, f32 zeroThreshold, f32 increment);
 s32 obj_check_if_collided_with_object(struct Object *obj1, struct Object *obj2);
+// Change lookup identity without restarting the running command stream or stack.
 void cur_obj_set_behavior(const BehaviorScript *behavior);
 void obj_set_behavior(struct Object *obj, const BehaviorScript *behavior);
 s32 cur_obj_has_behavior(const BehaviorScript *behavior);
 s32 obj_has_behavior(struct Object *obj, const BehaviorScript *behavior);
 f32 cur_obj_lateral_dist_from_mario_to_home(void);
 f32 cur_obj_lateral_dist_to_home(void);
+// Reset external platform history before restoring the home position.
 void cur_obj_set_pos_to_home(void);
+// Also clear forward and vertical speed; native X/Z velocities are not rewritten here.
 void cur_obj_set_pos_to_home_and_stop(void);
 void cur_obj_shake_y(f32 amount);
 void cur_obj_start_cam_event(UNUSED struct Object *obj, s32 cameraEvent);
@@ -225,11 +253,17 @@ s32 cur_obj_advance_looping_anim(void);
 s32 cur_obj_resolve_wall_collisions(void);
 void cur_obj_update_floor_and_walls(void);
 void cur_obj_move_standard(s16 steepSlopeAngleDegrees);
+// Equivalent to cur_obj_update_floor_and_walls() followed immediately by cur_obj_move_standard().
+void cur_obj_update_floor_and_move_standard(s16 steepSlopeAngleDegrees);
+// Nonzero only during consecutive coin updates that cannot publish collision.
+extern u32 gCoinClearanceBatch;
+void cur_obj_move_bouncing_coin(void);
 void cur_obj_move_stunned(void);
 // Clips requested world-space feet travel against terrain; target receives accepted position.
 // Returns OBJ_MOVE_LANDED/HIT_EDGE/HIT_WALL flags; support floors are excluded when supplied.
 u32 object_resolve_platform_motion(struct Object *obj, Vec3f start, Vec3f target,
                                    struct Object *support);
+// Apply eligible platform departure before native velocity/gravity integration.
 void cur_obj_move_using_vel_and_gravity(void);
 void cur_obj_move_using_fvel_and_gravity(void);
 s32 cur_obj_angle_to_home(void);
@@ -239,7 +273,7 @@ void obj_build_transform_from_pos_and_angle(struct Object *obj, s16 posIndex, s1
 void obj_set_throw_matrix_from_transform(struct Object *obj);
 void obj_build_transform_relative_to_parent(struct Object *obj);
 void obj_create_transform_from_self(struct Object *obj);
-void  cur_obj_rotate_face_angle_using_vel(void);
+void cur_obj_rotate_face_angle_using_vel(void);
 s32 cur_obj_follow_path_new(void);
 // define is for backwards compatibility (arg used to be useless)
 #define cur_obj_follow_path(...) cur_obj_follow_path_new()
@@ -247,6 +281,7 @@ void chain_segment_init(struct ChainSegment *segment);
 f32 random_f32_around_zero(f32 diameter);
 void obj_scale_random(struct Object *obj, f32 rangeLength, f32 minScale);
 void obj_translate_xyz_random(struct Object *obj, f32 rangeLength);
+void obj_translate_xz_gameplay(struct Object *obj, f32 rangeLength);
 void obj_translate_xz_random(struct Object *obj, f32 rangeLength);
 void cur_obj_set_pos_via_transform(void);
 // Read the recipe synchronously; count is an upper bound and failed allocation stops the burst.
@@ -274,13 +309,11 @@ enum ObjScaleAxis {
     SCALE_AXIS_Z = (1 << 2), // 0x04
 };
 
-enum MarioRoomStates {
-    MARIO_ROOM_UNDEFINED = -1,
-    MARIO_OUTSIDE_ROOM,
-    MARIO_INSIDE_ROOM
-};
+enum MarioRoomStates { MARIO_ROOM_UNDEFINED = -1, MARIO_OUTSIDE_ROOM, MARIO_INSIDE_ROOM };
 
 void obj_set_hitbox(struct Object *obj, struct ObjectHitbox *hitbox);
+// Counts oTimer updates from timeUntilBlinking; completion is checked on dim phases.
+// Preserve the legacy completion boundary: elapsed / 2 > numBlinks.
 s32 cur_obj_wait_then_blink(s32 timeUntilBlinking, s32 numBlinks);
 s32 cur_obj_is_mario_ground_pounding_platform(void);
 s32 mario_has_ground_pound_impact(void);
@@ -300,8 +333,10 @@ s32 is_item_in_array(s8 item, s8 *array);
 s32 cur_obj_is_mario_in_room(void);
 void cur_obj_enable_rendering_in_room(void);
 void cur_obj_disable_rendering_in_room(void);
-s32 cur_obj_set_hitbox_and_die_if_attacked(struct ObjectHitbox *hitbox, s32 deathSound, s32 noLootCoins);
+s32 cur_obj_set_hitbox_and_die_if_attacked(struct ObjectHitbox *hitbox, s32 deathSound,
+                                           s32 noLootCoins);
 void obj_explode_and_spawn_coins(f32 mistSize, s32 coinType);
+// Store the actor-remapped virtual asset; collision loading/publication stays caller-owned.
 void obj_set_collision_data(struct Object *obj, const void *segAddr);
 void cur_obj_if_hit_wall_bounce_away(void);
 s32 cur_obj_hide_if_mario_far_away_y(f32 distY);
@@ -326,7 +361,7 @@ s32 cur_obj_update_dialog_with_cutscene(s32 actionArg, s32 dialogFlags, s32 cuts
 void cur_obj_align_gfx_with_floor(void);
 s32 mario_is_within_rectangle(s16 minX, s16 maxX, s16 minZ, s16 maxZ);
 void cur_obj_shake_screen(s32 shake);
-s32 obj_attack_collided_from_other_object(struct Object *obj);
+s32 obj_attack_collided_from_other_object(struct Object *attacker);
 s32 cur_obj_was_attacked_or_ground_pounded(void);
 void obj_copy_behavior_params(struct Object *dst, struct Object *src);
 void cur_obj_init_animation_and_anim_frame(s32 animIndex, s32 animFrame);

@@ -33,7 +33,7 @@ static void triplet_butterfly_act_init(void) {
                 spawn_object_relative(i, 0, 0, 0, o, MODEL_BUTTERFLY, bhvTripletButterfly);
             }
 
-            o->oTripletButterflySelectedButterfly = random_u16() % 3;
+            o->oTripletButterflySelectedButterfly = rng_bounded(RNG_GAMEPLAY, 3);
         }
 
         //! HACKERSM64_DO: Describe this glitch
@@ -47,8 +47,9 @@ static void triplet_butterfly_act_init(void) {
         o->oAction = TRIPLET_BUTTERFLY_ACT_WANDER;
 
         o->oTripletButterflyBaseYaw = o->oBehParams2ndByte * (0x10000 / 3);
-        o->oMoveAngleYaw = (s32)(o->oTripletButterflyBaseYaw + random_linear_offset(0, DEGREES(120)));
-        o->oTripletButterflySpeed = random_linear_offset(15, 15);
+        o->oMoveAngleYaw =
+            (s32) (o->oTripletButterflyBaseYaw + (s32) rng_bounded(RNG_GAMEPLAY, DEGREES(120)));
+        o->oTripletButterflySpeed = 15 + (s32) rng_bounded(RNG_GAMEPLAY, 15);
 
         cur_obj_unhide();
     }
@@ -75,14 +76,15 @@ static void triplet_butterfly_act_wander(void) {
             o->oHomeY = o->oFloorHeight;
         }
 
-        if (o->oPosY < o->oHomeY + random_linear_offset(50, 50)) {
+        if (o->oPosY < o->oHomeY + 50 + (s32) rng_bounded(RNG_GAMEPLAY, 50)) {
             o->oTripletButterflyTargetPitch = -0x2000;
         } else {
             o->oTripletButterflyTargetPitch = 0x2000;
         }
 
         obj_move_pitch_approach(o->oTripletButterflyTargetPitch, 400);
-        cur_obj_rotate_yaw_toward(o->oTripletButterflyTargetYaw, random_linear_offset(400, 800));
+        cur_obj_rotate_yaw_toward(o->oTripletButterflyTargetYaw,
+                                  400 + (s32) rng_bounded(RNG_GAMEPLAY, 800));
     }
 }
 

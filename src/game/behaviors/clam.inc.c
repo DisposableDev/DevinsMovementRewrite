@@ -51,9 +51,10 @@ void clam_act_1(void) {
     if (o->oTimer > 150) {
         o->oAction = CLAM_ACT_CLOSING;
     } else if (obj_is_rendering_enabled() && openingCue) {
-        for (i = -0x2000; i < 0x2000; i += 0x555) {
-            bubblesX = (s16)(100.0f * sins(i));
-            bubblesZ = (s16)(100.0f * coss(i));
+        // Emit four bubbles across the original opening arc.
+        for (i = -0x2000; i < 0x2000; i += 0x1554) {
+            bubblesX = (s16) (100.0f * sins(i));
+            bubblesZ = (s16) (100.0f * coss(i));
 
             spawn_object_relative(0, bubblesX, 30, bubblesZ, o, MODEL_BUBBLE, bhvBubbleMaybe);
         }

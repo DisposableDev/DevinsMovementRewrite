@@ -4,15 +4,15 @@
 #define KOOPA_SHELL_SPARKLE_LIFETIME 9
 
 struct ObjectHitbox sKoopaShellHitbox = {
-    .interactType      = INTERACT_KOOPA_SHELL,
-    .downOffset        = 0,
+    .interactType = INTERACT_KOOPA_SHELL,
+    .downOffset = 0,
     .damageOrCoinValue = 4,
-    .health            = 1,
-    .numLootCoins      = 1,
-    .radius            = 50,
-    .height            = 50,
-    .hurtboxRadius     = 50,
-    .hurtboxHeight     = 50,
+    .health = 1,
+    .numLootCoins = 1,
+    .radius = 50,
+    .height = 50,
+    .hurtboxRadius = 50,
+    .hurtboxHeight = 50,
 };
 
 void check_shell_despawn(void) {

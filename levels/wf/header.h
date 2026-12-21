@@ -99,4 +99,11 @@ extern const struct MovtexQuadCollection wf_movtex_water[];
 // script
 extern const LevelScript level_wf_entry[];
 
+struct GraphNode;
+Gfx *geo_draw_visible_terrain_room(s32 callContext, struct GraphNode *node, void *context);
+
+extern const Gfx wf_seg7_dl_070050C8_far[];
+extern const Gfx wf_seg7_dl_070050C8_behind_wall[];
+Gfx *geo_switch_wf_terrain(s32 callContext, struct GraphNode *node, void *context);
+
 #endif

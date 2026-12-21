@@ -6,7 +6,11 @@
 
 // 0x0702AD30 - 0x0702B530
 ALIGNED8 static const Texture ttm_seg7_texture_0702AD30[] = {
-#include "levels/ttm/8.rgba16.inc.c"
+#include "levels/ttm/8.rgba16.lossless_ci4.inc.c"
+};
+
+ALIGNED8 static const Texture ttm_seg7_texture_0702AD30_tlut[] = {
+#include "levels/ttm/8.rgba16.lossless_ci4.pal"
 };
 
 // 0x0702B530 - 0x0702B570
@@ -109,9 +113,10 @@ static const Vtx ttm_seg7_vertex_0702B970[] = {
 
 // 0x0702B9D0 - 0x0702BB60
 static const Gfx ttm_seg7_dl_0702B9D0[] = {
-    gsDPSetTextureImage(G_IM_FMT_RGBA, G_IM_SIZ_16b, 1, ttm_seg7_texture_0702AD30),
-    gsDPLoadSync(),
-    gsDPLoadBlock(G_TX_LOADTILE, 0, 0, 32 * 32 - 1, CALC_DXT(32, G_IM_SIZ_16b_BYTES)),
+    gsDPPipeSync(),
+    gsDPLoadTLUT_pal16(0, ttm_seg7_texture_0702AD30_tlut),
+    gsDPSetTextureLUT(G_TT_RGBA16),
+    gsDPLoadTextureBlock_4b(ttm_seg7_texture_0702AD30, G_IM_FMT_CI, 32, 32, 0, G_TX_WRAP | G_TX_NOMIRROR, G_TX_WRAP | G_TX_NOMIRROR, 5, 5, G_TX_NOLOD, G_TX_NOLOD),
     gsSPLightColor(LIGHT_1, 0x333333ff),
     gsSPLightColor(LIGHT_2, 0xc0c0cff),
     gsSPVertex(ttm_seg7_vertex_0702B530, 4, 0),
@@ -141,6 +146,12 @@ static const Gfx ttm_seg7_dl_0702B9D0[] = {
     gsSP2Triangles(11, 13, 14, 0x0,  0, 15,  1, 0x0),
     gsSPVertex(ttm_seg7_vertex_0702B970, 6, 0),
     gsSP2Triangles( 0,  1,  2, 0x0,  3,  4,  5, 0x0),
+
+    gsDPPipeSync(),
+    gsDPSetTextureLUT(G_TT_NONE),
+    gsDPSetTile(G_IM_FMT_RGBA, G_IM_SIZ_16b, 0, 0, G_TX_LOADTILE, 0, G_TX_WRAP | G_TX_NOMIRROR, G_TX_NOMASK, G_TX_NOLOD, G_TX_WRAP | G_TX_NOMIRROR, G_TX_NOMASK, G_TX_NOLOD),
+    gsDPSetTile(G_IM_FMT_RGBA, G_IM_SIZ_16b, 8, 0, G_TX_RENDERTILE, 0, G_TX_WRAP | G_TX_NOMIRROR, 5, G_TX_NOLOD, G_TX_WRAP | G_TX_NOMIRROR, 5, G_TX_NOLOD),
+    gsDPSetTileSize(0, 0, 0, (32 - 1) << G_TEXTURE_IMAGE_FRAC, (32 - 1) << G_TEXTURE_IMAGE_FRAC),
     gsSPEndDisplayList(),
 };
 

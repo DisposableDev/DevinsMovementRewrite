@@ -177,8 +177,8 @@ struct GraphNodeSwitchCase *init_graph_node_switch_case(struct AllocOnlyPool *po
  * Allocates and returns a newly created camera node
  */
 struct GraphNodeCamera *init_graph_node_camera(struct AllocOnlyPool *pool,
-                                               struct GraphNodeCamera *graphNode, f32 *pos,
-                                               f32 *focus, GraphNodeFunc func, s32 mode) {
+                                               struct GraphNodeCamera *graphNode, f32 *pos, f32 *focus,
+                                               GraphNodeFunc func, s32 mode) {
     if (pool != NULL) {
         graphNode = alloc_only_pool_alloc(pool, sizeof(struct GraphNodeCamera));
     }
@@ -361,9 +361,7 @@ struct GraphNodeAnimatedPart *init_graph_node_animated_part(struct AllocOnlyPool
 struct GraphNodeBillboard *init_graph_node_billboard(struct AllocOnlyPool *pool,
                                                      struct GraphNodeBillboard *graphNode,
                                                      s32 drawingLayer, void *displayList,
-                                                     Vec3s translation,
-                                                     Vec3s axis,
-                                                     u8 isCylindrical) {
+                                                     Vec3s translation, Vec3s axis, u8 isCylindrical) {
     if (pool != NULL) {
         graphNode = alloc_only_pool_alloc(pool, sizeof(struct GraphNodeBillboard));
     }
@@ -411,13 +409,12 @@ struct GraphNodeShadow *init_graph_node_shadow(struct AllocOnlyPool *pool,
 
     if (graphNode != NULL) {
 #ifdef LEGACY_SHADOW_IDS
-        if (shadowType == LEGACY_SHADOW_CIRCLE_9_VERTS
-         || shadowType == LEGACY_SHADOW_CIRCLE_4_VERTS
-         || shadowType == LEGACY_SHADOW_CIRCLE_4_VERTS_FLAT_UNUSED
-         || shadowType == LEGACY_SHADOW_CIRCLE_PLAYER) {
+        if (shadowType == LEGACY_SHADOW_CIRCLE_9_VERTS || shadowType == LEGACY_SHADOW_CIRCLE_4_VERTS
+            || shadowType == LEGACY_SHADOW_CIRCLE_4_VERTS_FLAT_UNUSED
+            || shadowType == LEGACY_SHADOW_CIRCLE_PLAYER) {
             shadowType = SHADOW_CIRCLE;
         } else if (shadowType == LEGACY_SHADOW_SQUARE_SCALABLE
-                || shadowType == LEGACY_SHADOW_SQUARE_TOGGLABLE) {
+                   || shadowType == LEGACY_SHADOW_SQUARE_TOGGLABLE) {
             shadowType = SHADOW_SQUARE;
         } else if (shadowType == LEGACY_SHADOW_SQUARE_PERMANENT) {
             shadowType = SHADOW_SQUARE_PERMANENT;
@@ -504,8 +501,7 @@ struct GraphNodeBackground *init_graph_node_background(struct AllocOnlyPool *poo
  */
 struct GraphNodeHeldObject *init_graph_node_held_object(struct AllocOnlyPool *pool,
                                                         struct GraphNodeHeldObject *graphNode,
-                                                        struct Object *objNode,
-                                                        Vec3s translation,
+                                                        struct Object *objNode, Vec3s translation,
                                                         GraphNodeFunc nodeFunc, s32 playerIndex) {
     if (pool != NULL) {
         graphNode = alloc_only_pool_alloc(pool, sizeof(struct GraphNodeHeldObject));
@@ -619,14 +615,11 @@ void geo_call_global_function_nodes_helper(struct GraphNode *graphNode, s32 call
     do {
         asFnNode = (struct FnGraphNode *) curNode;
         type = curNode->type;
-        
+
         // Whether the type's corresponding struct has a FnGraphNode fnNode struct.
-        if (type == GRAPH_NODE_TYPE_PERSPECTIVE
-         || type == GRAPH_NODE_TYPE_SWITCH_CASE
-         || type == GRAPH_NODE_TYPE_CAMERA
-         || type == GRAPH_NODE_TYPE_GENERATED_LIST
-         || type == GRAPH_NODE_TYPE_BACKGROUND
-         || type == GRAPH_NODE_TYPE_HELD_OBJ) {
+        if (type == GRAPH_NODE_TYPE_PERSPECTIVE || type == GRAPH_NODE_TYPE_SWITCH_CASE
+            || type == GRAPH_NODE_TYPE_CAMERA || type == GRAPH_NODE_TYPE_GENERATED_LIST
+            || type == GRAPH_NODE_TYPE_BACKGROUND || type == GRAPH_NODE_TYPE_HELD_OBJ) {
             if (asFnNode->func != NULL) {
                 asFnNode->func(callContext, curNode, NULL);
             }
@@ -706,9 +699,9 @@ void geo_obj_init(struct GraphNodeObject *graphNode, void *sharedChild, Vec3f po
     graphNode->throwMatrix = NULL;
     graphNode->animInfo.curAnim = NULL;
 
-    graphNode->node.flags |=  GRAPH_RENDER_ACTIVE;
+    graphNode->node.flags |= GRAPH_RENDER_ACTIVE;
     graphNode->node.flags &= ~GRAPH_RENDER_INVISIBLE;
-    graphNode->node.flags |=  GRAPH_RENDER_HAS_ANIMATION;
+    graphNode->node.flags |= GRAPH_RENDER_HAS_ANIMATION;
     graphNode->node.flags &= ~GRAPH_RENDER_BILLBOARD;
 }
 
@@ -752,7 +745,8 @@ void geo_obj_init_animation(struct GraphNodeObject *graphNode, struct Animation 
 /**
  * Initialize the animation of an object node
  */
-void geo_obj_init_animation_accel(struct GraphNodeObject *graphNode, struct Animation **animPtrAddr, u32 animAccel) {
+void geo_obj_init_animation_accel(struct GraphNodeObject *graphNode, struct Animation **animPtrAddr,
+                                  u32 animAccel) {
     struct Animation **animSegmented = segmented_to_virtual(animPtrAddr);
     struct Animation *anim = segmented_to_virtual(*animSegmented);
 

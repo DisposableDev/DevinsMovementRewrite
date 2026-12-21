@@ -12,13 +12,13 @@
 
 #define UNKNOWN_SYMBOL "???"
 
-char* __symbolize(void *vaddr, char *buf, int size, u32 andOffset) {
+char *__symbolize(void *vaddr, char *buf, int size, u32 andOffset) {
     if (buf == NULL || size <= 0) {
         return buf;
     }
     symtable_header_t symt = symt_open();
     if (symt.head[0] && size > 12) {
-        u32 addr = (u32)vaddr;
+        u32 addr = (u32) vaddr;
         int idx = 0;
         addrtable_entry_t a = symt_addrtab_search(&symt, addr, &idx);
         while (idx > 0 && !ADDRENTRY_IS_FUNC(a)) {
@@ -33,7 +33,7 @@ char* __symbolize(void *vaddr, char *buf, int size, u32 andOffset) {
             buf[count] = '\0';
             return buf;
         }
-        char *func = symt_entry_func(&symt, &entry, addr, buf, size-12);
+        char *func = symt_entry_func(&symt, &entry, addr, buf, size - 12);
         char lbuf[12];
         if (andOffset) {
             sprintf(lbuf, "+0x%lx", addr - ADDRENTRY_ADDR(a));
@@ -76,12 +76,12 @@ u32 get_start_of_func(u32 addr) {
 
 symtable_info_t get_symbol_info(u32 addr) {
     static char filebuf[100];
-    void *vaddr = (void *)addr;
+    void *vaddr = (void *) addr;
     symtable_header_t symt = symt_open();
 
     if (symt.head[0]) {
         symtable_info_t info;
-        u32 addr = (u32)vaddr;
+        u32 addr = (u32) vaddr;
         int idx = 0;
         symt_addrtab_search(&symt, addr, &idx);
 

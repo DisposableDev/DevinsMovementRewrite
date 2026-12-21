@@ -9,6 +9,7 @@
 #include "collision_profile.h"
 #include "engine/surface_load.h"
 #include "performance_capture.h"
+#include "memory.h"
 #if PERFORMANCE_CAPTURE
 #include "area.h"
 #include "level_update.h"
@@ -20,13 +21,13 @@
 
 #ifdef USE_PROFILER
 
-#define RDP_CYCLE_CONV(x) ((10 * (x)) / 625) // 62.5 million cycles per frame
+#define RDP_CYCLE_CONV(x) ((10 * (x)) / 625) // 62.5 RDP cycles per microsecond
 
 ProfileTimeData all_profiling_data[PROFILER_TIME_COUNT];
 
 int profile_buffer_index = -1;
 int rsp_buffer_indices[PROFILER_RSP_COUNT];
-// Holds either the start time if the task is running, or the amount of time the task has run for so far if yielded
+// A running task stores its start time. A yielded task stores elapsed time.
 u32 rsp_pending_times[PROFILER_RSP_COUNT];
 u32 cur_start;
 u32 prev_time;
@@ -35,7 +36,7 @@ u32 audio_buffer_index;
 u32 preempted_time;
 u32 collision_time = 0;
 #ifdef PUPPYPRINT_DEBUG
-static u32 sAudioCpuTicks;
+static volatile u32 sAudioCpuTicks;
 static u32 sAudioCpuStart;
 #endif
 static u32 prev_fps_vblanks;
@@ -49,7 +50,7 @@ u32 audio_subset_starts[AUDIO_SUBSET_SIZE];
 u32 audio_subset_tallies[AUDIO_SUBSET_SIZE];
 #endif
 
-static void buffer_update(ProfileTimeData* data, u32 new, int buffer_index) {
+static void buffer_update(ProfileTimeData *data, u32 new, int buffer_index) {
     u32 old = data->counts[buffer_index];
     data->total -= old;
     data->total += new;
@@ -77,7 +78,7 @@ void profiler_update(enum ProfilerTime which, u32 delta) {
         diff = (cur_preempted_time < diff) ? diff - cur_preempted_time : 0;
         cur_start += cur_preempted_time;
     }
-    
+
     buffer_update(cur_data, diff, profile_buffer_index);
     prev_time = cur_time;
 }
@@ -87,7 +88,7 @@ void profiler_rsp_started(enum ProfilerRSPTime which) {
 }
 
 void profiler_rsp_completed(enum ProfilerRSPTime which) {
-    ProfileTimeData* cur_data = &all_profiling_data[PROFILER_TIME_RSP_GFX + which];
+    ProfileTimeData *cur_data = &all_profiling_data[PROFILER_TIME_RSP_GFX + which];
     int cur_index = rsp_buffer_indices[which];
     u32 time = osGetCount() - rsp_pending_times[which];
     rsp_pending_times[which] = 0;
@@ -110,6 +111,7 @@ void profiler_rsp_resumed() {
 // }
 
 void profiler_audio_started() {
+    JRB_TRACE(JRB_TRACE_EVENT_AUDIO_START, gJrbTraceAudioStart, 0);
     audio_start = osGetCount();
 #ifdef PUPPYPRINT_DEBUG
     sAudioCpuStart = audio_start;
@@ -127,10 +129,18 @@ void profiler_audio_started() {
 #ifdef PUPPYPRINT_DEBUG
 
 u32 profiler_collision_clock(void) {
-    u32 saved = __osDisableInt();
-    u32 time = osGetCount() - sAudioCpuTicks;
-    __osRestoreInt(saved);
-    return time;
+    // Only the audio thread publishes ticks. If it ran during the read,
+    // sample Count again against the newly published total.
+    u32 audio, time;
+    do {
+        audio = sAudioCpuTicks;
+#ifdef TARGET_N64
+        OS_GET_COUNT_INLINE(time);
+#else
+        time = osGetCount();
+#endif
+    } while (audio != sAudioCpuTicks);
+    return time - audio;
 }
 
 u32 profiler_audio_wait_started(void) {
@@ -149,7 +159,7 @@ void profiler_collision_update(u32 time) {
 }
 
 void profiler_collision_completed() {
-    ProfileTimeData* cur_data = &all_profiling_data[PROFILER_TIME_COLLISION];
+    ProfileTimeData *cur_data = &all_profiling_data[PROFILER_TIME_COLLISION];
     buffer_update(cur_data, collision_time, profile_buffer_index);
 #if COLLISION_PROFILING
     collision_profile_end_frame(gStaticSurfaceGeneration, collision_time,
@@ -180,7 +190,8 @@ void profiler_audio_waited(u32 ticks) {
 }
 
 void profiler_audio_completed() {
-    ProfileTimeData* cur_data = &all_profiling_data[PROFILER_TIME_AUDIO];
+    JRB_TRACE(JRB_TRACE_EVENT_AUDIO_END, gJrbTraceAudioEnd, 0);
+    ProfileTimeData *cur_data = &all_profiling_data[PROFILER_TIME_AUDIO];
     u32 time = osGetCount();
     u32 cur_index = audio_buffer_index;
 #ifdef PUPPYPRINT_DEBUG
@@ -192,7 +203,8 @@ void profiler_audio_completed() {
     buffer_update(cur_data, time - audio_start, cur_index);
 
 #ifdef AUDIO_PROFILING
-    audio_subset_tallies[PROFILER_TIME_SUB_AUDIO_UPDATE - PROFILER_TIME_SUB_AUDIO_START] += time - audio_subset_starts[PROFILER_TIME_SUB_AUDIO_UPDATE - PROFILER_TIME_SUB_AUDIO_START];
+    audio_subset_tallies[PROFILER_TIME_SUB_AUDIO_UPDATE - PROFILER_TIME_SUB_AUDIO_START] +=
+        time - audio_subset_starts[PROFILER_TIME_SUB_AUDIO_UPDATE - PROFILER_TIME_SUB_AUDIO_START];
 
     for (s32 i = 0; i < AUDIO_SUBSET_SIZE; i++) {
         cur_data = &all_profiling_data[i + PROFILER_TIME_SUB_AUDIO_START];
@@ -231,11 +243,12 @@ extern u8 fDebug;
 
 static void update_rdp_timers() {
     u32 tmem = IO_READ(DPC_TMEM_REG);
-    u32 cmd =  IO_READ(DPC_BUFBUSY_REG);
+    u32 cmd = IO_READ(DPC_BUFBUSY_REG);
     u32 pipe = IO_READ(DPC_PIPEBUSY_REG);
-    
+
     if (gGlobalTimer > 5) {
-        IO_WRITE(DPC_STATUS_REG, (DPC_CLR_CLOCK_CTR | DPC_CLR_CMD_CTR | DPC_CLR_PIPE_CTR | DPC_CLR_TMEM_CTR));
+        IO_WRITE(DPC_STATUS_REG,
+                 (DPC_CLR_CLOCK_CTR | DPC_CLR_CMD_CTR | DPC_CLR_PIPE_CTR | DPC_CLR_TMEM_CTR));
     }
 
     buffer_update(&all_profiling_data[PROFILER_TIME_TMEM], tmem, profile_buffer_index);
@@ -271,14 +284,18 @@ u32 profiler_get_rdp_cycles() {
 }
 
 u32 profiler_get_cpu_microseconds() {
-    u32 cpu_normal_time = OS_CYCLES_TO_USEC(all_profiling_data[PROFILER_TIME_TOTAL].total / PROFILING_BUFFER_SIZE);
-    u32 cpu_audio_time = OS_CYCLES_TO_USEC(all_profiling_data[PROFILER_TIME_AUDIO].total / PROFILING_BUFFER_SIZE);
+    u32 cpu_normal_time =
+        OS_CYCLES_TO_USEC(all_profiling_data[PROFILER_TIME_TOTAL].total / PROFILING_BUFFER_SIZE);
+    u32 cpu_audio_time =
+        OS_CYCLES_TO_USEC(all_profiling_data[PROFILER_TIME_AUDIO].total / PROFILING_BUFFER_SIZE);
     return cpu_normal_time + cpu_audio_time * 2;
 }
 
 u32 profiler_get_rsp_microseconds() {
-    u32 rsp_graphics_time = OS_CYCLES_TO_USEC(all_profiling_data[PROFILER_TIME_RSP_GFX].total / PROFILING_BUFFER_SIZE);
-    u32 rsp_audio_time = OS_CYCLES_TO_USEC(all_profiling_data[PROFILER_TIME_RSP_AUDIO].total / PROFILING_BUFFER_SIZE);
+    u32 rsp_graphics_time =
+        OS_CYCLES_TO_USEC(all_profiling_data[PROFILER_TIME_RSP_GFX].total / PROFILING_BUFFER_SIZE);
+    u32 rsp_audio_time =
+        OS_CYCLES_TO_USEC(all_profiling_data[PROFILER_TIME_RSP_AUDIO].total / PROFILING_BUFFER_SIZE);
     return rsp_graphics_time + rsp_audio_time;
 }
 
@@ -292,17 +309,141 @@ u32 profiler_get_rdp_microseconds() {
     return RDP_CYCLE_CONV(rdp_max_cycles / PROFILING_BUFFER_SIZE);
 }
 
-void profiler_print_times() {
+#define PROFILER_PANEL_UPDATE_INTERVAL 4
+#define PROFILER_PANEL_COMMANDS 768
+
+static Gfx (*sProfilerPanels)[PROFILER_PANEL_COMMANDS];
+static u8 sProfilerPanelsRequested;
+static u8 sProfilerPanelReady;
+
+void profiler_prepare_panel(void) {
+    if (sProfilerPanelsRequested && sProfilerPanels == NULL) {
+        sProfilerPanels = main_pool_alloc(2 * sizeof(*sProfilerPanels), MEMORY_POOL_LEFT);
+    }
+}
+
+void profiler_reset_panel(void) {
+    if (sProfilerPanels != NULL) {
+        // Cached lists can outlive the CPU traversal of the outgoing area.
+        wait_for_graphics_task();
+    }
+    sProfilerPanels = NULL;
+    sProfilerPanelsRequested = FALSE;
+    sProfilerPanelReady = FALSE;
+}
+
+static u32 profiler_glyph_count(const char *text) {
+    u32 count = 0;
+    for (; *text != '\0'; text++) {
+        count += *text != ' ' && *text != '\n' && *text != '\t';
+    }
+    return count;
+}
+
+static Gfx *profiler_build_panel(Gfx *dl, Gfx *panel, u8 *cached) {
     u32 microseconds[PROFILER_TIME_COUNT];
     char text_buffer[512];
     char object_buffer[128];
+
+    for (int i = PROFILER_TIME_CONTROLLERS; i < PROFILER_TIME_COUNT; i++) {
+        if (i < PROFILER_TIME_TMEM) {
+            microseconds[i] = OS_CYCLES_TO_USEC(all_profiling_data[i].total / PROFILING_BUFFER_SIZE);
+        } else {
+            microseconds[i] = RDP_CYCLE_CONV(all_profiling_data[i].total / PROFILING_BUFFER_SIZE);
+        }
+    }
+
+    // audio time is removed from the main thread profiling, so add it back here
+    u32 total_cpu = microseconds[PROFILER_TIME_TOTAL] + microseconds[PROFILER_TIME_AUDIO] * 2;
+    u32 total_rsp = microseconds[PROFILER_TIME_RSP_GFX] + microseconds[PROFILER_TIME_RSP_AUDIO] * 2;
+    u32 max_rdp = MAX(MAX(microseconds[PROFILER_TIME_TMEM], microseconds[PROFILER_TIME_CMD]),
+                      microseconds[PROFILER_TIME_PIPE]);
+
+    sprintf(text_buffer,
+            "\n"
+            "\n"
+            "CPU\t\t%d (%d%%)\n"
+            " Input\t\t%d\n"
+#ifdef PUPPYPRINT_DEBUG
+            " Collision\t\t%d\n"
+#else
+            " Dynamic\t\t%d\n"
+#endif
+            " Mario\t\t\t%d\n"
+            " Behavior\t\t%d\n"
+            " Graph\t\t%d\n"
+            " Audio\t\t\t%d\n"
+#ifdef PUPPYPRINT_DEBUG
+            " Camera\t\t%d\n"
+#endif
+            "\n"
+            "RDP\t\t%d (%d%%)\n"
+            " Tmem\t\t\t%d\n"
+            " Cmd\t\t\t%d\n"
+            " Pipe\t\t\t%d\n"
+            "\n"
+            "RSP\t\t%d (%d%%)\n"
+            " Gfx\t\t\t%d\n"
+            " Audio\t\t\t%d\n",
+            total_cpu, total_cpu / 333, microseconds[PROFILER_TIME_CONTROLLERS],
+#ifdef PUPPYPRINT_DEBUG
+            microseconds[PROFILER_TIME_COLLISION],
+#else
+            microseconds[PROFILER_TIME_DYNAMIC],
+#endif
+            microseconds[PROFILER_TIME_MARIO],
+            microseconds[PROFILER_TIME_SPAWNER]
+#ifdef PUPPYPRINT_DEBUG
+                + microseconds[PROFILER_TIME_DYNAMIC]
+#endif
+                + microseconds[PROFILER_TIME_BEHAVIOR_BEFORE_MARIO]
+                + microseconds[PROFILER_TIME_BEHAVIOR_AFTER_MARIO],
+            microseconds[PROFILER_TIME_GFX],
+            microseconds[PROFILER_TIME_AUDIO] * 2, // audio is 60Hz, so double the average
+#ifdef PUPPYPRINT_DEBUG
+            microseconds[PROFILER_TIME_CAMERA],
+#endif
+            max_rdp, max_rdp / 333, microseconds[PROFILER_TIME_TMEM], microseconds[PROFILER_TIME_CMD],
+            microseconds[PROFILER_TIME_PIPE], total_rsp, total_rsp / 333,
+            microseconds[PROFILER_TIME_RSP_GFX], microseconds[PROFILER_TIME_RSP_AUDIO] * 2);
+
+    sprintf(object_buffer, "Obj pairs: %d\nPlatforms: %d\nCleanup: %d\nAwake/Sleep: %d/%d",
+            microseconds[PROFILER_TIME_OBJECT_COLLISION],
+            microseconds[PROFILER_TIME_OBJECT_PLATFORM_SETUP]
+                + microseconds[PROFILER_TIME_OBJECT_PLATFORM_PREPARE],
+            microseconds[PROFILER_TIME_OBJECT_CLEANUP], sUpdatedObjects, sSleepingObjects);
+
+    Gfx *dlHead = dl;
+    // Three commands per glyph, plus the pipe sync and list terminator.
+    *cached = panel != NULL
+              && 3 * (profiler_glyph_count(text_buffer) + profiler_glyph_count(object_buffer)) + 2
+                     <= PROFILER_PANEL_COMMANDS;
+    if (*cached) {
+        dlHead = panel;
+    }
+    dlHead = drawSmallStringGlyphs(dlHead, 10, 8, text_buffer);
+    dlHead = drawSmallStringGlyphs(dlHead, SCREEN_WIDTH - 136, 140, object_buffer);
+    gDPPipeSync(dlHead++);
+    if (*cached) {
+        gSPEndDisplayList(dlHead);
+        gSPDisplayList(dl++, VIRTUAL_TO_PHYSICAL(panel));
+        return dl;
+    }
+    return dlHead;
+}
+
+void profiler_print_times() {
+    // Alternate buffers on rebuild. The previous frame can still be reading the active one.
+    static u32 lastPanelUpdate;
+    static u8 panelIndex;
 
     update_total_timer();
     update_rdp_timers();
 
 #ifndef PUPPYPRINT_DEBUG
     static u8 show_profiler = 0;
-    if ((gPlayer1Controller->buttonPressed & (L_TRIG | U_JPAD)) && (gPlayer1Controller->buttonDown & L_TRIG) && (gPlayer1Controller->buttonDown & U_JPAD)) {
+    if ((gPlayer1Controller->buttonPressed & (L_TRIG | U_JPAD))
+        && (gPlayer1Controller->buttonDown & L_TRIG) && (gPlayer1Controller->buttonDown & U_JPAD)) {
         show_profiler ^= 1;
     }
 #endif
@@ -312,93 +453,40 @@ void profiler_print_times() {
 #else
     if (show_profiler) {
 #endif
-        for (int i = PROFILER_TIME_CONTROLLERS; i < PROFILER_TIME_COUNT; i++) {
-            if (i < PROFILER_TIME_TMEM) {
-                microseconds[i] = OS_CYCLES_TO_USEC(all_profiling_data[i].total / PROFILING_BUFFER_SIZE);
-            } else {
-                microseconds[i] = RDP_CYCLE_CONV(all_profiling_data[i].total / PROFILING_BUFFER_SIZE);
-            }
-        }
-
-        // audio time is removed from the main thread profiling, so add it back here
-        u32 total_cpu = microseconds[PROFILER_TIME_TOTAL] + microseconds[PROFILER_TIME_AUDIO] * 2;
-        u32 total_rsp = microseconds[PROFILER_TIME_RSP_GFX] + microseconds[PROFILER_TIME_RSP_AUDIO] * 2;
-        u32 max_rdp = MAX(MAX(microseconds[PROFILER_TIME_TMEM], microseconds[PROFILER_TIME_CMD]), microseconds[PROFILER_TIME_PIPE]);
-
-        sprintf(text_buffer,
-                "FPS: %5.2f\n"
-                "\n"
-                "CPU\t\t%d (%d%%)\n"
-                " Input\t\t%d\n"
-#ifdef PUPPYPRINT_DEBUG
-                " Collision\t\t%d\n"
-#else
-                " Dynamic\t\t%d\n"
-#endif
-                " Mario\t\t\t%d\n"
-                " Behavior\t\t%d\n"
-                " Graph\t\t%d\n"
-                " Audio\t\t\t%d\n"
-#ifdef PUPPYPRINT_DEBUG
-                " Camera\t\t%d\n"
-#endif
-                "\n"
-                "RDP\t\t%d (%d%%)\n"
-                " Tmem\t\t\t%d\n"
-                " Cmd\t\t\t%d\n"
-                " Pipe\t\t\t%d\n"
-                "\n"
-                "RSP\t\t%d (%d%%)\n"
-                " Gfx\t\t\t%d\n"
-                " Audio\t\t\t%d\n",
-                profiler_get_fps(), total_cpu, total_cpu / 333, microseconds[PROFILER_TIME_CONTROLLERS],
-#ifdef PUPPYPRINT_DEBUG
-                microseconds[PROFILER_TIME_COLLISION],
-#else
-                microseconds[PROFILER_TIME_DYNAMIC],
-#endif
-                microseconds[PROFILER_TIME_MARIO],
-                microseconds[PROFILER_TIME_SPAWNER]
-#ifdef PUPPYPRINT_DEBUG
-                    + microseconds[PROFILER_TIME_DYNAMIC]
-#endif
-                    + microseconds[PROFILER_TIME_BEHAVIOR_BEFORE_MARIO]
-                    + microseconds[PROFILER_TIME_BEHAVIOR_AFTER_MARIO],
-                microseconds[PROFILER_TIME_GFX],
-                microseconds[PROFILER_TIME_AUDIO] * 2, // audio is 60Hz, so double the average
-#ifdef PUPPYPRINT_DEBUG
-                microseconds[PROFILER_TIME_CAMERA],
-#endif
-                max_rdp, max_rdp / 333, microseconds[PROFILER_TIME_TMEM],
-                microseconds[PROFILER_TIME_CMD], microseconds[PROFILER_TIME_PIPE], total_rsp,
-                total_rsp / 333, microseconds[PROFILER_TIME_RSP_GFX],
-                microseconds[PROFILER_TIME_RSP_AUDIO] * 2);
-
-        sprintf(object_buffer, "Obj pairs: %d\nPlatforms: %d\nCleanup: %d\nAwake/Sleep: %d/%d",
-                microseconds[PROFILER_TIME_OBJECT_COLLISION],
-                microseconds[PROFILER_TIME_OBJECT_PLATFORM_SETUP]
-                    + microseconds[PROFILER_TIME_OBJECT_PLATFORM_PREPARE],
-                microseconds[PROFILER_TIME_OBJECT_CLEANUP], sUpdatedObjects, sSleepingObjects);
-
-        Gfx* dlHead = gDisplayListHead;
+        Gfx *dlHead = gDisplayListHead;
         gDPPipeSync(dlHead++);
         gDPSetCycleType(dlHead++, G_CYC_1CYCLE);
         gDPSetRenderMode(dlHead++, G_RM_TEX_EDGE, G_RM_TEX_EDGE2);
         gDPSetTexturePersp(dlHead++, G_TP_NONE);
         gDPSetTextureFilter(dlHead++, G_TF_POINT);
         gDPSetTextureLUT(dlHead++, G_TT_NONE);
-        drawSmallStringCol(&dlHead, 10, 8, text_buffer, 255, 255, 255);
-        drawSmallStringCol(&dlHead, SCREEN_WIDTH - 136, 140, object_buffer, 255, 255, 255);
+        char fpsText[32];
+        sprintf(fpsText, "FPS: %5.2f", profiler_get_fps());
+        drawSmallString(&dlHead, 10, 8, fpsText);
+
+        sProfilerPanelsRequested = TRUE;
+        if (sProfilerPanelReady
+            && (u32) (gGlobalTimer - lastPanelUpdate) < PROFILER_PANEL_UPDATE_INTERVAL) {
+            gSPDisplayList(dlHead++, VIRTUAL_TO_PHYSICAL(sProfilerPanels[panelIndex]));
+        } else {
+            u8 nextPanel = panelIndex ^ 1;
+            dlHead = profiler_build_panel(dlHead,
+                                          sProfilerPanels != NULL ? sProfilerPanels[nextPanel] : NULL,
+                                          &sProfilerPanelReady);
+            if (sProfilerPanelReady) {
+                panelIndex = nextPanel;
+                lastPanelUpdate = gGlobalTimer;
+            }
+        }
         gDisplayListHead = dlHead;
+    } else {
+        sProfilerPanelReady = FALSE;
     }
 }
 
-void profiler_count_object(s32 sleeping) {
-    if (sleeping) {
-        sSleepingObjects++;
-    } else {
-        sUpdatedObjects++;
-    }
+void profiler_add_object_counts(u32 counts) {
+    sUpdatedObjects += counts & 0xffff;
+    sSleepingObjects += counts >> 16;
 }
 
 static void profiler_clear_main_thread_samples(void) {
@@ -436,6 +524,14 @@ static void profiler_capture_frame(u32 vblanks, u32 elapsedVblanks) {
     static u32 windowFrames;
     static u32 windowVblanks;
     static u32 maxVblanks;
+#if !COLLISION_PROFILING
+    static u32 lateFrameCounts;
+    // Three 4-bit counts for 3, 4, and 5+ refreshes. A window has only 15 frames.
+    if (elapsedVblanks > 2) {
+        u32 bucket = elapsedVblanks < 5 ? elapsedVblanks - 3 : 2;
+        lateFrameCounts += 1u << (4 * bucket);
+    }
+#endif
     static s32 windowLevel;
     static s32 windowArea;
     static s32 windowValid;
@@ -478,6 +574,10 @@ static void profiler_capture_frame(u32 vblanks, u32 elapsedVblanks) {
     sample.elapsedVblanks = windowVblanks;
     sample.maxElapsedVblanks = maxVblanks;
     sample.sampleFrames = windowFrames;
+#if !COLLISION_PROFILING
+    sample.lateFrameCounts = lateFrameCounts;
+    lateFrameCounts = 0;
+#endif
     sample.viMillihz = fps_vi_rate * 1000.0f;
     sample.level = gCurrLevelNum;
     sample.area = gCurrAreaIndex;

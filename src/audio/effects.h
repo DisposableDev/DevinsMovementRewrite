@@ -21,20 +21,20 @@ enum ADSRStates {
 
 enum ADSRActions {
     ADSR_ACTION_RELEASE = (1 << 4), // 0x10
-    ADSR_ACTION_DECAY   = (1 << 5), // 0x20
-    ADSR_ACTION_HANG    = (1 << 6), // 0x40
+    ADSR_ACTION_DECAY = (1 << 5),   // 0x20
+    ADSR_ACTION_HANG = (1 << 6),    // 0x40
 };
 
 enum ADSRDelays {
-    ADSR_HANG    = -1,
-    ADSR_GOTO    = -2,
+    ADSR_HANG = -1,
+    ADSR_GOTO = -2,
     ADSR_RESTART = -3,
     ADSR_DISABLE = -4,
 };
 
 enum VibratoModes {
-    VIBMODE_NONE       = 0,
-    VIBMODE_VIBRATO    = (1 << 0),
+    VIBMODE_NONE = 0,
+    VIBMODE_VIBRATO = (1 << 0),
     VIBMODE_PORTAMENTO = (1 << 1),
 };
 

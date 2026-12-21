@@ -7,381 +7,220 @@
 #include "print.h"
 #include "segment2.h"
 
+extern const Gfx dl_color_digit_page0[];
+extern const Gfx dl_color_digit_page1[];
+
 /**
  * This file handles printing and formatting the colorful text that
  * appears when printing things such as "PRESS START".
  */
 
 struct TextLabel {
-    u32 x;
-    u32 y;
+    s32 x;
+    s32 y;
     s16 length;
     u8 alpha;
-    char buffer[50];
+    char buffer[51]; // 50 source characters plus a terminator, still one 64-byte allocation.
 };
 
-/**
- * Stores the text to be rendered on screen
- * and how they are to be rendered.
- */
-struct TextLabel *sTextLabels[52];
-s16 sTextLabelsCount = 0;
+// The frame's graphics pool owns queued labels until render_text_labels consumes them.
+static struct TextLabel *sTextLabels[52];
+static s16 sTextLabelsCount;
 static u8 sTextLabelAlpha = 255;
 
 void print_text_set_alpha(u8 alpha) {
     sTextLabelAlpha = alpha;
 }
 
-/**
- * Returns n to the exponent power, only for non-negative powers.
- */
-s32 int_pow(s32 n, s32 exponent) {
-    s32 result = 1;
-    s32 i;
-
-    for (i = 0; i < exponent; i++) {
-        result = n * result;
+// Formatted labels fill their buffer after allocation.
+static struct TextLabel *queue_text(s32 x, s32 y, const char *str) {
+    if (sTextLabelsCount >= (s32) ARRAY_COUNT(sTextLabels)
+        || !gfx_pool_has_commands(gDisplayListHead,
+                                  sizeof(struct TextLabel) / sizeof(Gfx) + MASTER_END_COMMANDS)) {
+        return NULL;
     }
-
-    return result;
+    struct TextLabel *label = alloc_display_list(sizeof(*label));
+    if (label != NULL) {
+        label->x = x;
+        label->y = y;
+        label->alpha = sTextLabelAlpha;
+        if (str != NULL) {
+            s32 length = 0;
+            while (length < (s32) sizeof(label->buffer) - 1 && str[length] != 0) {
+                label->buffer[length] = str[length];
+                length++;
+            }
+            label->length = length;
+        }
+        sTextLabels[sTextLabelsCount++] = label;
+    }
+    return label;
 }
 
-/**
- * Formats an integer n for print by fitting it to width, prefixing with a negative,
- * and converting the base.
- */
+// Return zero if the complete field won't fit. The HUD font uses M for minus
+// and a nonprinting byte for padding. Zero padding precedes the sign.
+static s32 write_integer(s32 n, u32 base, char *dest, s32 capacity, u8 width, s8 zeroPad) {
+    if (base < 2 || base > 16 || width > capacity) {
+        return 0;
+    }
+
+    // Unsigned subtraction also gives the magnitude of INT_MIN.
+    u32 magnitude = n < 0 ? 0u - (u32) n : (u32) n;
+    s32 length = 0;
+    do {
+        if (length >= capacity) {
+            return 0;
+        }
+        u32 digit = magnitude % base;
+        dest[length++] = digit < 10 ? '0' + digit : 'A' + digit - 10;
+        magnitude /= base;
+    } while (magnitude != 0);
+
+    if (n < 0) {
+        if (length >= capacity) {
+            return 0;
+        }
+        dest[length++] = 'M';
+    }
+    while (length < width) {
+        dest[length++] = zeroPad ? '0' : -1;
+    }
+
+    // The remainders were written least significant first.
+    for (s32 i = 0; i < length / 2; i++) {
+        char tmp = dest[i];
+        dest[i] = dest[length - i - 1];
+        dest[length - i - 1] = tmp;
+    }
+    return length;
+}
+
 void format_integer(s32 n, s32 base, char *dest, s32 *totalLength, u8 width, s8 zeroPad) {
-    u32 powBase;
-    s32 numDigits = 0;
-    s32 i;
-    s32 len = 0;
-    s8 digit;
-    s8 negative = FALSE;
-    char pad;
-
-    if (zeroPad) {
-        pad = '0';
-    } else {
-        pad = -1;
-    }
-
-    if (n != 0) {
-        // Formats a negative number for negative prefix.
-        if (n < 0) {
-            n = -n;
-            negative = TRUE;
-        }
-
-        // Increments the number of digits until length is long enough.
-        while (TRUE) {
-            powBase = int_pow(base, numDigits);
-
-            if (powBase > (u32) n) {
-                break;
-            }
-
-            numDigits++;
-        }
-
-        // Add leading pad to fit width.
-        if (width > numDigits) {
-            for (len = 0; len < width - numDigits; len++) dest[len] = pad;
-
-            // Needs 1 length to print negative prefix.
-            if (negative == TRUE) {
-                len--;
-            }
-        }
-
-        // Use 'M' prefix to indicate negative numbers.
-        if (negative == TRUE) {
-            dest[len] = 'M';
-            len++;
-        }
-
-        // Transfer the digits into the proper base.
-        for (i = numDigits - 1; i >= 0; i--) {
-            powBase = int_pow(base, i);
-            digit = n / powBase;
-
-            // FIXME: Why doesn't [] match?
-            if (digit < 10) {
-                *(dest + len + numDigits - 1 - i) = digit + '0';
-            } else {
-                *(dest + len + numDigits - 1 - i) = digit + '7';
-            }
-
-            n -= digit * powBase;
-        }
-    } else { // n is zero.
-        numDigits = 1;
-        if (width > numDigits) {
-            for (len = 0; len < width - numDigits; len++) dest[len] = pad;
-        }
-        dest[len] = '0';
-    }
-
-    *totalLength += numDigits + len;
+    // A signed 32-bit value takes at most 33 characters in binary, including the sign.
+    *totalLength += write_integer(n, base, dest, width > 33 ? width : 33, width, zeroPad);
 }
 
-/**
- * Determines the width of the number for printing, writing to 'width'.
- * Additionally, this determines if a number should be zero-padded,
- * writing to 'zeroPad'.
- */
-void parse_width_field(const char *str, s32 *srcIndex, u8 *width, s8 *zeroPad) {
-    s8 digits[12]; // unknown length
-    s8 digitsLen = 0;
-    s16 i;
-
-    // If first character is 0, then the string should be zero padded.
-    if (str[*srcIndex] == '0') {
-        *zeroPad = TRUE;
-    }
-
-    // Read width digits up until the 'd' or 'x' format specifier.
-    while (str[*srcIndex] != 'b'
-        && str[*srcIndex] != 'o'
-        && str[*srcIndex] != 'd'
-        && str[*srcIndex] != 'x') {
-        digits[digitsLen] = str[*srcIndex] - '0';
-
-        if (digits[digitsLen] < 0 || digits[digitsLen] >= 10) { // not a valid digit
-            *width = 0;
-            return;
-        }
-
-        digitsLen++;
-        (*srcIndex)++;
-    }
-
-    // No digits
-    if (digitsLen == 0) {
-        return;
-    }
-
-    // Sum the digits to calculate the total width.
-    for (i = 0; i < digitsLen - 1; i++) {
-        *width = *width + digits[i] * ((digitsLen - i - 1) * 10);
-    }
-
-    *width = *width + digits[digitsLen - 1];
-}
-
-/**
- * Takes a number, finds the intended base, formats the number, and prints it
- * at the given X & Y coordinates.
- *
- * Warning: this fails on too large numbers, because format_integer has bugs
- * related to overflow. For romhacks, prefer sprintf + print_text.
- */
 void print_text_fmt_int(s32 x, s32 y, const char *str, s32 n) {
-    char c = 0;
-    s8 zeroPad = FALSE;
-    u8 width = 0;
-    s32 base = 0;
-    s32 len = 0;
-    s32 srcIndex = 0;
-
-    // Don't continue if there is no memory to do so.
-    if ((sTextLabels[sTextLabelsCount] = mem_pool_alloc(gEffectsMemoryPool,
-                                                        sizeof(struct TextLabel))) == NULL) {
+    struct TextLabel *label = queue_text(x, y, NULL);
+    if (label == NULL) {
         return;
     }
 
-    sTextLabels[sTextLabelsCount]->x = x;
-    sTextLabels[sTextLabelsCount]->y = y;
-    sTextLabels[sTextLabelsCount]->alpha = sTextLabelAlpha;
-
-    c = str[srcIndex];
-
-    while (c != 0) {
-        if (c == '%') {
-            srcIndex++;
-
-            parse_width_field(str, &srcIndex, &width, &zeroPad);
-
-            if (str[srcIndex] != 'b'
-                && str[srcIndex] != 'o'
-                && str[srcIndex] != 'd'
-                && str[srcIndex] != 'x') {
-                break;
-            }
-            if (str[srcIndex] == 'b') base =  2;
-            if (str[srcIndex] == 'o') base =  8;
-            if (str[srcIndex] == 'd') base = 10;
-            if (str[srcIndex] == 'x') base = 16;
-
-            srcIndex++;
-
-            format_integer(n, base, sTextLabels[sTextLabelsCount]->buffer + len, &len, width, zeroPad);
-        } else { // straight copy
-            sTextLabels[sTextLabelsCount]->buffer[len] = c;
-            len++;
-            srcIndex++;
+    s32 length = 0;
+    s32 capacity = sizeof(label->buffer) - 1;
+    while (*str != 0 && length < capacity) {
+        if (*str != '%') {
+            label->buffer[length++] = *str++;
+            continue;
         }
-        c = str[srcIndex];
-    }
 
-    sTextLabels[sTextLabelsCount]->length = len;
-    sTextLabelsCount++;
+        str++;
+        s32 width = 0;
+        s32 zeroPad = *str == '0';
+        while (*str >= '0' && *str <= '9' && width <= capacity) {
+            width = width * 10 + (*str++ - '0');
+        }
+        if (width > capacity - length) {
+            break;
+        }
+        s32 base;
+        switch (*str++) {
+            case 'b':
+                base = 2;
+                break;
+            case 'o':
+                base = 8;
+                break;
+            case 'd':
+                base = 10;
+                break;
+            case 'x':
+                base = 16;
+                break;
+            default:
+                // Keep the valid prefix on an unsupported or incomplete format.
+                label->length = length;
+                return;
+        }
+        s32 written = write_integer(n, base, label->buffer + length, capacity - length, width, zeroPad);
+        if (written == 0) {
+            break;
+        }
+        length += written;
+    }
+    label->length = length;
 }
 
-/**
- * Prints text in the colorful lettering at given X, Y coordinates.
- */
 void print_text(s32 x, s32 y, const char *str) {
-    char c = 0;
-    s32 length = 0;
-    s32 srcIndex = 0;
+    queue_text(x, y, str);
+}
 
-    // Don't continue if there is no memory to do so.
-    if ((sTextLabels[sTextLabelsCount] = mem_pool_alloc(gEffectsMemoryPool,
-                                                        sizeof(struct TextLabel))) == NULL) {
+void print_text_centered(s32 x, s32 y, const char *str) {
+    struct TextLabel *label = queue_text(x, y, str);
+    if (label == NULL) {
         return;
     }
-
-    sTextLabels[sTextLabelsCount]->x = x;
-    sTextLabels[sTextLabelsCount]->y = y;
-    sTextLabels[sTextLabelsCount]->alpha = sTextLabelAlpha;
-
-    c = str[srcIndex];
-
-    // Set the array with the text to print while finding length.
-    while (c != 0) {
-        sTextLabels[sTextLabelsCount]->buffer[length] = c;
-        length++;
-        srcIndex++;
-        c = str[srcIndex];
-    }
-
-    sTextLabels[sTextLabelsCount]->length = length;
-    sTextLabelsCount++;
-}
-
-/**
- * Prints text in the colorful lettering centered at given X, Y coordinates.
- */
-void print_text_centered(s32 x, s32 y, const char *str) {
-    char c = 0;
-    s32 length = 0;
-    s32 srcIndex = 0;
+    label->buffer[label->length] = 0;
+    const u8 *text = (const u8 *) label->buffer;
+    enum MarioTextStyle style = mario_character_text_style();
+    u8 namedText[mario_character_text_name_size(style, MARIO_TEXT_ASCII, text)];
+    const u8 *displayText = mario_character_text_replace_name(style, MARIO_TEXT_ASCII, text, namedText);
     s32 visibleLength = 0;
     u8 previous = 0;
-    enum MarioTextStyle style = mario_character_text_style();
-
-    u8 namedText[mario_character_text_name_size(style, MARIO_TEXT_ASCII, (const u8 *) str)];
-    const u8 *displayText =
-        mario_character_text_replace_name(style, MARIO_TEXT_ASCII, (const u8 *) str, namedText);
-
-    // Don't continue if there is no memory to do so.
-    if ((sTextLabels[sTextLabelsCount] = mem_pool_alloc(gEffectsMemoryPool,
-                                                        sizeof(struct TextLabel))) == NULL) {
-        return;
-    }
-
-    c = str[srcIndex];
-
-    // Set the array with the text to print while finding length.
-    while (c != 0) {
-        sTextLabels[sTextLabelsCount]->buffer[length] = c;
-        length++;
-        srcIndex++;
-        c = str[srcIndex];
-    }
-
-    for (s32 index = 0; displayText[index] != 0; index++) {
-        if (mario_character_text_glyph(style, MARIO_TEXT_ASCII, &previous, displayText[index],
-                                       displayText + index + 1)
+    for (s32 i = 0; displayText[i] != 0; i++) {
+        if (mario_character_text_glyph(style, MARIO_TEXT_ASCII, &previous, displayText[i],
+                                       displayText + i + 1)
             != MARIO_TEXT_SKIP) {
             visibleLength++;
         }
     }
-
-    sTextLabels[sTextLabelsCount]->length = length;
-    sTextLabels[sTextLabelsCount]->x = x - visibleLength * 6; // * 12 / 2;
-    sTextLabels[sTextLabelsCount]->y = y;
-    sTextLabels[sTextLabelsCount]->alpha = sTextLabelAlpha;
-    sTextLabelsCount++;
+    label->x -= visibleLength * 6; // Half the 12-pixel advance.
 }
 
-/**
- * Converts a char into the proper colorful glyph for the char.
- */
+// The HUD atlas starts with ten digits followed by the uppercase alphabet.
 s32 char_to_glyph_index(char c) {
     if (c >= 'A' && c <= 'Z') {
-        return c - 55;
+        return c - 'A' + 10;
     }
-
     if (c >= 'a' && c <= 'z') {
-        return c - 87;
+        return c - 'a' + 10;
     }
-
     if (c >= '0' && c <= '9') {
-        return c - 48;
+        return c - '0';
     }
 
-    if (c == ' ') {
-        return GLYPH_SPACE;
+    switch (c) {
+        case '!':
+            return GLYPH_EXCLAMATION_PNT;
+        case '#':
+            return GLYPH_TWO_EXCLAMATION;
+        case '?':
+            return GLYPH_QUESTION_MARK;
+        case '&':
+            return GLYPH_AMPERSAND;
+        case '/':
+            return GLYPH_PERCENT;
+        case '-':
+            return GLYPH_MINUS;
+        case '*':
+            return GLYPH_MULTIPLY;
+        case '$':
+            return GLYPH_COIN;
+        case '@':
+            return GLYPH_RED_COIN;
+        case '+':
+            return GLYPH_SILVER_COIN;
+        case ',':
+            return GLYPH_MARIO_HEAD;
+        case '^':
+            return GLYPH_STAR;
+        case '.':
+            return GLYPH_PERIOD;
+        case '|':
+            return GLYPH_BETA_KEY;
+        default:
+            return GLYPH_SPACE;
     }
-
-    if (c == '!') {
-        return GLYPH_EXCLAMATION_PNT; // !, JP only
-    }
-
-    if (c == '#') {
-        return GLYPH_TWO_EXCLAMATION; // !!, JP only
-    }
-
-    if (c == '?') {
-        return GLYPH_QUESTION_MARK; // ?, JP only
-    }
-
-    if (c == '&') {
-        return GLYPH_AMPERSAND; // &, JP only
-    }
-
-    if (c == '/') {
-        return GLYPH_PERCENT; // %, JP only
-    }
-
-    if (c == '-') {
-        return GLYPH_MINUS; // minus
-    }
-
-    if (c == '*') {
-        return GLYPH_MULTIPLY; // x
-    }
-
-    if (c == '$') {
-        return GLYPH_COIN; // coin
-    }
-
-    if (c == '@') {
-        return GLYPH_RED_COIN; // red coin
-    }
-
-    if (c == '+') {
-        return GLYPH_SILVER_COIN; // silver coin
-    }
-
-    if (c == ',') {
-        return GLYPH_MARIO_HEAD; // Imagine I drew Mario's head
-    }
-
-    if (c == '^') {
-        return GLYPH_STAR; // star
-    }
-
-    if (c == '.') {
-        return GLYPH_PERIOD; // large shaded dot, JP only
-    }
-
-    if (c == '|') {
-        return GLYPH_BETA_KEY; // beta key, JP only. Reused for Ü in EU.
-    }
-
-    return GLYPH_SPACE;
 }
 
 /**
@@ -421,74 +260,95 @@ void clip_to_bounds(s32 *x, s32 *y) {
 /**
  * Renders the glyph that's set at the given position.
  */
-void render_textrect(s32 x, s32 y, s32 pos, s32 translucent) {
-    s32 rectBaseX = x + pos * 12;
-    s32 rectBaseY = 224 - y;
-    s32 rectX;
-    s32 rectY;
+static void render_textrect_t(s32 x, s32 y, s32 pos, s32 translucent, s32 t) {
+    s32 rectX = x + pos * 12;
+    s32 rectY = 224 - y;
+    // COPY includes the lower/right edges; translucent one-cycle rendering excludes them.
+    s32 rectExtent = translucent ? 16 : 15;
 
 #ifndef WIDESCREEN
-    // For widescreen we must allow drawing outside the usual area
-    clip_to_bounds(&rectBaseX, &rectBaseY);
+    // Widescreen permits glyphs outside the usual 320-pixel area.
+    clip_to_bounds(&rectX, &rectY);
 #endif
-    rectX = rectBaseX;
-    rectY = rectBaseY;
-    gSPTextureRectangle(gDisplayListHead++, rectX << 2, rectY << 2, (rectX + 15) << 2,
-                        (rectY + 15) << 2, G_TX_RENDERTILE, 0, 0, (translucent ? 1 : 4) << 10, 1 << 10);
+    gSPTextureRectangle(gDisplayListHead++, rectX * 4, rectY * 4, (rectX + rectExtent) * 4,
+                        (rectY + rectExtent) * 4, G_TX_RENDERTILE, 0, t, (translucent ? 1 : 4) << 10,
+                        1 << 10);
 }
 
-/**
- * Renders the text in sTextLabels on screen at the proper locations by iterating
- * a for loop.
- */
-void render_text_labels(void) {
+void render_textrect(s32 x, s32 y, s32 pos, s32 translucent) {
+    render_textrect_t(x, y, pos, translucent, 0);
+}
+
+// Draw complete labels, keeping space for HUD state restoration and the frame terminator.
+static void render_text_labels_internal(s32 white) {
     s32 i;
     s32 j;
     s8 glyphIndex;
     u8 currentAlpha = 255;
     s32 usedTranslucency = FALSE;
+    s32 digitPage = -1;
     Mtx *mtx;
 
     if (sTextLabelsCount == 0) {
         return;
     }
 
+    // Projection and HUD setup take three commands, teardown takes at most two.
+    if (!gfx_pool_has_commands(gDisplayListHead,
+                               sizeof(*mtx) / sizeof(Gfx) + 3 + 2 + MASTER_END_COMMANDS)) {
+        sTextLabelsCount = 0;
+        return;
+    }
     mtx = alloc_display_list(sizeof(*mtx));
-
     if (mtx == NULL) {
         sTextLabelsCount = 0;
         return;
     }
 
     guOrtho(mtx, 0.0f, SCREEN_WIDTH, 0.0f, SCREEN_HEIGHT, -10.0f, 10.0f, 1.0f);
-    gSPPerspNormalize((Gfx *) (gDisplayListHead++), 0xFFFF);
-    gSPMatrix(gDisplayListHead++, VIRTUAL_TO_PHYSICAL(mtx), G_MTX_PROJECTION | G_MTX_LOAD | G_MTX_NOPUSH);
+    gSPPerspNormalize(gDisplayListHead++, 0xFFFF);
+    gSPMatrix(gDisplayListHead++, VIRTUAL_TO_PHYSICAL(mtx),
+              G_MTX_PROJECTION | G_MTX_LOAD | G_MTX_NOPUSH);
     gSPDisplayList(gDisplayListHead++, dl_hud_img_begin);
 
+    enum MarioTextStyle style = mario_character_text_style();
     for (i = 0; i < sTextLabelsCount; i++) {
-        if (sTextLabels[i]->alpha != 255) {
+        struct TextLabel *label = sTextLabels[i];
+        label->buffer[label->length] = 0;
+        const u8 *text = (const u8 *) label->buffer;
+        u8 namedText[mario_character_text_name_size(style, MARIO_TEXT_ASCII, text)];
+        const u8 *displayText =
+            mario_character_text_replace_name(style, MARIO_TEXT_ASCII, text, namedText);
+        // Each unpaged glyph loads a texture and draws a rectangle (three commands each).
+        s32 glyphs = displayText == text ? label->length : (s32) sizeof(namedText) - 1;
+#ifdef VERSION_EU
+        glyphs *= 2; // The umlaut can add a second glyph.
+#endif
+        s32 translucent = white || label->alpha != 255;
+        s32 setup = translucent ? 6 : (currentAlpha != 255);
+        if (!gfx_pool_has_commands(gDisplayListHead, setup + 6 * glyphs + 2 + MASTER_END_COMMANDS)) {
+            break;
+        }
+        if (translucent) {
             usedTranslucency = TRUE;
             gDPPipeSync(gDisplayListHead++);
             gDPSetCycleType(gDisplayListHead++, G_CYC_1CYCLE);
             gDPSetAlphaCompare(gDisplayListHead++, G_AC_NONE);
-            gDPSetCombineMode(gDisplayListHead++, G_CC_FADEA, G_CC_FADEA);
+            if (white) {
+                // Preserve glyph coverage while replacing the colored texture with white.
+                gDPSetCombineLERP(gDisplayListHead++, 0, 0, 0, ENVIRONMENT, TEXEL0, 0, ENVIRONMENT, 0,
+                                  0, 0, 0, ENVIRONMENT, TEXEL0, 0, ENVIRONMENT, 0);
+            } else {
+                gDPSetCombineMode(gDisplayListHead++, G_CC_FADEA, G_CC_FADEA);
+            }
             gDPSetRenderMode(gDisplayListHead++, G_RM_AA_XLU_SURF, G_RM_AA_XLU_SURF2);
-            gDPSetEnvColor(gDisplayListHead++, 255, 255, 255, sTextLabels[i]->alpha);
+            gDPSetEnvColor(gDisplayListHead++, 255, 255, 255, label->alpha);
         } else if (currentAlpha != 255) {
             gSPDisplayList(gDisplayListHead++, dl_hud_img_begin);
         }
-        currentAlpha = sTextLabels[i]->alpha;
+        currentAlpha = label->alpha;
         u8 previous = 0;
         s32 glyphPos = 0;
-        enum MarioTextStyle style = mario_character_text_style();
-        u8 sourceText[sTextLabels[i]->length + 1];
-        for (j = 0; j < sTextLabels[i]->length; j++) {
-            sourceText[j] = sTextLabels[i]->buffer[j];
-        }
-        sourceText[sTextLabels[i]->length] = 0;
-        u8 namedText[mario_character_text_name_size(style, MARIO_TEXT_ASCII, sourceText)];
-        const u8 *displayText =
-            mario_character_text_replace_name(style, MARIO_TEXT_ASCII, sourceText, namedText);
         for (j = 0; displayText[j] != 0; j++) {
             u8 glyph = mario_character_text_glyph(style, MARIO_TEXT_ASCII, &previous, displayText[j],
                                                   displayText + j + 1);
@@ -497,32 +357,41 @@ void render_text_labels(void) {
             }
             glyphIndex = char_to_glyph_index(glyph);
 
+            if (glyphIndex >= 0 && glyphIndex < 10) {
+                s32 page = glyphIndex >= 5;
+                if (digitPage != page) {
+                    gDPPipeSync(gDisplayListHead++);
+                    gSPDisplayList(gDisplayListHead++,
+                                   page ? dl_color_digit_page1 : dl_color_digit_page0);
+                    digitPage = page;
+                }
+                render_textrect_t(label->x, label->y, glyphPos, translucent,
+                                  (glyphIndex - page * 5) * 16 * 32);
+                glyphPos++;
+                continue;
+            }
             if (glyphIndex != GLYPH_SPACE) {
+                digitPage = -1;
 #ifdef VERSION_EU
                 // Beta Key was removed by EU, so glyph slot reused.
                 // This produces a colorful Ü.
                 if (glyphIndex == GLYPH_BETA_KEY) {
                     add_glyph_texture(GLYPH_U);
-                    render_textrect(sTextLabels[i]->x, sTextLabels[i]->y, glyphPos,
-                                    currentAlpha != 255);
+                    render_textrect(label->x, label->y, glyphPos, translucent);
 
                     add_glyph_texture(GLYPH_UMLAUT);
-                    render_textrect(sTextLabels[i]->x, sTextLabels[i]->y + 3, glyphPos,
-                                    currentAlpha != 255);
+                    render_textrect(label->x, label->y + 3, glyphPos, translucent);
                 } else {
                     add_glyph_texture(glyphIndex);
-                    render_textrect(sTextLabels[i]->x, sTextLabels[i]->y, glyphPos,
-                                    currentAlpha != 255);
+                    render_textrect(label->x, label->y, glyphPos, translucent);
                 }
 #else
                 add_glyph_texture(glyphIndex);
-                render_textrect(sTextLabels[i]->x, sTextLabels[i]->y, glyphPos, currentAlpha != 255);
+                render_textrect(label->x, label->y, glyphPos, translucent);
 #endif
             }
             glyphPos++;
         }
-
-        mem_pool_free(gEffectsMemoryPool, sTextLabels[i]);
     }
 
     gSPDisplayList(gDisplayListHead++, dl_hud_img_end);
@@ -531,4 +400,12 @@ void render_text_labels(void) {
     }
 
     sTextLabelsCount = 0;
+}
+
+void render_text_labels(void) {
+    render_text_labels_internal(FALSE);
+}
+
+void render_text_labels_white(void) {
+    render_text_labels_internal(TRUE);
 }

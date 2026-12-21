@@ -60,7 +60,11 @@ void bhv_animates_on_floor_switch_press_loop(void) {
     }
 
     o->collisionData = segmented_to_virtual(
-        sFloorSwitchTriggeredAnimationFrames[o->oBehParams2ndByte][o->oFloorSwitchPressAnimationDoubleFrame / 2].collision);
+        sFloorSwitchTriggeredAnimationFrames[o->oBehParams2ndByte]
+                                            [o->oFloorSwitchPressAnimationDoubleFrame / 2]
+                                                .collision);
 
-    cur_obj_set_model(sFloorSwitchTriggeredAnimationFrames[o->oBehParams2ndByte][o->oFloorSwitchPressAnimationDoubleFrame / 2].model);
+    cur_obj_set_model(sFloorSwitchTriggeredAnimationFrames[o->oBehParams2ndByte]
+                                                          [o->oFloorSwitchPressAnimationDoubleFrame / 2]
+                                                              .model);
 }

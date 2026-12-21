@@ -49,19 +49,21 @@ struct Whirlpool {
     /*0x03*/ s16 strength;
 };
 
-enum AreaFlags {
-    AREA_FLAG_UNLOAD,
-    AREA_FLAG_LOAD
+enum AreaFlags { AREA_FLAG_UNLOAD, AREA_FLAG_LOAD };
+
+struct AreaBank {
+    u8 *start;
+    u8 *end;
 };
 
 struct Area {
     /*0x00*/ s8 index;
-    /*0x01*/ s8 flags; // Only has 1 flag: 0x01 = Is this the active area?
+    /*0x01*/ s8 flags;                // Only has 1 flag: 0x01 = Is this the active area?
     /*0x02*/ TerrainData terrainType; // default terrain of the level (set from level script cmd 0x31)
     /*0x04*/ struct GraphNodeRoot *graphNode; // geometry layout data
-    /*0x08*/ TerrainData *terrainData; // collision data (set from level script cmd 0x2E)
-    /*0x0C*/ RoomData *surfaceRooms; // (set from level script cmd 0x2F)
-    /*0x10*/ MacroObject *macroObjects; // Macro Objects Ptr (set from level script cmd 0x39)
+    /*0x08*/ TerrainData *terrainData;        // collision data (set from level script cmd 0x2E)
+    /*0x0C*/ RoomData *surfaceRooms;          // (set from level script cmd 0x2F)
+    /*0x10*/ MacroObject *macroObjects;       // Macro Objects Ptr (set from level script cmd 0x39)
     /*0x14*/ struct ObjectWarpNode *warpNodes;
     /*0x18*/ struct WarpNode *paintingWarpNodes;
     /*0x1C*/ struct InstantWarp *instantWarps;
@@ -77,6 +79,8 @@ struct Area {
 #ifdef BETTER_REVERB
     /*0x3C*/ u8 betterReverbPreset;
 #endif
+    struct AreaBank assets;
+    struct AreaBank skybox;
 };
 
 // All the transition data to be used in screen_transition.c
@@ -95,35 +99,37 @@ struct WarpTransitionData {
     /*0x10*/ s16 angleSpeed;
 };
 
-enum WarpTransitionFadeDirections {
-    WARP_TRANSITION_FADE_FROM,
-    WARP_TRANSITION_FADE_INTO
-};
+enum WarpTransitionFadeDirections { WARP_TRANSITION_FADE_FROM, WARP_TRANSITION_FADE_INTO };
 
 enum WarpTransitionTypes {
-    WARP_TRANSITION_TYPE_COLOR  = 0x00,
-    WARP_TRANSITION_TYPE_STAR   = 0x08,
+    WARP_TRANSITION_TYPE_COLOR = 0x00,
+    WARP_TRANSITION_TYPE_STAR = 0x08,
     WARP_TRANSITION_TYPE_CIRCLE = 0x0A,
     WARP_TRANSITION_TYPES_LARGE = 0x0E,
-    WARP_TRANSITION_TYPE_MARIO  = 0x10,
+    WARP_TRANSITION_TYPE_MARIO = 0x10,
     WARP_TRANSITION_TYPE_BOWSER = 0x12,
-    WARP_TRANSITION_TYPES_MASK  = 0x1E
+    WARP_TRANSITION_TYPES_MASK = 0x1E
 };
 
-
 enum WarpTransitions {
-    WARP_TRANSITION_FADE_FROM_COLOR  = (WARP_TRANSITION_TYPE_COLOR  | WARP_TRANSITION_FADE_FROM), // 0x00
-    WARP_TRANSITION_FADE_INTO_COLOR  = (WARP_TRANSITION_TYPE_COLOR  | WARP_TRANSITION_FADE_INTO), // 0x01
-    WARP_TRANSITION_FADE_FROM_STAR   = (WARP_TRANSITION_TYPE_STAR   | WARP_TRANSITION_FADE_FROM), // 0x08
-    WARP_TRANSITION_FADE_INTO_STAR   = (WARP_TRANSITION_TYPE_STAR   | WARP_TRANSITION_FADE_INTO), // 0x09
-    WARP_TRANSITION_FADE_FROM_CIRCLE = (WARP_TRANSITION_TYPE_CIRCLE | WARP_TRANSITION_FADE_FROM), // 0x0A
-    WARP_TRANSITION_FADE_INTO_CIRCLE = (WARP_TRANSITION_TYPE_CIRCLE | WARP_TRANSITION_FADE_INTO), // 0x0B
-    WARP_TRANSITION_FADES_FROM_LARGE = (WARP_TRANSITION_TYPES_LARGE | WARP_TRANSITION_FADE_FROM), // 0x0E
-    WARP_TRANSITION_FADES_INTO_LARGE = (WARP_TRANSITION_TYPES_LARGE | WARP_TRANSITION_FADE_INTO), // 0x0F
-    WARP_TRANSITION_FADE_FROM_MARIO  = (WARP_TRANSITION_TYPE_MARIO  | WARP_TRANSITION_FADE_FROM), // 0x10
-    WARP_TRANSITION_FADE_INTO_MARIO  = (WARP_TRANSITION_TYPE_MARIO  | WARP_TRANSITION_FADE_INTO), // 0x11
-    WARP_TRANSITION_FADE_FROM_BOWSER = (WARP_TRANSITION_TYPE_BOWSER | WARP_TRANSITION_FADE_FROM), // 0x12
-    WARP_TRANSITION_FADE_INTO_BOWSER = (WARP_TRANSITION_TYPE_BOWSER | WARP_TRANSITION_FADE_INTO), // 0x13
+    WARP_TRANSITION_FADE_FROM_COLOR = (WARP_TRANSITION_TYPE_COLOR | WARP_TRANSITION_FADE_FROM), // 0x00
+    WARP_TRANSITION_FADE_INTO_COLOR = (WARP_TRANSITION_TYPE_COLOR | WARP_TRANSITION_FADE_INTO), // 0x01
+    WARP_TRANSITION_FADE_FROM_STAR = (WARP_TRANSITION_TYPE_STAR | WARP_TRANSITION_FADE_FROM),   // 0x08
+    WARP_TRANSITION_FADE_INTO_STAR = (WARP_TRANSITION_TYPE_STAR | WARP_TRANSITION_FADE_INTO),   // 0x09
+    WARP_TRANSITION_FADE_FROM_CIRCLE =
+        (WARP_TRANSITION_TYPE_CIRCLE | WARP_TRANSITION_FADE_FROM), // 0x0A
+    WARP_TRANSITION_FADE_INTO_CIRCLE =
+        (WARP_TRANSITION_TYPE_CIRCLE | WARP_TRANSITION_FADE_INTO), // 0x0B
+    WARP_TRANSITION_FADES_FROM_LARGE =
+        (WARP_TRANSITION_TYPES_LARGE | WARP_TRANSITION_FADE_FROM), // 0x0E
+    WARP_TRANSITION_FADES_INTO_LARGE =
+        (WARP_TRANSITION_TYPES_LARGE | WARP_TRANSITION_FADE_INTO),                              // 0x0F
+    WARP_TRANSITION_FADE_FROM_MARIO = (WARP_TRANSITION_TYPE_MARIO | WARP_TRANSITION_FADE_FROM), // 0x10
+    WARP_TRANSITION_FADE_INTO_MARIO = (WARP_TRANSITION_TYPE_MARIO | WARP_TRANSITION_FADE_INTO), // 0x11
+    WARP_TRANSITION_FADE_FROM_BOWSER =
+        (WARP_TRANSITION_TYPE_BOWSER | WARP_TRANSITION_FADE_FROM), // 0x12
+    WARP_TRANSITION_FADE_INTO_BOWSER =
+        (WARP_TRANSITION_TYPE_BOWSER | WARP_TRANSITION_FADE_INTO), // 0x13
 };
 
 struct WarpTransition {
@@ -176,11 +182,11 @@ extern s16 gSaveOptSelectIndex;
 extern struct SpawnInfo *gMarioSpawnInfo;
 
 extern struct Area *gAreas;
+extern Vp gViewport;
 extern struct Area *gCurrentArea;
 
 extern s16 gCurrSaveFileNum;
 extern s16 gCurrLevelNum;
-
 
 void override_viewport_and_clip(Vp *a, Vp *b, u8 c, u8 d, u8 e);
 void print_intro_text(void);
@@ -191,6 +197,7 @@ struct ObjectWarpNode *area_get_warp_node(u8 id);
 struct Object *get_destination_warp_object(u8 warpDestId);
 void clear_areas(void);
 void clear_area_graph_nodes(void);
+s32 area_is_defined(s32 index);
 void load_area(s32 index);
 void unload_area(void);
 void load_mario_area(void);

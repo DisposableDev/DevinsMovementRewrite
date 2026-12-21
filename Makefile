@@ -1,9 +1,9 @@
 # Makefile to rebuild SM64 split image
 
-include util.mk
+include make/util.mk
 
 # Queries, cleanup, and the default wrapper do not prepare build inputs.
-QUALITY_CONFIG_ONLY := $(filter default clean distclean print-% quality-flags,$(or $(MAKECMDGOALS),default))
+QUALITY_CONFIG_ONLY := $(if $(filter-out default clean distclean print-% quality-flags,$(or $(MAKECMDGOALS),default)),,1)
 DRY_RUN := $(findstring n,$(firstword -$(MAKEFLAGS)))
 
 # Default target
@@ -18,6 +18,7 @@ DEFINES :=
 
 SRC_DIRS :=
 USE_DEBUG := 0
+$(eval $(call validate-option,USE_DEBUG,0 1))
 
 #==============================================================================#
 # Build Options                                                                #
@@ -28,6 +29,14 @@ USE_DEBUG := 0
 
 # Build for the N64 (turn this off for ports)
 TARGET_N64 ?= 1
+
+# Link the pool and menu overlay for the selected RDRAM capacity.
+RAM_MB ?= 8
+$(eval $(call validate-option,RAM_MB,4 8))
+ifeq ($(RAM_MB),4)
+  DEFINES += BASE_RDRAM_ONLY=1
+  RAM_BUILD_SUFFIX := _4mib
+endif
 
 # Platform: Nintendo 64 only.
 CONSOLE ?= n64
@@ -112,9 +121,9 @@ DEFINES += ENGINE_G16=$(ENGINE_G16)
 
 
 # LIBGCCDIR - selects the libgcc configuration for checking for dividing by zero
-#   trap - GCC default behavior, uses teq instructions which some emulators don't like
-#   divbreak - this is similar to IDO behavior, and is default.
-#   nocheck - never checks for dividing by 0. Technically fastest, but also UB so not recommended
+#   trap - use GCC's teq instructions, unsupported by some emulators
+#   divbreak - use break instructions as in IDO (project default)
+#   nocheck - omit the check. Division by zero remains undefined.
 LIBGCCDIR ?= divbreak
 $(eval $(call validate-option,LIBGCCDIR,trap divbreak nocheck))
 
@@ -124,31 +133,25 @@ SAVETYPE ?= sram
 $(eval $(call validate-option,SAVETYPE,sram))
 DEFINES += SRAM=1
 
-# VERSION - selects the version of the game to build
-#   jp - builds the 1996 Japanese version
-#   us - builds the 1996 North American version
-#   eu - builds the 1997 PAL version
-#   sh - builds the 1997 Japanese Shindou version, with rumble pak support
+# Build the English North American ROM. Keep VERSION=us for existing commands.
 VERSION ?= us
-$(eval $(call validate-option,VERSION,jp us eu sh))
+ifneq ($(VERSION),us)
+  $(error Value of VERSION must be us)
+endif
 
 # Conservative audio-quality trial; 0 restores the original synthesis settings.
 AUDIO_QUALITY_TRIAL ?= 0
 $(eval $(call validate-option,AUDIO_QUALITY_TRIAL,0 1))
 DEFINES += AUDIO_QUALITY_TRIAL=$(AUDIO_QUALITY_TRIAL)
-# Use the accepted combined trial for US/JP; 0 restores normal audio.
-ifneq ($(filter us jp,$(VERSION)),)
+# Use the accepted combined trial; 0 restores normal audio.
 AUDIO_TRIAL ?= 10
-else
-AUDIO_TRIAL ?= 0
-endif
 $(eval $(call validate-option,AUDIO_TRIAL,0 1 2 3 4 5 6 7 8 9 10))
 DEFINES += AUDIO_TRIAL=$(AUDIO_TRIAL)
 # Experimental command format requires an RSP that executes the custom microcode.
 AUDIO_LINEAR_ENVELOPES ?= 0
 $(eval $(call validate-option,AUDIO_LINEAR_ENVELOPES,0 1))
 DEFINES += AUDIO_LINEAR_ENVELOPES=$(AUDIO_LINEAR_ENVELOPES)
-AUDIO_LOW_LATENCY ?= 1
+AUDIO_LOW_LATENCY ?= 0
 $(eval $(call validate-option,AUDIO_LOW_LATENCY,0 1))
 DEFINES += AUDIO_LOW_LATENCY=$(AUDIO_LOW_LATENCY)
 AUDIO_MUPEN_SAMPLE_CLOCK ?= 1
@@ -158,16 +161,6 @@ ifneq ($(AUDIO_TRIAL),0)
   ifneq ($(filter 1,$(AUDIO_QUALITY_TRIAL) $(AUDIO_LINEAR_ENVELOPES)),)
     $(error AUDIO_TRIAL must be tested separately from the older audio experiments)
   endif
-  ifeq ($(VERSION),sh)
-    ifneq ($(filter 2 3 4 5 6 7 8 10,$(AUDIO_TRIAL)),)
-      $(error This AUDIO_TRIAL uses the US/JP/EU audio interface, not Shindou)
-    endif
-  endif
-  ifeq ($(VERSION),eu)
-    ifneq ($(filter 8 10,$(AUDIO_TRIAL)),)
-      $(error The released-tail AUDIO_TRIAL currently supports US/JP)
-    endif
-  endif
 endif
 # Normal builds keep the established ROM path used by play/aplay.
 AUDIO_BUILD_SUFFIX :=
@@ -175,26 +168,18 @@ ifeq ($(AUDIO_LINEAR_ENVELOPES),1)
   AUDIO_BUILD_SUFFIX := _audio_linear
 else ifeq ($(AUDIO_QUALITY_TRIAL),1)
   AUDIO_BUILD_SUFFIX := _audio_trial
-else ifneq ($(AUDIO_TRIAL),$(if $(filter us jp,$(VERSION)),10,0))
+else ifneq ($(AUDIO_TRIAL),10)
   AUDIO_BUILD_SUFFIX := _audio_trial_$(AUDIO_TRIAL)
 endif
 
-ifeq ($(AUDIO_LOW_LATENCY),0)
-  AUDIO_BUILD_SUFFIX := $(AUDIO_BUILD_SUFFIX)_audio_buffered
+ifeq ($(AUDIO_LOW_LATENCY),1)
+  AUDIO_BUILD_SUFFIX := $(AUDIO_BUILD_SUFFIX)_audio_immediate
 endif
 ifeq ($(AUDIO_MUPEN_SAMPLE_CLOCK),0)
   AUDIO_BUILD_SUFFIX := $(AUDIO_BUILD_SUFFIX)_audio_clock_off
 endif
 
-ifeq      ($(VERSION),jp)
-  DEFINES += VERSION_JP=1
-else ifeq ($(VERSION),us)
-  DEFINES += VERSION_US=1
-else ifeq ($(VERSION),eu)
-  DEFINES += VERSION_EU=1
-else ifeq ($(VERSION),sh)
-  DEFINES += VERSION_SH=1
-endif
+DEFINES += VERSION_US=1
 
 # FIXLIGHTS - converts light objects to light color commands for assets, needed for vanilla-style lighting
 FIXLIGHTS ?= 1
@@ -274,9 +259,7 @@ GENERAL_OPTIMIZATION_LEVEL := -Os
 
 # Default non-gcc opt flags
 DEFAULT_OPT_FLAGS += $(GENERAL_OPTIMIZATION_LEVEL) -ffinite-math-only -fno-signed-zeros -fno-math-errno
-# Note: -fno-associative-math is used here to suppress warnings, ideally we would enable this as an optimization but
-# this conflicts with -ftrapping-math apparently.
-# HACKERSM64_DO: Figure out how to allow -fassociative-math to be enabled
+# Keep floating-point evaluation order. Reassociation can change movement and collision results.
 SAFETY_OPT_FLAGS = -ftrapping-math -fno-associative-math
 
 # Main opt flags
@@ -371,9 +354,27 @@ ifeq ($(ISVPRINT),1)
   USE_DEBUG := 1
 endif
 
+# Reproducible TAS ROMs use their own build directory, including seed zero.
+ifneq ($(strip $(RNG_SEED)),)
+  ifneq ($(shell python3 -c 'import sys,re; v=sys.argv[1]; print(int(bool(re.fullmatch("0|[1-9][0-9]{0,9}",v)) and int(v)<2**32))' '$(subst ','"'"',$(RNG_SEED))'),1)
+    $(error RNG_SEED must be a decimal integer from 0 to 4294967295)
+  endif
+  RNG_BUILD_SUFFIX := _seed$(RNG_SEED)
+endif
+
+# Bare aplay uses production defaults. Explicit APLAY_BUILD uses a separate shortcut build.
+APLAY_BUILD ?= 0
+$(eval $(call validate-option,APLAY_BUILD,0 1))
+ifeq ($(APLAY_BUILD),1)
+  override USE_DEBUG := 0
+  DEFINES += APLAY_BUILD=1
+  APLAY_BUILD_SUFFIX := _aplay
+endif
+
 ifeq ($(USE_DEBUG),1)
   ULTRALIB := ultra_d
   DEFINES += DEBUG=1 OVERWRITE_OSPRINT=1
+  DEBUG_BUILD_SUFFIX := _debug
 else ifeq ($(UNF),1)
   ULTRALIB := ultra
   DEFINES += _FINALROM=1 NDEBUG=1 OVERWRITE_OSPRINT=1
@@ -414,11 +415,15 @@ DEFINES += ENEMY_PATROL_SLEEP_TRIAL=$(ENEMY_PATROL_SLEEP_TRIAL)
 
 PERFORMANCE_CAPTURE ?= 0
 COLLISION_PROFILING ?= 0
+JRB_PERF_TRIALS ?= 0
+JRB_PERF_LINK_LAYOUT ?= 0
 PERSISTENT_DYNAMIC_SURFACES ?= 0
 DORRIE_STATIONARY_SURFACES ?= 1
 JRB_STATIONARY_SURFACES ?= 1
 $(eval $(call validate-option,PERFORMANCE_CAPTURE,0 1))
 $(eval $(call validate-option,COLLISION_PROFILING,0 1))
+$(eval $(call validate-option,JRB_PERF_TRIALS,0 1))
+$(eval $(call validate-option,JRB_PERF_LINK_LAYOUT,0 1))
 $(eval $(call validate-option,PERSISTENT_DYNAMIC_SURFACES,0 1))
 $(eval $(call validate-option,DORRIE_STATIONARY_SURFACES,0 1))
 $(eval $(call validate-option,JRB_STATIONARY_SURFACES,0 1))
@@ -438,6 +443,13 @@ ifeq ($(PERFORMANCE_CAPTURE),1)
 endif
 ifeq ($(COLLISION_PROFILING),1)
   PERFORMANCE_BUILD_SUFFIX := $(PERFORMANCE_BUILD_SUFFIX)_collision
+endif
+ifeq ($(JRB_PERF_TRIALS),1)
+  DEFINES += JRB_PERF_TRIALS=1
+  PERFORMANCE_BUILD_SUFFIX := $(PERFORMANCE_BUILD_SUFFIX)_jrb_trials
+endif
+ifeq ($(JRB_PERF_LINK_LAYOUT),1)
+  PERFORMANCE_BUILD_SUFFIX := $(PERFORMANCE_BUILD_SUFFIX)_jrb_layout
 endif
 ifeq ($(PERSISTENT_DYNAMIC_SURFACES),1)
   PERFORMANCE_BUILD_SUFFIX := $(PERFORMANCE_BUILD_SUFFIX)_persistent_surfaces
@@ -461,9 +473,45 @@ ifneq ($(ENEMY_PATROL_SLEEP_TRIAL),0)
   PERFORMANCE_BUILD_SUFFIX := $(PERFORMANCE_BUILD_SUFFIX)_patrol_sleep_$(ENEMY_PATROL_SLEEP_TRIAL)
 endif
 
-BUILD_DIR_BASE := build
-# BUILD_DIR is the location where all build artifacts are placed
-BUILD_DIR      := $(BUILD_DIR_BASE)/$(VERSION)_$(CONSOLE)$(AUDIO_BUILD_SUFFIX)$(PERFORMANCE_BUILD_SUFFIX)$(ENGINE_LTO_BUILD_SUFFIX)$(ENGINE_G16_BUILD_SUFFIX)$(GCC_PROFILE_BUILD_SUFFIX)
+# Production uses authenticated feedback when compatible; explicit 1 remains strict.
+ifeq ($(TARGET_N64):$(CONSOLE):$(COMPILER):$(ENGINE_G16):$(ENGINE_LTO):$(GCC_PROFILE):$(PERFORMANCE_CAPTURE):$(COLLISION_PROFILING),1:n64:gcc:1:0:0:0:0)
+RENDERER_PROFILE ?= auto
+MATH_PROFILE ?= auto
+RESIDENT_ZERO_BSS ?= 1
+else
+RENDERER_PROFILE ?= 0
+MATH_PROFILE ?= 0
+RESIDENT_ZERO_BSS ?= 0
+endif
+export RENDERER_PROFILE
+$(eval $(call validate-option,RENDERER_PROFILE,0 1 auto))
+RENDERER_PROFILE_BUILD_SUFFIX :=
+ifneq ($(filter 1 auto,$(RENDERER_PROFILE)),)
+ifneq ($(TARGET_N64):$(CONSOLE):$(COMPILER):$(ENGINE_G16):$(ENGINE_LTO):$(GCC_PROFILE):$(PERFORMANCE_CAPTURE):$(COLLISION_PROFILING),1:n64:gcc:1:0:0:0:0)
+$(error RENDERER_PROFILE requires production N64/GCC/G16, LTO0, GCC_PROFILE0, capture0, collision0)
+endif
+RENDERER_PROFILE_BUILD_SUFFIX := _renderer_profile
+endif
+
+export MATH_PROFILE
+$(eval $(call validate-option,MATH_PROFILE,0 1 auto))
+MATH_PROFILE_BUILD_SUFFIX :=
+ifneq ($(filter 1 auto,$(MATH_PROFILE)),)
+ifneq ($(TARGET_N64):$(CONSOLE):$(COMPILER):$(ENGINE_G16):$(ENGINE_LTO):$(GCC_PROFILE):$(PERFORMANCE_CAPTURE):$(COLLISION_PROFILING),1:n64:gcc:1:0:0:0:0)
+$(error MATH_PROFILE requires production N64/GCC/G16, LTO0, GCC_PROFILE0, capture0, collision0)
+endif
+MATH_PROFILE_BUILD_SUFFIX := _math_profile
+endif
+
+export RESIDENT_ZERO_BSS
+$(eval $(call validate-option,RESIDENT_ZERO_BSS,0 1))
+RESIDENT_ZERO_BSS_BUILD_SUFFIX :=
+ifeq ($(RESIDENT_ZERO_BSS),1)
+ifneq ($(TARGET_N64):$(CONSOLE):$(COMPILER):$(ENGINE_G16):$(ENGINE_LTO):$(GCC_PROFILE):$(PERFORMANCE_CAPTURE):$(COLLISION_PROFILING),1:n64:gcc:1:0:0:0:0)
+$(error RESIDENT_ZERO_BSS requires production N64/GCC/G16, LTO0, GCC_PROFILE0, capture0, collision0)
+endif
+RESIDENT_ZERO_BSS_BUILD_SUFFIX := _resident_zero_bss
+endif
 
 COMPRESS ?= lz4t
 $(eval $(call validate-option,COMPRESS,lz4t))
@@ -498,7 +546,7 @@ ifeq ($(QUALITY_CONFIG_ONLY)$(DRY_RUN),)
   ifeq ($(NOEXTRACT),0)
     # Parse-time subprocesses cannot inherit the recursive build's jobserver descriptors.
     DUMMY != MAKEFLAGS="$(filter-out -j% --jobserver-auth=% --jobserver-fds=%,$(MAKEFLAGS))" \
-      $(PYTHON) extract_assets.py >&2 || echo FAIL
+      $(PYTHON) tools/extract_assets.py >&2 || echo FAIL
     ifeq ($(DUMMY),FAIL)
       $(error Failed to extract assets from found baseroms)
     endif
@@ -533,30 +581,63 @@ endif
 #==============================================================================#
 
 BUILD_DIR_BASE := build
-# BUILD_DIR is the location where all build artifacts are placed
-BUILD_DIR      := $(BUILD_DIR_BASE)/$(VERSION)_$(CONSOLE)$(AUDIO_BUILD_SUFFIX)$(PERFORMANCE_BUILD_SUFFIX)$(ENGINE_LTO_BUILD_SUFFIX)$(ENGINE_G16_BUILD_SUFFIX)$(GCC_PROFILE_BUILD_SUFFIX)
+# Both guarded profiles and zero-initialized BSS are standard for N64 builds.
+# Keep separate caches when any of those settings is disabled.
+ifeq ($(filter 0,$(RENDERER_PROFILE) $(MATH_PROFILE) $(RESIDENT_ZERO_BSS)),)
+  BUILD_DIR := $(BUILD_DIR_BASE)/$(if $(filter 1,$(USE_DEBUG)),debug,release)
+  BUILD_DIR := $(BUILD_DIR)$(AUDIO_BUILD_SUFFIX)$(PERFORMANCE_BUILD_SUFFIX)$(RAM_BUILD_SUFFIX)
+else
+  BUILD_DIR := $(BUILD_DIR_BASE)/$(VERSION)_$(CONSOLE)$(AUDIO_BUILD_SUFFIX)$(PERFORMANCE_BUILD_SUFFIX)
+  BUILD_DIR := $(BUILD_DIR)$(ENGINE_LTO_BUILD_SUFFIX)$(ENGINE_G16_BUILD_SUFFIX)$(GCC_PROFILE_BUILD_SUFFIX)
+  BUILD_DIR := $(BUILD_DIR)$(RENDERER_PROFILE_BUILD_SUFFIX)$(MATH_PROFILE_BUILD_SUFFIX)
+  BUILD_DIR := $(BUILD_DIR)$(RESIDENT_ZERO_BSS_BUILD_SUFFIX)$(RAM_BUILD_SUFFIX)$(DEBUG_BUILD_SUFFIX)
+endif
+BUILD_DIR := $(BUILD_DIR)$(APLAY_BUILD_SUFFIX)$(RNG_BUILD_SUFFIX)
+ifneq ($(GRUCODE),f3dzex)
+  BUILD_DIR := $(BUILD_DIR)_$(GRUCODE)
+endif
+ifneq ($(TEXT_ENGINE),none)
+  BUILD_DIR := $(BUILD_DIR)_$(TEXT_ENGINE)
+endif
+ifneq ($(LIBGCCDIR),divbreak)
+  BUILD_DIR := $(BUILD_DIR)_$(LIBGCCDIR)
+endif
+ifeq ($(UNF),1)
+  BUILD_DIR := $(BUILD_DIR)_unf
+endif
+ifeq ($(ISVPRINT),1)
+  BUILD_DIR := $(BUILD_DIR)_isv
+endif
+ifeq ($(LIBPL),1)
+  BUILD_DIR := $(BUILD_DIR)_libpl
+endif
 ROM            := $(BUILD_DIR)/$(TARGET_STRING).z64
 ELF            := $(BUILD_DIR)/$(TARGET_STRING).elf
-LD_SCRIPT      := sm64.ld
+LD_SCRIPT      := make/sm64.ld
 SOUND_BIN_DIR  := $(BUILD_DIR)/sound
 TEXTURE_DIR    := textures
 ACTOR_DIR      := actors
-LEVEL_DIRS     := $(patsubst levels/%,%,$(dir $(wildcard levels/*/header.h)))
+
+# wildcard follows the host locale. Sort each group by byte value before
+# linking, preserving the directory and segment order specified below.
+sorted-wildcard = $(sort $(wildcard $(1)))
+LEVEL_DIRS     := $(patsubst levels/%,%,$(dir $(call sorted-wildcard,levels/*/header.h)))
 
 # Directories containing source files
-SRC_DIRS += src src/boot src/game src/engine src/audio src/menu src/buffers src/debugger lib/librtc actors levels bin data assets asm lib sound
+SRC_DIRS += src/boot src/game src/engine src/audio src/menu src/buffers src/debugger lib/librtc actors levels bin src assets asm lib sound
 GODDARD_SRC_DIRS := src/goddard src/goddard/dynlists
-BIN_DIRS := bin bin/$(VERSION)
+BIN_DIRS := bin
 
 # File dependencies and variables for specific files
-include Makefile.split
+include make/segments.mk
+include textures/lossless_ci.mk
 
 # Source code files
-LEVEL_C_FILES     := $(wildcard levels/*/leveldata.c) $(wildcard levels/*/script.c) $(wildcard levels/*/geo.c)
-C_FILES           := $(foreach dir,$(SRC_DIRS),$(wildcard $(dir)/*.c)) $(LEVEL_C_FILES)
-CPP_FILES         := $(foreach dir,$(SRC_DIRS),$(wildcard $(dir)/*.cpp))
-GODDARD_C_FILES   := $(foreach dir,$(GODDARD_SRC_DIRS),$(wildcard $(dir)/*.c))
-S_FILES           := $(foreach dir,$(SRC_DIRS),$(wildcard $(dir)/*.s))
+LEVEL_C_FILES     := $(call sorted-wildcard,levels/*/leveldata.c) $(call sorted-wildcard,levels/*/script.c) $(call sorted-wildcard,levels/*/geo.c)
+C_FILES           := $(foreach dir,$(SRC_DIRS),$(call sorted-wildcard,$(dir)/*.c)) $(LEVEL_C_FILES)
+CPP_FILES         := $(foreach dir,$(SRC_DIRS),$(call sorted-wildcard,$(dir)/*.cpp))
+GODDARD_C_FILES   := $(foreach dir,$(GODDARD_SRC_DIRS),$(call sorted-wildcard,$(dir)/*.c))
+S_FILES           := $(foreach dir,$(SRC_DIRS),$(call sorted-wildcard,$(dir)/*.s))
 GENERATED_C_FILES := $(BUILD_DIR)/assets/mario_anim_data.c $(BUILD_DIR)/assets/demo_data.c
 
 # Ignore all .inc.c files
@@ -572,8 +653,8 @@ SOUND_SEQUENCE_DIRS := sound/sequences sound/sequences/$(VERSION)
 # all .m64 files in SOUND_SEQUENCE_DIRS, plus all .m64 files that are generated from .s files in SOUND_SEQUENCE_DIRS
 SOUND_SEQUENCE_FILES := \
   $(foreach dir,$(SOUND_SEQUENCE_DIRS),\
-    $(wildcard $(dir)/*.m64) \
-    $(foreach file,$(wildcard $(dir)/*.s),$(BUILD_DIR)/$(file:.s=.m64)) \
+    $(call sorted-wildcard,$(dir)/*.m64) \
+    $(foreach file,$(call sorted-wildcard,$(dir)/*.s),$(BUILD_DIR)/$(file:.s=.m64)) \
   )
 
 # Object files
@@ -584,25 +665,29 @@ O_FILES := $(foreach file,$(C_FILES),$(BUILD_DIR)/$(file:.c=.o)) \
 
 # Keep original objects for compilation/dependencies, and replace only the
 # resident C inputs at final link. SDK, audio, assembly and overlays stay native.
-LINK_O_FILES := $(O_FILES)
+LINK_O_FILES := $(filter-out $(COURSE_TEXTURE_GROUPS:%=$(BUILD_DIR)/bin/%.o),$(O_FILES))
 ifeq ($(ENGINE_LTO),1)
   ENGINE_LTO_C_FILES := $(filter src/game/%.c src/engine/%.c,$(C_FILES))
   ENGINE_LTO_O_FILES := $(addprefix $(BUILD_DIR)/,$(ENGINE_LTO_C_FILES:.c=.o))
   ENGINE_LTO_OBJECT := $(BUILD_DIR)/engine_lto.o
-  LINK_O_FILES := $(filter-out $(ENGINE_LTO_O_FILES),$(O_FILES)) $(ENGINE_LTO_OBJECT)
+  LINK_O_FILES := $(filter-out $(ENGINE_LTO_O_FILES),$(LINK_O_FILES)) $(ENGINE_LTO_OBJECT)
 endif
 
 GODDARD_O_FILES := $(foreach file,$(GODDARD_C_FILES),$(BUILD_DIR)/$(file:.c=.o))
 
 # Automatic dependency files
-DEP_FILES := $(O_FILES:.o=.d) $(GODDARD_O_FILES:.o=.d) $(BUILD_DIR)/$(LD_SCRIPT).d
+LINKER_SCRIPTS := $(BUILD_DIR)/$(LD_SCRIPT) $(BUILD_DIR)/make/sm64_prelim.ld
+DEP_FILES := $(O_FILES:.o=.d) $(GODDARD_O_FILES:.o=.d) $(AREA_DATA:%=%.d) $(LINKER_SCRIPTS:%=%.d)
+DEP_FILES += $(JRB_ACTOR_OBJECTS:.o=.d) $(BUILD_DIR)/levels/ending/bunny.d
 
 # A cached object without its dependency file cannot notice included model or
-# texture changes. Recompile it once to regenerate those dependencies.
-DEP_TRACKED_OBJECTS := $(filter $(BUILD_DIR)/%.o,$(O_FILES) $(GODDARD_O_FILES))
-MISSING_DEP_OBJECTS := $(foreach obj,$(DEP_TRACKED_OBJECTS),$(if $(wildcard $(obj:.o=.d)),,$(obj)))
-ifneq ($(strip $(MISSING_DEP_OBJECTS)),)
-$(MISSING_DEP_OBJECTS): force_missing_dependencies
+# texture changes. Regenerate missing depfiles for objects and linker scripts.
+DEP_TRACKED_OBJECTS := $(O_FILES) $(GODDARD_O_FILES) $(AREA_DATA:%=%.o) $(JRB_ACTOR_OBJECTS) $(BUILD_DIR)/levels/ending/bunny.o
+include actors/course_banks.mk
+MISSING_DEP_TARGETS := $(foreach obj,$(DEP_TRACKED_OBJECTS),$(if $(wildcard $(obj:.o=.d)),,$(obj)))
+MISSING_DEP_TARGETS += $(foreach script,$(LINKER_SCRIPTS),$(if $(wildcard $(script).d),,$(script)))
+ifneq ($(strip $(MISSING_DEP_TARGETS)),)
+$(MISSING_DEP_TARGETS): force_missing_dependencies
 .PHONY: force_missing_dependencies
 force_missing_dependencies:
 endif
@@ -645,15 +730,13 @@ endif
 
 ARCH := $(shell uname -p)
 
-# Check processor architecture. ARM users need a different binutils package.
-ifeq ($(ARCH), arm)
+# Prefer the linker from the selected cross-toolchain. Keep host-specific fallbacks.
+ifneq ($(call find-command,$(CROSS)ld),)
+  LD := $(CROSS)ld
+else ifeq ($(ARCH), arm)
   LD := tools/mips64-elf-ld-arm
 else
-  ifneq ($(call find-command,mips-n64-ld),)
-    LD        := mips-n64-ld
-  else
-    LD        := tools/mips64-elf-ld
-  endif
+  LD := tools/mips64-elf-ld
 endif
 AR        := $(CROSS)ar
 OBJDUMP   := $(CROSS)objdump
@@ -698,6 +781,9 @@ endif
 endif
 
 # C compiler options
+ifneq ($(strip $(RNG_SEED)),)
+  $(BUILD_DIR)/src/game/game_init.o: private CFLAGS += -DRNG_SEED=$(RNG_SEED)u
+endif
 SMALL_DATA_THRESHOLD := 0
 CFLAGS = -std=gnu17 -G $(SMALL_DATA_THRESHOLD) $(OPT_FLAGS) $(TARGET_CFLAGS) $(MIPSISET) $(DEF_INC_CFLAGS)
 ifeq ($(QUALITY_CLANG),0)
@@ -723,6 +809,9 @@ ifeq ($(ENGINE_G16),1)
   $(ENGINE_G16_O_FILES): CFLAGS += -mframe-header-opt
   # Keep resident function entries aligned to the 32-byte instruction-cache line.
   $(ENGINE_G16_O_FILES): CFLAGS += -fmin-function-alignment=32
+  ifeq ($(RESIDENT_ZERO_BSS),1)
+    $(ENGINE_G16_O_FILES): CFLAGS += -fzero-initialized-in-bss
+  endif
   # Recompile resident objects when these compiler settings change.
   $(ENGINE_G16_O_FILES): Makefile
 
@@ -734,6 +823,55 @@ ifeq ($(ENGINE_G16),1)
   $(GP_PROVIDER_O_FILES): CFLAGS += -mno-gpopt
   $(GP_PROVIDER_O_FILES): Makefile
 endif
+
+ifneq ($(filter 1 auto,$(RENDERER_PROFILE)),)
+RENDERER_PROFILE_O := $(BUILD_DIR)/src/game/rendering_graph_node.o
+RENDERER_PROFILE_D := $(BUILD_DIR)/src/game/rendering_graph_node.d
+RENDERER_PROFILE_STAMP := $(BUILD_DIR)/renderer-feedback/guard.sha256
+# Keep the authenticated profile and manifest together in the source package.
+RENDERER_PROFILE_HELPER := tools/renderer_profile_guard.py
+RENDERER_PROFILE_INPUT := tools/renderer_profile/rendering_graph_node.gcda
+RENDERER_PROFILE_MANIFEST := tools/renderer_profile/manifest$(if $(filter 1,$(USE_DEBUG)),-debug,)$(if $(filter 1,$(RESIDENT_ZERO_BSS)),-bss,).json
+RENDERER_PROFILE_FLAGS := -fbranch-probabilities -fprofile-partial-training -fno-profile-correction -Werror=missing-profile -Werror=coverage-mismatch -dumpbase build/renderer-feedback/rendering_graph_node.c -dumpbase-ext .c
+# Expand here to retain the renderer target's production flags.
+RENDERER_PROFILE_ARGS = -c $(CFLAGS) $(RENDERER_PROFILE_FLAGS) -MMD -MP -MF $(RENDERER_PROFILE_D) -o $(RENDERER_PROFILE_O) src/game/rendering_graph_node.c
+RENDERER_PROFILE_GUARD = $(PYTHON) $(RENDERER_PROFILE_HELPER) --root . --manifest $(RENDERER_PROFILE_MANIFEST) --profile $(RENDERER_PROFILE_INPUT) --compiler $(CROSS)gcc $(if $(filter auto,$(RENDERER_PROFILE)),--fallback)
+# Automatic mode also handles absent optional feedback files through the guard.
+RENDERER_PROFILE_PREREQUISITES := $(if $(filter auto,$(RENDERER_PROFILE)),$(wildcard $(RENDERER_PROFILE_INPUT) $(RENDERER_PROFILE_MANIFEST)),$(RENDERER_PROFILE_INPUT) $(RENDERER_PROFILE_MANIFEST))
+.PHONY: renderer_profile_guard_force
+renderer_profile_guard_force:
+$(RENDERER_PROFILE_STAMP): renderer_profile_guard_force $(RENDERER_PROFILE_PREREQUISITES) $(RENDERER_PROFILE_HELPER) Makefile src/game/rendering_graph_node.c
+	$(V)$(RENDERER_PROFILE_GUARD) --stamp $(RENDERER_PROFILE_STAMP) -- $(RENDERER_PROFILE_ARGS)
+# A stable stamp avoids recompiling after unchanged validation.
+$(RENDERER_PROFILE_O): src/game/rendering_graph_node.c $(RENDERER_PROFILE_STAMP)
+	$(call print,Compiling:,src/game/rendering_graph_node.c,$@)
+	$(V)$(RENDERER_PROFILE_GUARD) --compile -- $(RENDERER_PROFILE_ARGS)
+endif
+
+
+ifneq ($(filter 1 auto,$(MATH_PROFILE)),)
+MATH_PROFILE_O := $(BUILD_DIR)/src/engine/math_util.o
+MATH_PROFILE_D := $(BUILD_DIR)/src/engine/math_util.d
+MATH_PROFILE_STAMP := $(BUILD_DIR)/math-feedback/guard.sha256
+# Keep the authenticated profile and manifest together in the source package.
+MATH_PROFILE_HELPER := tools/math_profile_guard.py
+MATH_PROFILE_INPUT := tools/math_profile/math_util.gcda
+MATH_PROFILE_MANIFEST := tools/math_profile/manifest$(if $(filter 1,$(USE_DEBUG)),-debug,)$(if $(filter 1,$(RESIDENT_ZERO_BSS)),-bss,).json
+MATH_PROFILE_FLAGS := -fbranch-probabilities -fprofile-partial-training -fno-profile-correction -Werror=missing-profile -Werror=coverage-mismatch -dumpbase build/math-feedback/math_util.c -dumpbase-ext .c
+# Expand here to retain the math target's production flags.
+MATH_PROFILE_ARGS = -c $(CFLAGS) $(MATH_PROFILE_FLAGS) -MMD -MP -MF $(MATH_PROFILE_D) -o $(MATH_PROFILE_O) src/engine/math_util.c
+MATH_PROFILE_GUARD = $(PYTHON) $(MATH_PROFILE_HELPER) --root . --manifest $(MATH_PROFILE_MANIFEST) --profile $(MATH_PROFILE_INPUT) --compiler $(CROSS)gcc $(if $(filter auto,$(MATH_PROFILE)),--fallback)
+MATH_PROFILE_PREREQUISITES := $(if $(filter auto,$(MATH_PROFILE)),$(wildcard $(MATH_PROFILE_INPUT) $(MATH_PROFILE_MANIFEST)),$(MATH_PROFILE_INPUT) $(MATH_PROFILE_MANIFEST))
+.PHONY: math_profile_guard_force
+math_profile_guard_force:
+$(MATH_PROFILE_STAMP): math_profile_guard_force $(MATH_PROFILE_PREREQUISITES) $(MATH_PROFILE_HELPER) Makefile src/engine/math_util.c
+	$(V)$(MATH_PROFILE_GUARD) --stamp $(MATH_PROFILE_STAMP) -- $(MATH_PROFILE_ARGS)
+# A stable stamp avoids recompiling after unchanged validation.
+$(MATH_PROFILE_O): src/engine/math_util.c $(MATH_PROFILE_STAMP)
+	$(call print,Compiling:,src/engine/math_util.c,$@)
+	$(V)$(MATH_PROFILE_GUARD) --compile -- $(MATH_PROFILE_ARGS)
+endif
+
 
 ifeq ($(ENGINE_LTO),1)
   $(ENGINE_LTO_O_FILES): CFLAGS += -flto=1 -fno-fat-lto-objects
@@ -774,26 +912,22 @@ endif
 
 ifneq (,$(call find-command,wslview))
     EMULATOR = "/mnt/c/Program Files (x86)/parallel-launcher/parallel-launcher.exe"
+    UNFLOADER_PLATFORM := windows
+    UNFLOADER_EXEC = $(LOADER_DIR)/UNFLoader.exe
 else
     EMULATOR = parallel-launcher
+    UNFLOADER_PLATFORM := linux
+    UNFLOADER_EXEC = $(LOADER_DIR)/UNFLoader
 endif
 
 EMU_FLAGS =
 
-# Adding a txt file to this location will then reference a UNFLoader path specified in the file, instead of locally.
-# This is expecially important for WSL users because UNFLoader.exe is incredibly slow when run within WSL's filesystem, so this can be used to point to the C drive.
-# The file should only contain the directory path that contains UNFLoader[.exe] (do not specify the filename).
-LOADER_DIR_FILE_SPECIFICATION_PATH = ~/.local/share/HackerSM64/UNFLoader-dir.txt
-LOADER_DIR = ./$(TOOLS_DIR)
-
-ifneq (,$(wildcard $(LOADER_DIR_FILE_SPECIFICATION_PATH)))
-  LOADER_DIR = $(shell cat $(LOADER_DIR_FILE_SPECIFICATION_PATH))
-endif
-ifneq (,$(call find-command,wslview))
-  UNFLOADER_EXEC = $(LOADER_DIR)/UNFLoader.exe
-else
-  UNFLOADER_EXEC = $(LOADER_DIR)/UNFLoader
-endif
+# WSL users can keep UNFLoader on the Windows drive. The file contains the directory only.
+LOADER_DIR_FILE_SPECIFICATION_PATH = $(HOME)/.local/share/HackerSM64/UNFLoader-dir.txt
+LOADER_DIR := $(or $(file <$(LOADER_DIR_FILE_SPECIFICATION_PATH)),./$(TOOLS_DIR))
+# Escape spaces in Make's target list, leaving the actual path intact for the shell.
+space := $(subst ,, )
+UNFLOADER_TARGET := $(subst $(space),\ ,$(UNFLOADER_EXEC))
 
 SHA1SUM = sha1sum
 PRINT = printf
@@ -837,7 +971,7 @@ rebuildtools:
 	"$(MAKE)" -C tools
 
 distclean: clean
-	$(PYTHON) extract_assets.py --clean
+	$(PYTHON) tools/extract_assets.py --clean
 	"$(MAKE)" -C $(TOOLS_DIR) clean
 
 test: $(ROM)
@@ -847,18 +981,15 @@ test-pj64: $(ROM)
 	wine ~/Desktop/new64/Project64.exe $<
 # someone2639
 
-# download and extract most recent unfloader build if needed
-$(UNFLOADER_EXEC):
-ifeq (,$(wildcard $(UNFLOADER_EXEC)))
+$(UNFLOADER_TARGET):
 	@$(PRINT) "Downloading latest UNFLoader...$(NO_COL)\n"
-	$(PYTHON) $(TOOLS_DIR)/get_latest_unfloader.py $(LOADER_DIR)
-endif
+	$(PYTHON) $(TOOLS_DIR)/get_latest_unfloader.py "$(LOADER_DIR)" --platform $(UNFLOADER_PLATFORM)
 
-load: $(ROM) $(UNFLOADER_EXEC)
-	$(UNFLOADER_EXEC) -r $<
+load: $(ROM) $(UNFLOADER_TARGET)
+	"$(UNFLOADER_EXEC)" -r "$<"
 
-unf: $(ROM) $(UNFLOADER_EXEC)
-	$(UNFLOADER_EXEC) -d -r $<
+unf: $(ROM) $(UNFLOADER_TARGET)
+	"$(UNFLOADER_EXEC)" -d -r "$<"
 
 libultra: $(BUILD_DIR)/libultra.a
 
@@ -881,39 +1012,24 @@ $(SOUND_BIN_DIR)/sound_data.o:        $(SOUND_BIN_DIR)/sound_data.ctl $(SOUND_BI
 $(SOUND_BIN_DIR)/sound_data.o: sound/pcm/simpleflips_scream.s16be sound/pcm/simpleflips_scream_30k.s16be
 $(BUILD_DIR)/levels/scripts.o:        $(BUILD_DIR)/include/level_headers.h
 
-ifeq ($(VERSION),sh)
-  $(BUILD_DIR)/src/audio/load_sh.o: $(SOUND_BIN_DIR)/bank_sets.inc.c $(SOUND_BIN_DIR)/sequences_header.inc.c $(SOUND_BIN_DIR)/ctl_header.inc.c $(SOUND_BIN_DIR)/tbl_header.inc.c
-endif
-
 $(CRASH_TEXTURE_C_FILES): TEXTURE_ENCODING := u32
 
-ifeq ($(VERSION),eu)
-  TEXT_DIRS := text/de text/us text/fr
+TEXT_DIRS := text
+$(BUILD_DIR)/bin/segment2.o: $(BUILD_DIR)/text/encoded_text.inc.c
+$(BUILD_DIR)/src/game/dialog_rom.o: $(BUILD_DIR)/text/encoded_dialogs.inc.c
 
-  # EU encoded text inserted into individual segment 0x19 files,
-  # and course data also duplicated in leveldata.c
-  $(BUILD_DIR)/bin/eu/translation_en.o: $(BUILD_DIR)/text/us/define_text.inc.c
-  $(BUILD_DIR)/bin/eu/translation_de.o: $(BUILD_DIR)/text/de/define_text.inc.c
-  $(BUILD_DIR)/bin/eu/translation_fr.o: $(BUILD_DIR)/text/fr/define_text.inc.c
-  $(BUILD_DIR)/levels/menu/leveldata.o: $(BUILD_DIR)/include/text_strings.h
-  $(BUILD_DIR)/levels/menu/leveldata.o: $(BUILD_DIR)/text/us/define_courses.inc.c
-  $(BUILD_DIR)/levels/menu/leveldata.o: $(BUILD_DIR)/text/de/define_courses.inc.c
-  $(BUILD_DIR)/levels/menu/leveldata.o: $(BUILD_DIR)/text/fr/define_courses.inc.c
-else
-  ifeq ($(VERSION),sh)
-    TEXT_DIRS := text/jp
-    $(BUILD_DIR)/bin/segment2.o: $(BUILD_DIR)/text/jp/define_text.inc.c
-  else
-    TEXT_DIRS := text/$(VERSION)
-    # non-EU encoded text inserted into segment 0x02
-    $(BUILD_DIR)/bin/segment2.o: $(BUILD_DIR)/text/$(VERSION)/define_text.inc.c
-  endif
+ifeq ($(VERSION),us)
+HUD_TIMER_ATLAS := $(BUILD_DIR)/textures/segment2/hud_timer_atlas.inc.h
+HUD_TIMER_GLYPH_INCLUDES := $(addprefix $(BUILD_DIR)/,$(shell $(PYTHON) tools/hud_timer_atlas.py --inputs))
+$(BUILD_DIR)/bin/segment2.o $(BUILD_DIR)/src/game/game_timing_runtime.o: $(HUD_TIMER_ATLAS)
+$(HUD_TIMER_ATLAS): tools/hud_timer_atlas.py src/game/ingame_menu.c $(HUD_TIMER_GLYPH_INCLUDES)
+	$(call print,Generating:,$<,$@)
+	$(V)$(PYTHON) $^ $@
 endif
 
 $(BUILD_DIR)/src/usb/usb.o: OPT_FLAGS := $(GENERATE_DWARF) -O0
 $(BUILD_DIR)/src/usb/usb.o: CFLAGS += -Wno-unused-variable -Wno-sign-compare -Wno-unused-function
 $(BUILD_DIR)/src/usb/debug.o: OPT_FLAGS := $(GENERATE_DWARF) -O0
-$(BUILD_DIR)/src/usb/debug.o: CFLAGS += -Wno-unused-parameter -Wno-maybe-uninitialized
 # File specific opt flags
 $(BUILD_DIR)/src/audio/heap.o:          OPT_FLAGS := $(GENERATE_DWARF) $(GENERAL_OPTIMIZATION_LEVEL) -fno-jump-tables
 $(BUILD_DIR)/src/audio/synthesis.o:     OPT_FLAGS := $(GENERATE_DWARF) $(GENERAL_OPTIMIZATION_LEVEL) -fno-jump-tables
@@ -927,7 +1043,7 @@ $(BUILD_DIR)/src/game/rendering_graph_node.o: OPT_FLAGS := $(GRAPH_NODE_OPT_FLAG
 # $(info MATH_UTIL_OPT_FLAGS:  $(MATH_UTIL_OPT_FLAGS))
 # $(info GRAPH_NODE_OPT_FLAGS: $(GRAPH_NODE_OPT_FLAGS))
 
-ALL_DIRS := $(BUILD_DIR) $(addprefix $(BUILD_DIR)/,$(SRC_DIRS) $(GODDARD_SRC_DIRS) $(ULTRA_BIN_DIRS) $(BIN_DIRS) $(TEXTURE_DIRS) $(TEXT_DIRS) $(SOUND_SAMPLE_DIRS) $(addprefix levels/,$(LEVEL_DIRS)) rsp include) $(SOUND_BIN_DIR) $(SOUND_BIN_DIR)/sequences/$(VERSION)
+ALL_DIRS := $(BUILD_DIR) $(addprefix $(BUILD_DIR)/,$(SRC_DIRS) $(GODDARD_SRC_DIRS) $(ULTRA_BIN_DIRS) $(BIN_DIRS) $(TEXTURE_DIRS) $(TEXT_DIRS) $(SOUND_SAMPLE_DIRS) $(addprefix levels/,$(LEVEL_DIRS)) make rsp include) $(SOUND_BIN_DIR) $(SOUND_BIN_DIR)/sequences/$(VERSION)
 
 # Make sure build directory exists before compiling anything
 ifeq ($(QUALITY_CONFIG_ONLY)$(DRY_RUN),)
@@ -937,7 +1053,6 @@ ifneq ($(.SHELLSTATUS),0)
 endif
 endif
 
-$(BUILD_DIR)/include/text_strings.h: $(BUILD_DIR)/include/text_menu_strings.h
 $(BUILD_DIR)/src/menu/file_select.o: $(BUILD_DIR)/include/text_strings.h
 $(BUILD_DIR)/src/menu/star_select.o: $(BUILD_DIR)/include/text_strings.h
 $(BUILD_DIR)/src/game/ingame_menu.o: $(BUILD_DIR)/include/text_strings.h
@@ -952,11 +1067,13 @@ $(BUILD_DIR)/src/game/input_display.o: $(addprefix $(BUILD_DIR)/,$(INPUT_DISPLAY
 #==============================================================================#
 TEXTURE_ENCODING := u8
 
+include textures/bowser_explosion.mk
+
 define convert_texture
-$$(BUILD_DIR)/%$(1).inc.c: %$(1).png
+$$(BUILD_DIR)/%$(1).inc.c: %$(1).png $$(N64GRAPHICS)
 	$$(call print,Converting:,$$<,$$@)
 	$$(V)$$(N64GRAPHICS) -s $$(TEXTURE_ENCODING) -i $$@ -g $$< $(2)
-$$(BUILD_DIR)/%$(1).preswap.inc.c: %$(1).preswap.png
+$$(BUILD_DIR)/%$(1).preswap.inc.c: %$(1).preswap.png $$(N64GRAPHICS)
 	$$(call print,Converting:,$$<,$$@)
 	$$(V)$$(N64GRAPHICS) -s $$(TEXTURE_ENCODING) -i $$@ -g $$< $(2) -S
 endef
@@ -970,15 +1087,48 @@ $(eval $(call convert_texture,.ci4,-p $$(patsubst %.ci4.inc.c,%.rgba16.pal,$$@) 
 $(eval $(call convert_texture,.ci8,-p $$(patsubst %.ci8.inc.c,%.rgba16.pal,$$@) -f ci8 -c rgba16))
 
 WATER_SPLASH_CI8 := $(foreach frame,0 1 2 3 4 5 6 7,$(BUILD_DIR)/actors/water_splash/water_splash_$(frame).ci8.inc.c $(BUILD_DIR)/actors/water_splash/water_splash_$(frame).ci8.pal)
-$(BUILD_DIR)/actors/group0.o: $(WATER_SPLASH_CI8)
+# Repack long clips after extracting the original channels.
+$(BUILD_DIR)/actors/group12.o: $(BUILD_DIR)/packed/bowser/anim_0604671C.inc.c $(BUILD_DIR)/packed/bowser/anim_06048200.inc.c $(BUILD_DIR)/packed/bowser/anim_0604A8E4.inc.c $(BUILD_DIR)/packed/bowser/anim_0604D184.inc.c $(BUILD_DIR)/packed/bowser/anim_06051C68.inc.c $(BUILD_DIR)/packed/bowser/anim_06052680.inc.c $(BUILD_DIR)/packed/bowser/anim_060534F4.inc.c $(BUILD_DIR)/packed/bowser/anim_06055984.inc.c $(BUILD_DIR)/packed/bowser/anim_06056774.inc.c $(BUILD_DIR)/packed/bowser/anim_06057678.inc.c
+$(BUILD_DIR)/packed/bowser/%.inc.c: actors/bowser/anims/%.inc.c tools/pack_actor_animation.py
+	$(V)$(PYTHON) tools/pack_actor_animation.py $< $@
+$(BUILD_DIR)/packed/bowser/anim_0604671C.inc.c: assets/rom/generated/eee3803415f7cdd75bbc.inc.c assets/rom/generated/008fcb6384d02e55a8be.inc.c
+$(BUILD_DIR)/packed/bowser/anim_06048200.inc.c: assets/rom/generated/6e7e2ef896c7971a85c1.inc.c assets/rom/generated/940017e939a4e709c17c.inc.c
+$(BUILD_DIR)/packed/bowser/anim_0604A8E4.inc.c: assets/rom/generated/22c52ae01c47bb11e7d9.inc.c assets/rom/generated/a29651566a6991e0cbff.inc.c
+$(BUILD_DIR)/packed/bowser/anim_0604D184.inc.c: assets/rom/generated/8713970268c98e70f385.inc.c assets/rom/generated/941539b7c475d6dc4708.inc.c
+$(BUILD_DIR)/packed/bowser/anim_06051C68.inc.c: assets/rom/generated/3eae17cccd6a428d6feb.inc.c assets/rom/generated/ca9d993cd55170a6ac67.inc.c
+$(BUILD_DIR)/packed/bowser/anim_06052680.inc.c: assets/rom/generated/bc1355c4ccd7a80c756d.inc.c assets/rom/generated/30920e1307215bb08777.inc.c
+$(BUILD_DIR)/packed/bowser/anim_060534F4.inc.c: assets/rom/generated/82601c457e4812626711.inc.c assets/rom/generated/9670453ff62f66f959ca.inc.c
+$(BUILD_DIR)/packed/bowser/anim_06055984.inc.c: assets/rom/generated/c62a184643745f329fe3.inc.c assets/rom/generated/f1ac70d5572a587a8f68.inc.c
+$(BUILD_DIR)/packed/bowser/anim_06056774.inc.c: assets/rom/generated/f8056831f407d79d468d.inc.c assets/rom/generated/1c856eb835f64f45ce8e.inc.c
+$(BUILD_DIR)/packed/bowser/anim_06057678.inc.c: assets/rom/generated/5aed2fed60dc0c190991.inc.c assets/rom/generated/c47ae724a549da573194.inc.c
+$(BUILD_DIR)/actors/group14.o: $(BUILD_DIR)/packed/whomp/anim_060202DC.inc.c $(BUILD_DIR)/packed/whomp/anim_060209EC.inc.c
+$(BUILD_DIR)/packed/whomp/%.inc.c: actors/whomp/anims/%.inc.c tools/pack_actor_animation.py
+	$(V)$(PYTHON) tools/pack_actor_animation.py $< $@
+$(BUILD_DIR)/packed/whomp/anim_060202DC.inc.c: assets/rom/generated/1add1041f968af2ac2d9.inc.c assets/rom/generated/4f557fcd4338eb6597e5.inc.c
+$(BUILD_DIR)/packed/whomp/anim_060209EC.inc.c: assets/rom/generated/1ac0aaae15f8bc0c2767.inc.c assets/rom/generated/ac2a26e6a84f02554d1b.inc.c
+$(BUILD_DIR)/actors/group3.o: $(BUILD_DIR)/packed/king_bobomb/anim_0500BDFC.inc.c $(BUILD_DIR)/packed/king_bobomb/anim_0500CFCC.inc.c $(BUILD_DIR)/packed/king_bobomb/anim_0500D5B0.inc.c $(BUILD_DIR)/packed/king_bobomb/anim_0500F078.inc.c $(BUILD_DIR)/packed/king_bobomb/anim_0500FE18.inc.c
+$(BUILD_DIR)/packed/king_bobomb/%.inc.c: actors/king_bobomb/anims/%.inc.c tools/pack_actor_animation.py
+	$(V)$(PYTHON) tools/pack_actor_animation.py $< $@
+$(BUILD_DIR)/packed/king_bobomb/anim_0500BDFC.inc.c: assets/rom/generated/9fca9e066bf235dc2aa1.inc.c assets/rom/generated/933a4e1e0515b8dfd625.inc.c
+$(BUILD_DIR)/packed/king_bobomb/anim_0500CFCC.inc.c: assets/rom/generated/eef737aa57df73a07b45.inc.c assets/rom/generated/c48b9a32a13a3fde9bc6.inc.c
+$(BUILD_DIR)/packed/king_bobomb/anim_0500D5B0.inc.c: assets/rom/generated/51aad2b88fe1e5254d9d.inc.c assets/rom/generated/02e4288bce167fa4d86a.inc.c
+$(BUILD_DIR)/packed/king_bobomb/anim_0500F078.inc.c: assets/rom/generated/a25295c9bbdadf6fc001.inc.c assets/rom/generated/70870bf6c8af57cae358.inc.c
+$(BUILD_DIR)/packed/king_bobomb/anim_0500FE18.inc.c: assets/rom/generated/76266be4aa20bb8190d9.inc.c assets/rom/generated/2371d73642b91af74785.inc.c
+
+PLUNGE_TEXTURES := $(BUILD_DIR)/actors/white_particle_small/plunge_textures.inc.c
+$(BUILD_DIR)/actors/group0.o: $(WATER_SPLASH_CI8) $(PLUNGE_TEXTURES)
+
+$(PLUNGE_TEXTURES): $(BUILD_DIR)/actors/white_particle_small/small_snow_particle.rgba16.inc.c tools/plunge_textures.py
+	$(call print,Converting:,$<,$@)
+	$(V)$(PYTHON) tools/plunge_textures.py $< $@
 
 # Both outputs come from the existing RGBA16 source, without palette quantization.
-$(BUILD_DIR)/actors/water_splash/%.ci8.inc.c $(BUILD_DIR)/actors/water_splash/%.ci8.pal: actors/water_splash/%.rgba16.png
+$(BUILD_DIR)/actors/water_splash/%.ci8.inc.c $(BUILD_DIR)/actors/water_splash/%.ci8.pal &: actors/water_splash/%.rgba16.png $(N64GRAPHICS)
 	$(call print,Converting:,$<,$@)
 	$(V)$(N64GRAPHICS) -s $(TEXTURE_ENCODING) -i $(BUILD_DIR)/actors/water_splash/$*.ci8.inc.c -g $< -p $(BUILD_DIR)/actors/water_splash/$*.ci8.pal -f ci8 -c rgba16 -w 32 -h 64
 
 # Convert image files to binary - used primarily for IPL3 "IA1" textures
-$(BUILD_DIR)/%: %.png
+$(BUILD_DIR)/%: %.png $(N64GRAPHICS)
 	$(call print,Converting:,$<,$@)
 	$(V)$(N64GRAPHICS) -s raw -i $@ -g $< -f $(lastword $(subst ., ,$@))
 
@@ -992,58 +1142,124 @@ $(BUILD_DIR)/%: %.png
 $(BUILD_DIR)/%.elf: $(BUILD_DIR)/%.o
 	$(call print,Linking ELF file:,$<,$@)
 	$(V)$(LD) -e 0 -Ttext=$(SEGMENT_ADDRESS) -Map $@.map -o $@ $<
+
+$(BUILD_DIR)/actors/common1.elf: $(BUILD_DIR)/actors/common1.o $(BUILD_DIR)/actors/group0.elf
+	$(call print,Linking ELF file:,$<,$@)
+	$(V)$(LD) -e 0 -Ttext=$(SEGMENT_ADDRESS) -Map $@.map --just-symbols=$(word 2,$^) -o $@ $<
+
+$(JRB_ACTOR_SOURCE_FILES) &: tools/jrb_actor_banks.py tools/course_actor_banks.py actors/group4.c actors/group13.c actors/common0.c
+	$(call print,Preparing JRB actor banks:,$<,$(JRB_ACTOR_SOURCE_DIR))
+	$(V)$(PYTHON) tools/jrb_actor_banks.py generate $(JRB_ACTOR_SOURCE_DIR)
+
+$(JRB_ACTOR_OBJECTS): CFLAGS += -Iactors
+$(JRB_ACTOR_OBJECTS): | $(ACTOR_TEXTURES_INC_C)
+
+# Publish a bank only after its compact and full layouts have been checked together.
+define extract_verified_actor_prefix
+$(V)candidate=$$(mktemp "$@.tmp.XXXXXX") && \
+    trap 'rm -f "$$candidate"' EXIT && \
+    $(EXTRACT_DATA_FOR_MIO) "$<" "$$candidate" && \
+    $(PYTHON) tools/course_actor_banks.py verify-prefix "$$candidate" "$(word 2,$^)" && \
+    mv "$$candidate" "$@"
+endef
+
+define jrb_actor_bank_rules
+$(JRB_ACTOR_SOURCE_DIR)/$(1)_base.o $(JRB_ACTOR_SOURCE_DIR)/$(1)_jrb_extra.o: | $(ACTOR_CI_$(1))
+$(BUILD_DIR)/actors/$(1).elf $(BUILD_DIR)/actors/$(1).elf.map &: $(JRB_ACTOR_SOURCE_DIR)/$(1)_base.o \
+    $(if $(filter common0,$(1)),$(ARENA_ACTOR_OBJECTS)) $(JRB_ACTOR_SOURCE_DIR)/$(1)_jrb_extra.o
+	$$(call print,Linking full actor bank:,$(1),$(BUILD_DIR)/actors/$(1).elf)
+	$$(V)$$(LD) -e 0 -Ttext=$$(SEGMENT_ADDRESS) -Map $(BUILD_DIR)/actors/$(1).elf.map \
+	    -o $(BUILD_DIR)/actors/$(1).elf $$^
+
+$(BUILD_DIR)/actors/jrb_$(1).elf: $(JRB_ACTOR_SOURCE_DIR)/$(1)_base.o $(if $(filter common0,$(1)),$(ARENA_SHARED_OBJECT))
+	$$(call print,Linking JRB actor prefix:,$(1),$$@)
+	$$(V)$$(LD) -e 0 -Ttext=$$(SEGMENT_ADDRESS) -Map $$@.map -o $$@ $$^
+
+$(BUILD_DIR)/bin/jrb_$(1).bin: $(BUILD_DIR)/actors/jrb_$(1).elf \
+    $(BUILD_DIR)/actors/$(1).bin tools/course_actor_banks.py Makefile
+	$$(call print,Extracting JRB actor prefix:,$(1),$$@)
+	$$(extract_verified_actor_prefix)
+endef
+
+$(foreach group,$(JRB_ACTOR_GROUPS),$(eval $(call jrb_actor_bank_rules,$(group))))
+
+$(ARENA_ACTOR_OBJECTS): | $(ACTOR_CI_common0)
+
+# Preserve the full bank's segmented addresses in the Bowser 3 actor window.
+$(BUILD_DIR)/bin/arena_common0.bin: $(BUILD_DIR)/actors/common0.bin $(BUILD_DIR)/actors/common0.elf.map tools/jrb_actor_banks.py
+	$(V)$(PYTHON) tools/jrb_actor_banks.py arena-window $< $(word 2,$^) $@
+
+$(BUILD_DIR)/actors/jrb_group4.elf: SEGMENT_ADDRESS := 0x05000000
+$(BUILD_DIR)/actors/jrb_group13.elf: SEGMENT_ADDRESS := 0x06000000
+$(BUILD_DIR)/actors/jrb_common0.elf: SEGMENT_ADDRESS := 0x08000000
+
 # Override for leveldata.elf, which otherwise matches the above pattern.
 # Has to be a static pattern rule for make-4.4 and above to trigger the second
 # expansion.
 .SECONDEXPANSION:
-$(LEVEL_ELF_FILES): $(BUILD_DIR)/levels/%/leveldata.elf: $(BUILD_DIR)/levels/%/leveldata.o $(BUILD_DIR)/bin/$$(TEXTURE_BIN).elf
+$(LEVEL_ELF_FILES): $(BUILD_DIR)/levels/%/leveldata.elf: $(BUILD_DIR)/levels/%/leveldata.o $$(TEXTURE_BANK)
 	$(call print,Linking ELF file:,$<,$@)
-	$(V)$(LD) -e 0 -Ttext=$(SEGMENT_ADDRESS) -Map $@.map --just-symbols=$(BUILD_DIR)/bin/$(TEXTURE_BIN).elf -o $@ $<
+	$(V)$(LD) -e 0 -Ttext=$(SEGMENT_ADDRESS) -Map $@.map --just-symbols=$(word 2,$^) -o $@ $<
+	$(V)$(if $(filter %/course_textures.elf,$^),$(PYTHON) tools/course_textures.py --nm $(CROSS)nm strip --objcopy $(OBJCOPY) $(word 2,$^) $@)
+
+$(COURSE_TEXTURE_FILES:%=%.elf): %.elf: $(BUILD_DIR)/bin/$$(TEXTURE_GROUP).o \
+    $$(@D)/script.o $$(@D)/geo.o $$(@D)/leveldata.o tools/course_textures.py
+	$(call print,Packing course textures:,$(TEXTURE_GROUP),$@)
+	$(V)$(PYTHON) tools/course_textures.py --nm $(CROSS)nm pack --ld $(LD) \
+	    --bank $(BUILD_DIR)/bin/$(TEXTURE_GROUP).o --output $@ --overlay $(@D)/script.o \
+	    --overlay $(@D)/geo.o $(filter $(@D)/%data.o,$^)
+
+.SECONDEXPANSION:
+AREA_BANK_LDFLAGS := -Ttext=0x0E000000
+CASTLE_AREA_BANK_LAYOUT := levels/castle_inside/area_bank.ld
+CASTLE_AREA_BANK_ELFS := $(filter $(BUILD_DIR)/levels/castle_inside/%,$(AREA_DATA:%=%.elf))
+$(AREA_DATA:%=%.elf): %.elf: %.o $$(@D)/leveldata.elf $$(@D)/course_textures.elf
+	$(call print,Linking area data:,$<,$@)
+	$(V)$(LD) -e 0 $(AREA_BANK_LDFLAGS) -Map $@.map \
+	    $(addprefix --just-symbols=,$(filter %.elf,$^)) -o $@ $<
+	$(V)$(PYTHON) tools/course_textures.py --nm $(CROSS)nm strip --objcopy $(OBJCOPY) $(word 2,$(filter %.elf,$^)) $@
+
+$(CASTLE_AREA_BANK_ELFS): private AREA_BANK_LDFLAGS := -T $(CASTLE_AREA_BANK_LAYOUT)
+$(CASTLE_AREA_BANK_ELFS): $(CASTLE_AREA_BANK_LAYOUT) Makefile
 
 $(BUILD_DIR)/%.bin: $(BUILD_DIR)/%.elf
 	$(call print,Extracting compressible data from:,$<,$@)
 	$(V)$(EXTRACT_DATA_FOR_MIO) $< $@
 
+$(BUILD_DIR)/levels/castle_inside/area%_data.bin: $(BUILD_DIR)/levels/castle_inside/area%_data.elf Makefile
+	$(call print,Extracting Castle area bank from:,$<,$@)
+	$(V)$(OBJCOPY) -O binary --only-section=.castle_area_bank_header --only-section=.data $< $@
+
 $(BUILD_DIR)/levels/%/leveldata.bin: $(BUILD_DIR)/levels/%/leveldata.elf
 	$(call print,Extracting compressible data from:,$<,$@)
 	$(V)$(EXTRACT_DATA_FOR_MIO) $< $@
 
-include compression/lz4trules.mk
+include make/lz4t.mk
 
 #==============================================================================#
 # Sound File Generation                                                        #
 #==============================================================================#
 
-$(BUILD_DIR)/%.table: %.aiff
+$(BUILD_DIR)/%.table: %.aiff $(AIFF_EXTRACT_CODEBOOK)
 	$(call print,Extracting codebook:,$<,$@)
 	$(V)$(AIFF_EXTRACT_CODEBOOK) $< $@
 
-$(BUILD_DIR)/%.aifc: $(BUILD_DIR)/%.table %.aiff
+$(BUILD_DIR)/%.aifc: $(BUILD_DIR)/%.table %.aiff $(VADPCM_ENC)
 	$(call print,Encoding ADPCM:,$(word 2,$^),$@)
-	$(V)$(VADPCM_ENC) -c $^ $@
+	$(V)$(VADPCM_ENC) -c $< $(word 2,$^) $@
 
-$(SOUND_BIN_DIR)/sound_data.ctl: sound/sound_banks/ $(SOUND_BANK_FILES) $(SOUND_SAMPLE_AIFCS)
-	@$(PRINT) "$(GREEN)Generating:  $(BLUE)$@ $(NO_COL)\n"
-	$(V)$(PYTHON) $(TOOLS_DIR)/assemble_sound.py $(BUILD_DIR)/sound/samples/ sound/sound_banks/ $(SOUND_BIN_DIR)/sound_data.ctl $(SOUND_BIN_DIR)/ctl_header $(SOUND_BIN_DIR)/sound_data.tbl $(SOUND_BIN_DIR)/tbl_header $(C_DEFINES)
+$(SOUND_BIN_DIR)/sound_data.ctl $(SOUND_BIN_DIR)/sound_data.tbl &: \
+    tools/assemble_sound.py sound/sound_banks/ $(SOUND_BANK_FILES) $(SOUND_SAMPLE_AIFCS)
+	$(call print,Generating sound banks:,$<,$@)
+	$(V)$(PYTHON) $< $(BUILD_DIR)/sound/samples/ sound/sound_banks/ \
+	    $(SOUND_BIN_DIR)/sound_data.ctl $(SOUND_BIN_DIR)/ctl_header \
+	    $(SOUND_BIN_DIR)/sound_data.tbl $(SOUND_BIN_DIR)/tbl_header $(C_DEFINES)
 
-$(SOUND_BIN_DIR)/sound_data.tbl: $(SOUND_BIN_DIR)/sound_data.ctl
-	@true
-
-$(SOUND_BIN_DIR)/ctl_header: $(SOUND_BIN_DIR)/sound_data.ctl
-	@true
-
-$(SOUND_BIN_DIR)/tbl_header: $(SOUND_BIN_DIR)/sound_data.ctl
-	@true
-
-$(SOUND_BIN_DIR)/sequences.bin: $(SOUND_BANK_FILES) sound/sequences.json $(SOUND_SEQUENCE_DIRS) $(SOUND_SEQUENCE_FILES)
-	@$(PRINT) "$(GREEN)Generating:  $(BLUE)$@ $(NO_COL)\n"
-	$(V)$(PYTHON) $(TOOLS_DIR)/assemble_sound.py --sequences $@ $(SOUND_BIN_DIR)/sequences_header $(SOUND_BIN_DIR)/bank_sets sound/sound_banks/ sound/sequences.json $(SOUND_SEQUENCE_FILES) $(C_DEFINES)
-
-$(SOUND_BIN_DIR)/bank_sets: $(SOUND_BIN_DIR)/sequences.bin
-	@true
-
-$(SOUND_BIN_DIR)/sequences_header: $(SOUND_BIN_DIR)/sequences.bin
-	@true
+$(SOUND_BIN_DIR)/sequences.bin $(SOUND_BIN_DIR)/bank_sets &: \
+    tools/assemble_sound.py $(SOUND_BANK_FILES) sound/sequences.json $(SOUND_SEQUENCE_DIRS) $(SOUND_SEQUENCE_FILES)
+	$(call print,Generating sequences:,$<,$@)
+	$(V)$(PYTHON) $< --sequences $(SOUND_BIN_DIR)/sequences.bin $(SOUND_BIN_DIR)/sequences_header \
+	    $(SOUND_BIN_DIR)/bank_sets sound/sound_banks/ sound/sequences.json $(SOUND_SEQUENCE_FILES) $(C_DEFINES)
 
 $(SOUND_BIN_DIR)/%.m64: $(SOUND_BIN_DIR)/%.o
 	$(call print,Converting to M64:,$<,$@)
@@ -1071,18 +1287,19 @@ $(BUILD_DIR)/assets/demo_data.c: assets/demo_data.json $(wildcard assets/demos/*
 	$(V)$(PYTHON) $(TOOLS_DIR)/demo_data_converter.py assets/demo_data.json $(DEF_INC_CFLAGS) > $@
 
 # Encode in-game text strings
-$(BUILD_DIR)/include/text_strings.h: include/text_strings.h.in
+$(BUILD_DIR)/include/text_strings.h: include/text_strings.h.in text/charmap.txt $(TEXTCONV)
 	$(call print,Encoding:,$<,$@)
-	$(V)$(TEXTCONV) charmap.txt $< $@
-$(BUILD_DIR)/include/text_menu_strings.h: include/text_menu_strings.h.in
+	$(V)$(TEXTCONV) text/charmap.txt $< $@
+$(BUILD_DIR)/text/encoded_text.inc.c: text/define_text.inc.c text/define_courses.inc.c text/courses.h text/charmap.txt $(TEXTCONV)
+$(BUILD_DIR)/text/encoded_dialogs.inc.c: text/define_dialogs.inc.c \
+  include/dialog_ids.h text/dialogs.h text/simpleflips_dialogs.h text/castle_lobby_finale_dialogs.h \
+  include/simpleflips_messages.inc.h text/charmap.txt $(TEXTCONV)
+$(BUILD_DIR)/text/encoded_text.inc.c $(BUILD_DIR)/text/encoded_dialogs.inc.c:
 	$(call print,Encoding:,$<,$@)
-	$(V)$(TEXTCONV) charmap_menu.txt $< $@
-$(BUILD_DIR)/text/%/define_courses.inc.c: text/define_courses.inc.c text/%/courses.h
-	@$(PRINT) "$(GREEN)Preprocessing: $(BLUE)$@ $(NO_COL)\n"
-	$(V)$(CPP) $(CPPFLAGS) $< -o - -I text/$*/ | $(TEXTCONV) charmap.txt - $@
-$(BUILD_DIR)/text/%/define_text.inc.c: text/define_text.inc.c text/%/courses.h text/%/dialogs.h text/simpleflips_dialogs.h include/simpleflips_messages.inc.h charmap.txt
-	@$(PRINT) "$(GREEN)Preprocessing: $(BLUE)$@ $(NO_COL)\n"
-	$(V)$(CPP) $(CPPFLAGS) $< -o - -I text/$*/ | $(TEXTCONV) charmap.txt - $@
+	$(V)preprocessed=$$(mktemp "$@.tmp.XXXXXX") && \
+	    trap 'rm -f "$$preprocessed"' EXIT && \
+	    $(CPP) $(CPPFLAGS) $< -o "$$preprocessed" && \
+	    $(TEXTCONV) text/charmap.txt "$$preprocessed" $@
 
 # Level headers
 $(BUILD_DIR)/include/level_headers.h: levels/level_headers.h.in levels/level_defines.h
@@ -1128,34 +1345,36 @@ $(BUILD_DIR)/%.o: %.s
 	$(V)$(CROSS)gcc -c $(ASMFLAGS) $(foreach i,$(INCLUDE_DIRS),-Wa,-I$(i)) -x assembler-with-cpp -MMD -MP -MF $(BUILD_DIR)/$*.d  -o $@ $<
 
 # Assemble RSP assembly code
-$(BUILD_DIR)/rsp/%.bin $(BUILD_DIR)/rsp/%_data.bin: rsp/%.s
+$(BUILD_DIR)/rsp/%.bin $(BUILD_DIR)/rsp/%_data.bin: asm/rsp_%.asm asm/rsp_defs.inc
 	$(call print,Assembling:,$<,$@)
 	$(V)$(RSPASM) -sym $@.sym $(RSPASMFLAGS) -strequ CODE_FILE $(BUILD_DIR)/rsp/$*.bin -strequ DATA_FILE $(BUILD_DIR)/rsp/$*_data.bin $<
 
 # Run linker script through the C preprocessor
 $(BUILD_DIR)/$(LD_SCRIPT): $(LD_SCRIPT) $(BUILD_DIR)/goddard.txt
 	$(call print,Preprocessing linker script:,$<,$@)
-	$(V)$(CPP) $(CPPFLAGS) -DENGINE_LTO=$(ENGINE_LTO) -DBUILD_DIR=$(BUILD_DIR) -DULTRALIB=lib$(ULTRALIB) -MMD -MP -MT $@ -MF $@.d -o $@ $<
+	$(V)$(CPP) $(CPPFLAGS) -DENGINE_LTO=$(ENGINE_LTO) -DJRB_PERF_LINK_LAYOUT=$(JRB_PERF_LINK_LAYOUT) -DBUILD_DIR=$(BUILD_DIR) -DULTRALIB=lib$(ULTRALIB) -MMD -MP -MT $@ -MF $@.d -o $@ $<
 
-# Link libgoddard
-$(BUILD_DIR)/libgoddard.a: $(GODDARD_O_FILES)
+# Recreate the archive on layout changes. Updating it in place preserves
+# the previous member order, even when the input list has been sorted.
+$(BUILD_DIR)/libgoddard.a: $(GODDARD_O_FILES) Makefile
 	@$(PRINT) "$(GREEN)Linking libgoddard:  $(BLUE)$@ $(NO_COL)\n"
-	$(V)$(AR) rcs -o $@ $(GODDARD_O_FILES)
+	$(V)$(RM) $@.tmp
+	$(V)$(AR) rcs -o $@.tmp $(GODDARD_O_FILES) && mv $@.tmp $@
 
 # SS2: Goddard rules to get size
-$(BUILD_DIR)/sm64_prelim.ld: sm64.ld $(LINK_O_FILES) $(YAY0_OBJ_FILES) $(SEG_FILES) $(BUILD_DIR)/libgoddard.a
+$(BUILD_DIR)/make/sm64_prelim.ld: $(LD_SCRIPT) $(LINK_O_FILES) $(YAY0_OBJ_FILES) $(SEG_FILES) $(BUILD_DIR)/libgoddard.a
 	$(call print,Preprocessing preliminary linker script:,$<,$@)
-	$(V)$(CPP) $(CPPFLAGS) -DENGINE_LTO=$(ENGINE_LTO) -DPRELIMINARY=1 -DBUILD_DIR=$(BUILD_DIR) -DULTRALIB=lib$(ULTRALIB) -MMD -MP -MT $@ -MF $@.d -o $@ $<
+	$(V)$(CPP) $(CPPFLAGS) -DENGINE_LTO=$(ENGINE_LTO) -DJRB_PERF_LINK_LAYOUT=$(JRB_PERF_LINK_LAYOUT) -DPRELIMINARY=1 -DBUILD_DIR=$(BUILD_DIR) -DULTRALIB=lib$(ULTRALIB) -MMD -MP -MT $@ -MF $@.d -o $@ $<
 
-$(BUILD_DIR)/sm64_prelim.elf: $(BUILD_DIR)/sm64_prelim.ld
-	@$(PRINT) "$(GREEN)Linking Preliminary ELF file:  $(BLUE)$@ $(NO_COL)\n"
-	$(V)$(LD) --gc-sections $(ENGINE_G16_LDFLAGS) -L $(BUILD_DIR) -T $< -Map $(BUILD_DIR)/sm64_prelim.map --no-check-sections $(addprefix -R ,$(SEG_FILES)) -o $@ $(LINK_O_FILES) $(GCC_PROFILE_LIB) -L$(LIBS_DIR) -l$(ULTRALIB) -Llib $(LINK_LIBRARIES) -u sprintf -u osMapTLB -Llib/gcclib/$(LIBGCCDIR) -lgcc
+$(BUILD_DIR)/sm64_prelim.elf $(BUILD_DIR)/sm64_prelim.map &: $(BUILD_DIR)/make/sm64_prelim.ld
+	$(call print,Linking preliminary ELF:,$<,$(BUILD_DIR)/sm64_prelim.elf)
+	$(V)$(LD) --gc-sections $(ENGINE_G16_LDFLAGS) -L $(BUILD_DIR) -T $< -Map $(BUILD_DIR)/sm64_prelim.map --no-check-sections $(addprefix -R ,$(SEG_FILES)) -o $(BUILD_DIR)/sm64_prelim.elf $(LINK_O_FILES) $(GCC_PROFILE_LIB) -L$(LIBS_DIR) -l$(ULTRALIB) -Llib $(LINK_LIBRARIES) -u sprintf -u osMapTLB -Llib/gcclib/$(LIBGCCDIR) -lgcc
 
-$(BUILD_DIR)/goddard.txt: $(BUILD_DIR)/sm64_prelim.elf
+$(BUILD_DIR)/goddard.txt: $(BUILD_DIR)/sm64_prelim.map tools/getGoddardSize.py
 	$(call print,Getting Goddard size...)
 	$(V)python3 tools/getGoddardSize.py $(BUILD_DIR)/sm64_prelim.map $(BUILD_DIR)
 
-$(SYMBOL_TABLE): $(BUILD_DIR)/sm64_prelim.elf
+$(SYMBOL_TABLE): $(BUILD_DIR)/sm64_prelim.elf $(TOOLS_DIR)/n64sym
 	$(call print,Generating symbol table:,$(@F))
 	$(V)tools/n64sym $(DEBUG_EXPORT_ALL_LINES_FLAG) --objdump $(OBJDUMP) --addr2line $(ADDR2LINE) $(BUILD_DIR)/sm64_prelim.elf
 	$(call print,Assembling:,$@)
@@ -1167,15 +1386,21 @@ $(ELF): $(BUILD_DIR)/sm64_prelim.elf $(SYMBOL_TABLE) $(LINK_O_FILES) $(YAY0_OBJ_
 	$(V)$(LD) --gc-sections $(ENGINE_G16_LDFLAGS) -L $(BUILD_DIR) -T $(BUILD_DIR)/$(LD_SCRIPT) -T goddard.txt -Map $(BUILD_DIR)/sm64.$(VERSION).map --no-check-sections $(addprefix -R ,$(SEG_FILES)) -o $@ $(LINK_O_FILES) $(GCC_PROFILE_LIB) -L$(LIBS_DIR) -l$(ULTRALIB) -Llib $(LINK_LIBRARIES) -u sprintf -u osMapTLB -Llib/gcclib/$(LIBGCCDIR) -lgcc
 
 # Build ROM
-$(ROM): $(ELF)
+$(ROM): $(ELF) $(N64CKSUM) $(TOOLS_DIR)/stamp_rom_build_id.py
 	$(call print,Building ROM:,$<,$@)
-	$(V)$(OBJCOPY) --pad-to=0x101000 --gap-fill=0xFF $< $@ -O binary
-	$(V)$(N64CKSUM) $@
+	$(V)tmpdir=$$(mktemp -d "$@.tmp.XXXXXX") && \
+	    candidate="$$tmpdir/$(@F)" && \
+	    trap 'rm -f "$$candidate"; rmdir "$$tmpdir"' EXIT && \
+	    $(OBJCOPY) --pad-to=0x101000 --gap-fill=0xFF $< "$$candidate" -O binary && \
+	    $(N64CKSUM) "$$candidate" && \
+	    $(PYTHON) $(TOOLS_DIR)/stamp_rom_build_id.py "$$candidate" && \
+	    mv "$$candidate" "$@"
 
 $(BUILD_DIR)/$(TARGET).objdump: $(ELF)
 	$(OBJDUMP) -D $< > $@
 
-.PHONY: all clean distclean default test load rebuildtools
+.PHONY: all clean distclean default test load unf rebuildtools
+.DELETE_ON_ERROR:
 # with no prerequisites, .SECONDARY causes no intermediate target to be removed
 .SECONDARY:
 
@@ -1186,12 +1411,12 @@ MAKEFLAGS += --no-builtin-rules
 
 # Read-only launcher metadata: use the same resolved options as the actual build.
 .PHONY: print-build-paths
-print-build-paths: ; $(info BUILD_ROM=$(ROM)) $(info BUILD_ELF=$(ELF)) $(info BUILD_AUDIO_TRIAL=$(AUDIO_TRIAL)) $(info BUILD_AUDIO_QUALITY_TRIAL=$(AUDIO_QUALITY_TRIAL)) $(info BUILD_AUDIO_LINEAR_ENVELOPES=$(AUDIO_LINEAR_ENVELOPES)) $(info BUILD_AUDIO_LOW_LATENCY=$(AUDIO_LOW_LATENCY)) $(info BUILD_GRUCODE=$(GRUCODE)) $(info BUILD_SAVETYPE=$(SAVETYPE)) $(info BUILD_FIRE_SPITTER_SLEEP_TRIAL=$(FIRE_SPITTER_SLEEP_TRIAL)) $(info BUILD_SKEETER_WATER_SLEEP_TRIAL=$(SKEETER_WATER_SLEEP_TRIAL)) $(info BUILD_ENEMY_PATROL_SLEEP_TRIAL=$(ENEMY_PATROL_SLEEP_TRIAL)) $(info BUILD_ENGINE_LTO=$(ENGINE_LTO)) $(info BUILD_ENGINE_G16=$(ENGINE_G16)) $(info BUILD_GCC_PROFILE=$(GCC_PROFILE)) @true
+print-build-paths: ; $(info BUILD_ROM=$(ROM)) $(info BUILD_ELF=$(ELF)) $(info BUILD_AUDIO_TRIAL=$(AUDIO_TRIAL)) $(info BUILD_AUDIO_QUALITY_TRIAL=$(AUDIO_QUALITY_TRIAL)) $(info BUILD_AUDIO_LINEAR_ENVELOPES=$(AUDIO_LINEAR_ENVELOPES)) $(info BUILD_AUDIO_LOW_LATENCY=$(AUDIO_LOW_LATENCY)) $(info BUILD_GRUCODE=$(GRUCODE)) $(info BUILD_SAVETYPE=$(SAVETYPE)) $(info BUILD_FIRE_SPITTER_SLEEP_TRIAL=$(FIRE_SPITTER_SLEEP_TRIAL)) $(info BUILD_SKEETER_WATER_SLEEP_TRIAL=$(SKEETER_WATER_SLEEP_TRIAL)) $(info BUILD_ENEMY_PATROL_SLEEP_TRIAL=$(ENEMY_PATROL_SLEEP_TRIAL)) $(info BUILD_ENGINE_LTO=$(ENGINE_LTO)) $(info BUILD_ENGINE_G16=$(ENGINE_G16)) $(info BUILD_GCC_PROFILE=$(GCC_PROFILE)) $(info BUILD_JRB_PERF_TRIALS=$(JRB_PERF_TRIALS)) $(info BUILD_JRB_PERF_LINK_LAYOUT=$(JRB_PERF_LINK_LAYOUT)) $(info BUILD_RENDERER_PROFILE=$(RENDERER_PROFILE)) $(info BUILD_MATH_PROFILE=$(MATH_PROFILE)) $(info BUILD_RESIDENT_ZERO_BSS=$(RESIDENT_ZERO_BSS)) @true
 
 print-% : ; $(info $* is a $(flavor $*) variable set to [$($*)]) @true
 
 .PHONY: quality-flags
-quality-flags: ; $(info QUALITY_CFLAGS=$(CFLAGS)) $(info QUALITY_C_FILES=$(C_FILES) $(GODDARD_C_FILES)) $(info QUALITY_BUILD_DIR=$(BUILD_DIR)) @true
+quality-flags: ; $(info QUALITY_CFLAGS=$(CFLAGS)) $(info QUALITY_C_FILES=$(C_FILES) $(GODDARD_C_FILES) $(call sorted-wildcard,levels/*/area*_data.c)) $(info QUALITY_BUILD_DIR=$(BUILD_DIR)) @true
 
 # .incbin inputs are not discovered by the C preprocessor dependency scanner.
 $(BUILD_DIR)/lib/gspF3DZEX2.NoN_PosLight.fifo.o: \

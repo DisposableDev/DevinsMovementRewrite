@@ -84,7 +84,7 @@ struct ObjGadget *make_gadget(UNUSED s32 a0, s32 a1) {
     gdgt->sliderPos = 1.0f;
     gdgt->size.x = 100.0f;
     gdgt->size.y = 10.0f;
-    gdgt->size.z = 10.0f;  // how is this useful?
+    gdgt->size.z = 10.0f; // how is this useful?
 
     return gdgt;
 }
@@ -153,7 +153,7 @@ void adjust_gadget(struct ObjGadget *gdgt, s32 a1, s32 a2) {
                 gdgt->varval.f = gdgt->sliderPos * range + gdgt->rangeMin;
                 break;
             case OBJ_VALUE_INT:
-                gdgt->varval.i = ((s32)(gdgt->sliderPos * range)) + gdgt->rangeMin;
+                gdgt->varval.i = ((s32) (gdgt->sliderPos * range)) + gdgt->rangeMin;
                 break;
             default:
                 fatal_printf("%s: Undefined ValueType", "adjust_gadget");
@@ -173,7 +173,7 @@ void reset_gadget(struct ObjGadget *gdgt) {
         fatal_printf("gadget has zero range (%f -> %f)\n", gdgt->rangeMin, gdgt->rangeMax);
     }
 
-    range = (f32)(1.0 / (gdgt->rangeMax - gdgt->rangeMin));
+    range = (f32) (1.0 / (gdgt->rangeMax - gdgt->rangeMin));
 
     if (gdgt->valueGrp != NULL) {
         vp = (struct ObjValPtr *) gdgt->valueGrp->firstMember->obj;

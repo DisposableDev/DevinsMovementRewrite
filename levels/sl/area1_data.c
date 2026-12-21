@@ -1,0 +1,19 @@
+#include <ultra64.h>
+#include "sm64.h"
+#include "textures.h"
+
+#include "make_const_nonconst.h"
+#include "levels/sl/shared_textures.h"
+
+#include "levels/sl/texture.inc.c"
+
+#include "levels/sl/areas/1/1/model.inc.c"
+#include "levels/sl/areas/1/2/model.inc.c"
+#include "levels/sl/areas/1/3/model.inc.c"
+#include "levels/sl/areas/1/4/model.inc.c"
+#include "levels/sl/areas/1/5/model.inc.c"
+#include "levels/sl/areas/1/6/model.inc.c"
+#include "levels/sl/areas/1/7/model.inc.c"
+#include "levels/sl/snow_mound/model.inc.c"
+#include "levels/sl/unused_cracked_ice/model.inc.c"
+#include "levels/sl/unused_ice_shard/model.inc.c" // Used in the unused behavior when ground pounding the cracked ice show in the above model.

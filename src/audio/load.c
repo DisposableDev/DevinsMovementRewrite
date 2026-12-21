@@ -1,8 +1,10 @@
 #ifndef VERSION_SH
 #include <ultra64.h>
 #include <PR/os.h>
+#include <stddef.h>
 #include "small_data.h"
 
+#include "boot/dma_async.h"
 #include "data.h"
 #include "external.h"
 #include "options_output.h"
@@ -12,13 +14,17 @@
 #include "game/puppyprint.h"
 #include "game/profiling.h"
 
+// Lifetimes in audio updates: keep freshly fetched samples through their consumers.
+#define SAMPLE_DMA_TTL_SHORT 2
+#define SAMPLE_DMA_TTL_LONG 60
+
 struct SharedDma {
     /*0x0*/ u8 *buffer;       // target, points to pre-allocated buffer
     /*0x4*/ uintptr_t source; // device address
-    /*0x8*/ u32 bufSize;      // size of buffer (converted from u16 for intentional padding to size 0x10)
-    /*0xC*/ u8 reuseIndex;    // position in sSampleDmaReuseQueue1/2, if ttl == 0
-    /*   */ // u8 pad[3];
-};                            // size = 0x10
+    /*0x8*/ u32 bufSize;   // size of buffer (converted from u16 for intentional padding to size 0x10)
+    /*0xC*/ u8 reuseIndex; // position in sSampleDmaReuseQueue1/2, if ttl == 0
+    /*   */                // u8 pad[3];
+}; // size = 0x10
 
 // EU only
 void port_eu_init(void);
@@ -46,7 +52,7 @@ OSIoMesg gAudioDmaIoMesg;
 struct SharedDma sSampleDmas[MAX_SIMULTANEOUS_NOTES * 4];
 u8 sSampleTTLs[MAX_SIMULTANEOUS_NOTES * 4];
 u32 gSampleDmaNumListItems; // sh: 0x803503D4
-u32 sSampleDmaListSize1; // sh: 0x803503D8
+u32 sSampleDmaListSize1;    // sh: 0x803503D8
 
 // Circular buffer of DMAs with ttl = 0. tail <= head, wrapping around mod 256.
 u8 sSampleDmaReuseQueue1[256];
@@ -110,8 +116,8 @@ ALSeqFile *get_audio_file_header(s32 poolIdx);
 void audio_dma_copy_immediate(uintptr_t devAddr, void *vAddr, size_t nbytes) {
     eu_stubbed_printf_3("Romcopy %x -> %x ,size %x\n", devAddr, vAddr, nbytes);
     osInvalDCache(vAddr, nbytes);
-    osPiStartDma(&gAudioDmaIoMesg, OS_MESG_PRI_HIGH, OS_READ, devAddr, vAddr, nbytes,
-                 &gAudioDmaMesgQueue);
+    dma_submit(&gAudioDmaIoMesg, OS_MESG_PRI_HIGH, OS_READ, devAddr, vAddr, nbytes,
+               &gAudioDmaMesgQueue);
     osRecvMesg(&gAudioDmaMesgQueue, NULL, OS_MESG_BLOCK);
     eu_stubbed_printf_0("Romcopyend\n");
 }
@@ -136,22 +142,24 @@ u8 audioString49[] = "BANK LOAD MISS! FOR %d\n";
 #endif
 
 /**
- * Performs an asynchronus (normal priority) DMA copy
+ * Queue a normal-priority DMA. The caller owns the completion queue.
  */
-void audio_dma_copy_async(uintptr_t devAddr, void *vAddr, size_t nbytes, OSMesgQueue *queue, OSIoMesg *mesg) {
+void audio_dma_copy_async(uintptr_t devAddr, void *vAddr, size_t nbytes, OSMesgQueue *queue,
+                          OSIoMesg *mesg) {
     osInvalDCache(vAddr, nbytes);
-    osPiStartDma(mesg, OS_MESG_PRI_NORMAL, OS_READ, devAddr, vAddr, nbytes, queue);
+    dma_submit(mesg, OS_MESG_PRI_NORMAL, OS_READ, devAddr, vAddr, nbytes, queue);
 }
 
 /**
  * Performs a partial asynchronous (normal priority) DMA copy. This is limited
  * to 0x1000 bytes transfer at once.
  */
-void audio_dma_partial_copy_async(uintptr_t *devAddr, u8 **vAddr, ssize_t *remaining, OSMesgQueue *queue, OSIoMesg *mesg) {
+void audio_dma_partial_copy_async(uintptr_t *devAddr, u8 **vAddr, ssize_t *remaining,
+                                  OSMesgQueue *queue, OSIoMesg *mesg) {
     ssize_t transfer = MIN(*remaining, 0x1000);
-    *remaining -= transfer;
     osInvalDCache(*vAddr, transfer);
-    osPiStartDma(mesg, OS_MESG_PRI_NORMAL, OS_READ, *devAddr, *vAddr, transfer, queue);
+    dma_submit(mesg, OS_MESG_PRI_NORMAL, OS_READ, *devAddr, *vAddr, transfer, queue);
+    *remaining -= transfer;
     *devAddr += transfer;
     *vAddr += transfer;
 }
@@ -200,20 +208,23 @@ static void audio_wait_for_sample_dmas_profiled(void) {
 #endif
 }
 
-void *dma_sample_data(uintptr_t devAddr, u32 size, s32 arg2, u8 *dmaIndexRef) {
+static inline s32 sample_dma_covers(const struct SharedDma *dma, uintptr_t devAddr, u32 size) {
+    return dma->source != 0 && devAddr >= dma->source && size <= dma->bufSize
+           && devAddr - dma->source <= dma->bufSize - size;
+}
+
+void *dma_sample_data(uintptr_t devAddr, u32 size, s32 preferLongCache, u8 *dmaIndexRef) {
     s32 hasDma = FALSE;
     struct SharedDma *dma;
     uintptr_t dmaDevAddr;
     u32 transfer;
     u32 i;
     u32 dmaIndex;
-    ssize_t bufferPos;
 
-    if (arg2 != 0 || *dmaIndexRef >= sSampleDmaListSize1) {
+    if (preferLongCache != 0 || *dmaIndexRef >= sSampleDmaListSize1) {
         for (i = sSampleDmaListSize1; i < gSampleDmaNumListItems; i++) {
             dma = &sSampleDmas[i];
-            bufferPos = devAddr - dma->source;
-            if (0 <= bufferPos && (size_t) bufferPos <= dma->bufSize - size) {
+            if (sample_dma_covers(dma, devAddr, size)) {
                 // We already have a DMA request for this memory range.
                 if (sSampleTTLs[i] == 0 && sSampleDmaReuseQueueTail2 != sSampleDmaReuseQueueHead2) {
                     // Move the DMA out of the reuse queue, by swapping it with the
@@ -226,27 +237,35 @@ void *dma_sample_data(uintptr_t devAddr, u32 size, s32 arg2, u8 *dmaIndexRef) {
                     }
                     sSampleDmaReuseQueueTail2++;
                 }
-                sSampleTTLs[i] = 60;
+                sSampleTTLs[i] = SAMPLE_DMA_TTL_LONG;
                 *dmaIndexRef = (u8) i;
                 return (devAddr - dma->source) + dma->buffer;
             }
         }
 
-        if (sSampleDmaReuseQueueTail2 != sSampleDmaReuseQueueHead2 && arg2 != 0) {
+        if (sSampleDmaReuseQueueTail2 != sSampleDmaReuseQueueHead2 && preferLongCache != 0) {
             // Allocate a DMA from reuse queue 2. This queue can be empty, since
             // TTL 60 is pretty large.
             dmaIndex = sSampleDmaReuseQueue2[sSampleDmaReuseQueueTail2];
             sSampleDmaReuseQueueTail2++;
             dma = sSampleDmas + dmaIndex;
-            sSampleTTLs[dmaIndex] = 2;
+            sSampleTTLs[dmaIndex] = SAMPLE_DMA_TTL_SHORT;
             hasDma = TRUE;
         }
     } else {
-        dma = sSampleDmas + *dmaIndexRef;
-        bufferPos = devAddr - dma->source;
-        if (0 <= bufferPos && (size_t) bufferPos <= dma->bufSize - size) {
-            // We already have DMA for this memory range.
-            if (sSampleTTLs[*dmaIndexRef] == 0) {
+        dmaIndex = *dmaIndexRef;
+        if (!sample_dma_covers(&sSampleDmas[dmaIndex], devAddr, size)) {
+            // A different voice may have fetched this range. An expired page
+            // keeps its data until its slot is allocated again.
+            for (dmaIndex = 0; dmaIndex < sSampleDmaListSize1; dmaIndex++) {
+                if (sample_dma_covers(&sSampleDmas[dmaIndex], devAddr, size)) {
+                    break;
+                }
+            }
+        }
+        if (dmaIndex < sSampleDmaListSize1) {
+            dma = &sSampleDmas[dmaIndex];
+            if (sSampleTTLs[dmaIndex] == 0) {
                 // Move the DMA out of the reuse queue, by swapping it with the
                 // tail, and then incrementing the tail.
                 if (dma->reuseIndex != sSampleDmaReuseQueueTail1) {
@@ -257,18 +276,27 @@ void *dma_sample_data(uintptr_t devAddr, u32 size, s32 arg2, u8 *dmaIndexRef) {
                 }
                 sSampleDmaReuseQueueTail1++;
             }
-            sSampleTTLs[*dmaIndexRef] = 2;
+            sSampleTTLs[dmaIndex] = SAMPLE_DMA_TTL_SHORT;
+            *dmaIndexRef = (u8) dmaIndex;
             return dma->buffer + (devAddr - dma->source);
         }
     }
 
     if (!hasDma) {
-        // Allocate a DMA from reuse queue 1. This queue will hopefully never
-        // be empty, since TTL 2 is so small.
+#ifdef VERSION_US
+        if (sSampleDmaReuseQueueTail1 != sSampleDmaReuseQueueHead1) {
+            dmaIndex = sSampleDmaReuseQueue1[sSampleDmaReuseQueueTail1++];
+        } else if (sSampleDmaReuseQueueTail2 != sSampleDmaReuseQueueHead2) {
+            // Borrow an idle long slot without replacing an in-flight sample.
+            dmaIndex = sSampleDmaReuseQueue2[sSampleDmaReuseQueueTail2++];
+        } else {
+            return NULL;
+        }
+#else
         dmaIndex = sSampleDmaReuseQueue1[sSampleDmaReuseQueueTail1++];
+#endif
         dma = sSampleDmas + dmaIndex;
-        sSampleTTLs[dmaIndex] = 2;
-        hasDma = TRUE;
+        sSampleTTLs[dmaIndex] = SAMPLE_DMA_TTL_SHORT;
     }
 
     transfer = dma->bufSize;
@@ -291,17 +319,16 @@ void *dma_sample_data(uintptr_t devAddr, u32 size, s32 arg2, u8 *dmaIndexRef) {
     return (devAddr - dmaDevAddr) + dma->buffer;
 }
 
-
 void init_sample_dma_buffers() {
     s32 i;
     s32 sDmaBufSize;
-    
+
     sDmaBufSize = DMA_BUF_SIZE_0;
 
 #if defined(VERSION_EU)
     for (i = 0; i < gMaxSimultaneousNotes * 3 * gAudioBufferParameters.presetUnk4; i++) {
 #else
-    for (i = 0; i < gMaxSimultaneousNotes * 3; i++) {
+    for (i = 0; i < gMaxSimultaneousNotes * SHORT_SAMPLE_DMA_SLOTS_PER_NOTE; i++) {
 #endif
         sSampleDmas[gSampleDmaNumListItems].buffer = soundAlloc(&gNotesAndBuffersPool, sDmaBufSize);
         if (sSampleDmas[gSampleDmaNumListItems].buffer == NULL) {
@@ -341,7 +368,7 @@ void init_sample_dma_buffers() {
 
     for (i = sSampleDmaListSize1; (u32) i < gSampleDmaNumListItems; i++) {
         sSampleDmaReuseQueue2[i - sSampleDmaListSize1] = (u8) i;
-        sSampleDmas[i].reuseIndex = (u8)(i - sSampleDmaListSize1);
+        sSampleDmas[i].reuseIndex = (u8) (i - sSampleDmaListSize1);
     }
 
     // This probably meant to touch the range size1..size2 as well... but it
@@ -358,11 +385,12 @@ void init_sample_dma_buffers() {
 // This function gets optimized out on US due to being static and never called
 UNUSED static
 #endif
-void patch_sound(UNUSED struct AudioBankSound *sound, UNUSED u8 *memBase, UNUSED u8 *offsetBase) {
+    void
+    patch_sound(UNUSED struct AudioBankSound *sound, UNUSED u8 *memBase, UNUSED u8 *offsetBase) {
     struct AudioBankSample *sample;
     void *patched;
 
-#define PATCH(x, base) (patched = (void *)((uintptr_t) (x) + (uintptr_t) base))
+#define PATCH(x, base) (patched = (void *) ((uintptr_t) (x) + (uintptr_t) base))
 
     if (sound->sample != NULL) {
         sample = sound->sample = PATCH(sound->sample, memBase);
@@ -375,7 +403,8 @@ void patch_sound(UNUSED struct AudioBankSound *sound, UNUSED u8 *memBase, UNUSED
 #if defined(VERSION_EU)
         else if (sample->loaded == 0x80) {
             PATCH(sample->sampleAddr, offsetBase);
-            u8 *mem = soundAlloc(&gNotesAndBuffersPool, sample->sampleSize); // HACKERSM64_DO: Memory issue most likely!
+            u8 *mem = soundAlloc(&gNotesAndBuffersPool,
+                                 sample->sampleSize); // HACKERSM64_DO: Memory issue most likely!
             if (mem == NULL) {
                 sample->sampleAddr = patched;
                 sample->loaded = 1;
@@ -397,28 +426,26 @@ void patch_sound(UNUSED struct AudioBankSound *sound, UNUSED u8 *memBase, UNUSED
 #define PATCH_SOUND patch_sound
 #else
 // copt inline of the above
-#define PATCH_SOUND(_sound, mem, offset)                                                  \
-{                                                                                         \
-    struct AudioBankSound *sound = _sound;                                                \
-    struct AudioBankSample *sample;                                                       \
-    void *patched;                                                                        \
-    if ((*sound).sample != (void *) 0)                                                    \
-    {                                                                                     \
-        patched = (void *)(((uintptr_t)(*sound).sample) + ((uintptr_t)((u8 *) mem)));     \
-        (*sound).sample = patched;                                                        \
-        sample = (*sound).sample;                                                         \
-        if ((*sample).loaded == 0)                                                        \
-        {                                                                                 \
-            patched = (void *)(((uintptr_t)(*sample).sampleAddr) + ((uintptr_t) offset)); \
-            (*sample).sampleAddr = patched;                                               \
-            patched = (void *)(((uintptr_t)(*sample).loop) + ((uintptr_t)((u8 *) mem)));  \
-            (*sample).loop = patched;                                                     \
-            patched = (void *)(((uintptr_t)(*sample).book) + ((uintptr_t)((u8 *) mem)));  \
-            (*sample).book = patched;                                                     \
-            (*sample).loaded = 1;                                                         \
-        }                                                                                 \
-    }                                                                                     \
-}
+#define PATCH_SOUND(_sound, mem, offset)                                                               \
+    {                                                                                                  \
+        struct AudioBankSound *sound = _sound;                                                         \
+        struct AudioBankSample *sample;                                                                \
+        void *patched;                                                                                 \
+        if ((*sound).sample != (void *) 0) {                                                           \
+            patched = (void *) (((uintptr_t) (*sound).sample) + ((uintptr_t) ((u8 *) mem)));           \
+            (*sound).sample = patched;                                                                 \
+            sample = (*sound).sample;                                                                  \
+            if ((*sample).loaded == 0) {                                                               \
+                patched = (void *) (((uintptr_t) (*sample).sampleAddr) + ((uintptr_t) offset));        \
+                (*sample).sampleAddr = patched;                                                        \
+                patched = (void *) (((uintptr_t) (*sample).loop) + ((uintptr_t) ((u8 *) mem)));        \
+                (*sample).loop = patched;                                                              \
+                patched = (void *) (((uintptr_t) (*sample).book) + ((uintptr_t) ((u8 *) mem)));        \
+                (*sample).book = patched;                                                              \
+                (*sample).loaded = 1;                                                                  \
+            }                                                                                          \
+        }                                                                                              \
+    }
 #endif
 
 // on US/JP this inlines patch_sound, using some -sopt compiler flag
@@ -430,7 +457,7 @@ void patch_audio_bank(struct AudioBank *mem, u8 *offset, u32 numInstruments, u32
     void *patched;
     struct Drum *drum;
 
-#define BASE_OFFSET_REAL(x, base) (void *)((uintptr_t) (x) + (uintptr_t) base)
+#define BASE_OFFSET_REAL(x, base) (void *) ((uintptr_t) (x) + (uintptr_t) base)
 #define PATCH(x, base) (patched = BASE_OFFSET_REAL(x, base))
 #define PATCH_MEM(x) x = PATCH(x, mem)
 
@@ -451,7 +478,6 @@ void patch_audio_bank(struct AudioBank *mem, u8 *offset, u32 numInstruments, u32
                     drum->envelope = BASE_OFFSET(mem, patched);
                     drum->loaded = TRUE;
                 }
-
             }
         }
     }
@@ -470,9 +496,9 @@ void patch_audio_bank(struct AudioBank *mem, u8 *offset, u32 numInstruments, u32
                 instrument = *itInstrs;
 
                 if (!instrument->loaded) {
-                    PATCH_SOUND(&instrument->lowNotesSound,    (u8 *) mem, offset);
+                    PATCH_SOUND(&instrument->lowNotesSound, (u8 *) mem, offset);
                     PATCH_SOUND(&instrument->normalNotesSound, (u8 *) mem, offset);
-                    PATCH_SOUND(&instrument->highNotesSound,   (u8 *) mem, offset);
+                    PATCH_SOUND(&instrument->highNotesSound, (u8 *) mem, offset);
                     patched = instrument->envelope;
                     instrument->envelope = BASE_OFFSET(mem, patched);
                     instrument->loaded = TRUE;
@@ -488,232 +514,245 @@ void patch_audio_bank(struct AudioBank *mem, u8 *offset, u32 numInstruments, u32
 #undef PATCH_SOUND
 }
 
-struct AudioBank *bank_load_immediate(s32 bankId, s32 arg1) {
-    // (This is broken if the length is 1 (mod 16), but that never happens --
-    // it's always divisible by 4.)
-    s32 alloc = gAlCtlHeader->seqArray[bankId].len + 0xf;
-    alloc = ALIGN16(alloc);
-    alloc -= 0x10;
-    u8 *ctlData = gAlCtlHeader->seqArray[bankId].offset;
-    struct AudioBank *ret = alloc_bank_or_seq(&gBankLoadedPool, 1, alloc, arg1, bankId);
-    if (ret == NULL) {
-        return NULL;
-    }
-
-    audio_dma_copy_immediate((uintptr_t) ctlData, dmaTempBuffer, 0x10);
-    u32 numInstruments = dmaTempBuffer[0];
-    u32 numDrums = dmaTempBuffer[1];
-    audio_dma_copy_immediate((uintptr_t)(ctlData + 0x10), ret, alloc);
-    patch_audio_bank(ret, gAlTbl->seqArray[bankId].offset, numInstruments, numDrums);
-    gCtlEntries[bankId].numInstruments = (u8) numInstruments;
-    gCtlEntries[bankId].numDrums = (u8) numDrums;
-    gCtlEntries[bankId].instruments = ret->instruments;
-    gCtlEntries[bankId].drums = ret->drums;
-    gBankLoadStatus[bankId] = SOUND_LOAD_STATUS_COMPLETE;
-    return ret;
+// Preserve the engine's extra 15 bytes before rounding, including for aligned files.
+// Bank DMAs read the four-word control header separately from the instrument data.
+static u32 audio_file_dma_size(const ALSeqFile *file, s32 id) {
+    return ALIGN16(file->seqArray[id].len + 15u);
 }
 
-struct AudioBank *bank_load_async(s32 bankId, s32 arg1, struct SequencePlayer *seqPlayer) {
-    size_t alloc = gAlCtlHeader->seqArray[bankId].len + 0xf;
-    alloc = ALIGN16(alloc);
-    alloc -= 0x10;
-    u8 *ctlData = gAlCtlHeader->seqArray[bankId].offset;
-    struct AudioBank *ret = alloc_bank_or_seq(&gBankLoadedPool, 1, alloc, arg1, bankId);
-    if (ret == NULL) {
+// A NULL player requests a synchronous transfer. Otherwise the player owns
+// the DMA queue and finishes patching the bank before interpreting its script.
+static struct AudioBank *load_bank(u8 bankId, struct SequencePlayer *player) {
+    if (gBankLoadStatus[bankId] == SOUND_LOAD_STATUS_IN_PROGRESS) {
+        return NULL;
+    }
+    u32 bytes = audio_file_dma_size(gAlCtlHeader, bankId) - sizeof(dmaTempBuffer);
+    u8 *header = gAlCtlHeader->seqArray[bankId].offset;
+    u8 *data = header + sizeof(dmaTempBuffer);
+    struct AudioBank *bank = alloc_bank_or_seq(&gBankLoadedPool, bytes, SOUND_POOL_EITHER, bankId);
+    if (bank == NULL) {
         return NULL;
     }
 
-    audio_dma_copy_immediate((uintptr_t) ctlData, dmaTempBuffer, 0x10);
+    audio_dma_copy_immediate((uintptr_t) header, dmaTempBuffer, sizeof(dmaTempBuffer));
     u32 numInstruments = dmaTempBuffer[0];
     u32 numDrums = dmaTempBuffer[1];
-    seqPlayer->loadingBankId = (u8) bankId;
-#if defined(VERSION_EU)
+    if (player == NULL) {
+        audio_dma_copy_immediate((uintptr_t) data, bank, bytes);
+        patch_audio_bank(bank, gAlTbl->seqArray[bankId].offset, numInstruments, numDrums);
+        gCtlEntries[bankId].numInstruments = (u8) numInstruments;
+        gCtlEntries[bankId].numDrums = (u8) numDrums;
+        gCtlEntries[bankId].instruments = bank->instruments;
+        gCtlEntries[bankId].drums = bank->drums;
+        gBankLoadStatus[bankId] = SOUND_LOAD_STATUS_COMPLETE;
+        return bank;
+    }
+
+    player->loadingBankId = bankId;
+#ifdef VERSION_EU
     gCtlEntries[bankId].numInstruments = numInstruments;
     gCtlEntries[bankId].numDrums = numDrums;
-    gCtlEntries[bankId].instruments = ret->instruments;
-    gCtlEntries[bankId].drums = 0;
-    seqPlayer->bankDmaCurrMemAddr = (u8 *) ret;
-    seqPlayer->bankDmaCurrDevAddr = (uintptr_t)(ctlData + 0x10);
-    seqPlayer->bankDmaRemaining = alloc;
+    gCtlEntries[bankId].instruments = bank->instruments;
+    gCtlEntries[bankId].drums = NULL;
 #else
-    seqPlayer->loadingBankNumInstruments = numInstruments;
-    seqPlayer->loadingBankNumDrums = numDrums;
-    seqPlayer->bankDmaCurrMemAddr = (u8 *) ret;
-    seqPlayer->loadingBank = ret;
-    seqPlayer->bankDmaCurrDevAddr = (uintptr_t)(ctlData + 0x10);
-    seqPlayer->bankDmaRemaining = alloc;
+    player->loadingBankNumInstruments = numInstruments;
+    player->loadingBankNumDrums = numDrums;
+    player->loadingBank = bank;
 #endif
-    OSMesgQueue *mesgQueue = &seqPlayer->bankDmaMesgQueue;
-    osCreateMesgQueue(mesgQueue, &seqPlayer->bankDmaMesg, 1);
+    player->bankDmaCurrMemAddr = (u8 *) bank;
+    player->bankDmaCurrDevAddr = (uintptr_t) data;
+    player->bankDmaRemaining = bytes;
+    OSMesgQueue *queue = &player->bankDmaMesgQueue;
+    osCreateMesgQueue(queue, &player->bankDmaMesg, 1);
 #if defined(VERSION_JP) || defined(VERSION_US)
-    seqPlayer->bankDmaMesg = NULL;
+    player->bankDmaMesg = NULL;
 #endif
-    seqPlayer->bankDmaInProgress = TRUE;
-    audio_dma_partial_copy_async(&seqPlayer->bankDmaCurrDevAddr, &seqPlayer->bankDmaCurrMemAddr,
-                                 &seqPlayer->bankDmaRemaining, mesgQueue, &seqPlayer->bankDmaIoMesg);
+    player->bankDmaInProgress = TRUE;
+    audio_dma_partial_copy_async(&player->bankDmaCurrDevAddr, &player->bankDmaCurrMemAddr,
+                                 &player->bankDmaRemaining, queue, &player->bankDmaIoMesg);
     gBankLoadStatus[bankId] = SOUND_LOAD_STATUS_IN_PROGRESS;
-    return ret;
+    return bank;
 }
 
-void *sequence_dma_immediate(s32 seqId, s32 arg1) {
-    s32 seqLength;
-    void *ptr;
-    u8 *seqData;
-
-    seqLength = gSeqFileHeader->seqArray[seqId].len + 0xf;
-    seqLength = ALIGN16(seqLength);
-    seqData = gSeqFileHeader->seqArray[seqId].offset;
-    ptr = alloc_bank_or_seq(&gSeqLoadedPool, 1, seqLength, arg1, seqId);
-    if (ptr == NULL) {
+static u8 *load_sequence_data(u32 seqId, struct SequencePlayer *player) {
+    if (gSeqLoadStatus[seqId] == SOUND_LOAD_STATUS_IN_PROGRESS) {
         return NULL;
     }
-
-    audio_dma_copy_immediate((uintptr_t) seqData, ptr, seqLength);
-    gSeqLoadStatus[seqId] = SOUND_LOAD_STATUS_COMPLETE;
-    return ptr;
-}
-
-void *sequence_dma_async(s32 seqId, s32 arg1, struct SequencePlayer *seqPlayer) {
-    s32 seqLength;
-    void *ptr;
-    u8 *seqData;
-    OSMesgQueue *mesgQueue;
-
-    eu_stubbed_printf_1("Seq %d Loading Start\n", seqId);
-    seqLength = gSeqFileHeader->seqArray[seqId].len + 0xf;
-    seqLength = ALIGN16(seqLength);
-    seqData = gSeqFileHeader->seqArray[seqId].offset;
-    ptr = alloc_bank_or_seq(&gSeqLoadedPool, 1, seqLength, arg1, seqId);
-    if (ptr == NULL) {
-        eu_stubbed_printf_0("Heap Overflow Error\n");
+    // Asynchronous requests still read the first 64 bytes synchronously.
+    const u32 prefix = 0x40;
+    u32 bytes = audio_file_dma_size(gSeqFileHeader, seqId);
+    u8 *source = gSeqFileHeader->seqArray[seqId].offset;
+    u8 *data = alloc_bank_or_seq(&gSeqLoadedPool, bytes, SOUND_POOL_EITHER, seqId);
+    if (data == NULL) {
         return NULL;
     }
-
-    if (seqLength <= 0x40) {
-        // Immediately load short sequenece
-        audio_dma_copy_immediate((uintptr_t) seqData, ptr, seqLength);
+    if (player == NULL || bytes <= prefix) {
+        audio_dma_copy_immediate((uintptr_t) source, data, bytes);
         gSeqLoadStatus[seqId] = SOUND_LOAD_STATUS_COMPLETE;
-    } else {
-        audio_dma_copy_immediate((uintptr_t) seqData, ptr, 0x40);
-        mesgQueue = &seqPlayer->seqDmaMesgQueue;
-        osCreateMesgQueue(mesgQueue, &seqPlayer->seqDmaMesg, 1);
+        return data;
+    }
+
+    audio_dma_copy_immediate((uintptr_t) source, data, prefix);
+    OSMesgQueue *queue = &player->seqDmaMesgQueue;
+    osCreateMesgQueue(queue, &player->seqDmaMesg, 1);
 #if defined(VERSION_JP) || defined(VERSION_US)
-        seqPlayer->seqDmaMesg = NULL;
+    player->seqDmaMesg = NULL;
 #endif
-        seqPlayer->seqDmaInProgress = TRUE;
-        audio_dma_copy_async((uintptr_t)(seqData + 0x40), (u8 *) ptr + 0x40, seqLength - 0x40, mesgQueue,
-                             &seqPlayer->seqDmaIoMesg);
-        gSeqLoadStatus[seqId] = SOUND_LOAD_STATUS_IN_PROGRESS;
-    }
-    return ptr;
+    player->seqDmaInProgress = TRUE;
+    audio_dma_copy_async((uintptr_t) (source + prefix), data + prefix, bytes - prefix, queue,
+                         &player->seqDmaIoMesg);
+    gSeqLoadStatus[seqId] = SOUND_LOAD_STATUS_IN_PROGRESS;
+    return data;
 }
 
-u32 get_missing_bank(u32 seqId, s32 *nonNullCount, s32 *nullCount) {
-    void *temp;
-    u32 bankId;
-    u16 offset;
-    u8 i;
-    u8 ret;
-
-    *nullCount = 0;
-    *nonNullCount = 0;
-#if defined(VERSION_EU)
-    offset = ((u16 *) gAlBankSets)[seqId];
-    for (i = gAlBankSets[offset++], ret = 0; i != 0; i--) {
-        bankId = gAlBankSets[offset++];
+// Advance at most one transfer per update. Each bank chunk takes the whole
+// update. The script can start as soon as its sequence transfer completes.
+s32 audio_advance_player_dma(struct SequencePlayer *player) {
+    if (player->bankDmaInProgress) {
+#ifdef VERSION_EU
+        s32 received = osRecvMesg(&player->bankDmaMesgQueue, NULL, OS_MESG_NOBLOCK) != -1;
 #else
-    offset = ((u16 *) gAlBankSets)[seqId] + 1;
-    for (i = gAlBankSets[offset - 1], ret = 0; i != 0; i--) {
-        offset++;
-        bankId = gAlBankSets[offset - 1];
+        s32 received = player->bankDmaMesg != NULL;
 #endif
-
-        if (IS_BANK_LOAD_COMPLETE(bankId)) {
-#if defined(VERSION_EU)
-            temp = get_bank_or_seq(&gBankLoadedPool, 2, bankId);
-#else
-            temp = get_bank_or_seq(&gBankLoadedPool, 2, gAlBankSets[offset - 1]);
+        if (!received) {
+            return FALSE;
+        }
+        if (player->bankDmaRemaining != 0) {
+#ifndef VERSION_EU
+            osCreateMesgQueue(&player->bankDmaMesgQueue, &player->bankDmaMesg, 1);
+            player->bankDmaMesg = NULL;
 #endif
-        } else {
-            temp = NULL;
+            audio_dma_partial_copy_async(&player->bankDmaCurrDevAddr, &player->bankDmaCurrMemAddr,
+                                         &player->bankDmaRemaining, &player->bankDmaMesgQueue,
+                                         &player->bankDmaIoMesg);
+            return FALSE;
         }
 
-        if (temp == NULL) {
-            (*nullCount)++;
-            ret = bankId;
-        } else {
-            (*nonNullCount)++;
-        }
+        player->bankDmaInProgress = FALSE;
+        u8 id = player->loadingBankId;
+        struct CtlEntry *entry = &gCtlEntries[id];
+#ifdef VERSION_EU
+        struct AudioBank *bank =
+            (struct AudioBank *) ((u8 *) entry->instruments - offsetof(struct AudioBank, instruments));
+        patch_audio_bank(bank, gAlTbl->seqArray[id].offset, entry->numInstruments, entry->numDrums);
+#else
+        struct AudioBank *bank = player->loadingBank;
+        patch_audio_bank(bank, gAlTbl->seqArray[id].offset, player->loadingBankNumInstruments,
+                         player->loadingBankNumDrums);
+        entry->numInstruments = player->loadingBankNumInstruments;
+        entry->numDrums = player->loadingBankNumDrums;
+        entry->instruments = bank->instruments;
+#endif
+        entry->drums = bank->drums;
+        gBankLoadStatus[id] = SOUND_LOAD_STATUS_COMPLETE;
+        return FALSE;
     }
 
-    return ret;
+#ifdef VERSION_EU
+    s32 received = osRecvMesg(&player->seqDmaMesgQueue, NULL, OS_MESG_NOBLOCK) != -1;
+#else
+    s32 received = player->seqDmaMesg != NULL;
+#endif
+    if (!received) {
+        return FALSE;
+    }
+    player->seqDmaInProgress = FALSE;
+    gSeqLoadStatus[player->seqId] = SOUND_LOAD_STATUS_COMPLETE;
+    return TRUE;
 }
 
-struct AudioBank *load_banks_immediate(s32 seqId, u8 *outDefaultBank) {
-    void *ret = NULL;
-    u32 bankId = 0;
-    u8 i;
+static inline s32 bank_is_loaded(u8 id) {
+    return IS_BANK_LOAD_COMPLETE(id)
+           && get_bank_or_seq(&gBankLoadedPool, SOUND_POOL_EITHER, id) != NULL;
+}
 
-    u16 offset = ((u16 *) gAlBankSets)[seqId];
-#ifdef VERSION_EU
-    for (i = gAlBankSets[offset++]; i != 0; i--) {
-        bankId = gAlBankSets[offset++];
-#else
-    offset++;
-    for (i = gAlBankSets[offset - 1]; i != 0; i--) {
-        offset++;
-        bankId = gAlBankSets[offset - 1];
-#endif
-
-        if (IS_BANK_LOAD_COMPLETE(bankId)) {
-#ifdef VERSION_EU
-            ret = get_bank_or_seq(&gBankLoadedPool, 2, bankId);
-#else
-            ret = get_bank_or_seq(&gBankLoadedPool, 2, gAlBankSets[offset - 1]);
-#endif
-        } else {
-            ret = NULL;
-        }
-
-        if (ret == NULL) {
-            ret = bank_load_immediate(bankId, 2);
+// A player can have only one pending bank transfer. Lookups also update
+// replacement order, so keep visiting the whole set when multiple banks are missing.
+static s32 single_missing_bank(const u8 *banks, s32 count) {
+    s32 missing = -1;
+    s32 numMissing = 0;
+    for (s32 i = 0; i < count; i++) {
+        if (!bank_is_loaded(banks[i])) {
+            missing = banks[i];
+            numMissing++;
         }
     }
-    *outDefaultBank = bankId;
-    return ret;
+    return numMissing == 1 ? missing : -1;
+}
+
+static s32 load_sequence_banks(u32 seqId, struct SequencePlayer *player, u8 *defaultBank) {
+    // assemble_sound.py writes a count followed by reversed IDs. The last ID
+    // in storage is the sequence's default, regardless of which bank was missing.
+    const u8 *banks = gAlBankSets + ((const u16 *) gAlBankSets)[seqId];
+    s32 count = *banks++;
+    if (count == 0) {
+        return FALSE;
+    }
+    s32 missing = player != NULL ? single_missing_bank(banks, count) : -1;
+    if (missing >= 0) {
+        if (load_bank(missing, player) == NULL) {
+            return FALSE;
+        }
+    } else {
+        for (s32 i = 0; i < count; i++) {
+            if (!bank_is_loaded(banks[i]) && load_bank(banks[i], NULL) == NULL) {
+                return FALSE;
+            }
+        }
+    }
+    *defaultBank = banks[count - 1];
+    return TRUE;
 }
 
 void preload_sequence(u32 seqId, u8 preloadMask) {
-    void *sequenceData;
-    u8 temp;
-    s32 loadLock = gAudioLoadLock;
-
     if (seqId >= gSequenceCount) {
         return;
     }
-
+    s32 loadLock = gAudioLoadLock;
     gAudioLoadLock = AUDIO_LOCK_LOADING;
     if (preloadMask & PRELOAD_BANKS) {
-        load_banks_immediate(seqId, &temp);
+        u8 defaultBank;
+        load_sequence_banks(seqId, NULL, &defaultBank);
     }
+    if ((preloadMask & PRELOAD_SEQUENCE)
+        && (!IS_SEQ_LOAD_COMPLETE(seqId)
+            || get_bank_or_seq(&gSeqLoadedPool, SOUND_POOL_EITHER, seqId) == NULL)) {
+        load_sequence_data(seqId, NULL);
+    }
+    gAudioLoadLock = loadLock;
+}
 
-    if (preloadMask & PRELOAD_SEQUENCE) {
-        if (IS_SEQ_LOAD_COMPLETE(seqId)) {
-            eu_stubbed_printf_1("SEQ  %d ALREADY CACHED\n", seqId);
-            sequenceData = get_bank_or_seq(&gSeqLoadedPool, 2, seqId);
-        } else {
-            sequenceData = NULL;
-        }
-        if (sequenceData == NULL && sequence_dma_immediate(seqId, 2) == NULL) {
-            gAudioLoadLock = loadLock;
+static void load_sequence_internal(u32 player, u32 seqId, s32 loadAsync) {
+    if (seqId >= gSequenceCount) {
+        return;
+    }
+    struct SequencePlayer *seqPlayer = &gSequencePlayers[player];
+    // Keep the completion queue and sequence ID paired until the transfer finishes.
+    if (seqPlayer->bankDmaInProgress || seqPlayer->seqDmaInProgress
+        || gSeqLoadStatus[seqId] == SOUND_LOAD_STATUS_IN_PROGRESS) {
+        return;
+    }
+    struct SequencePlayer *dmaOwner = loadAsync ? seqPlayer : NULL;
+    sequence_player_disable(seqPlayer);
+    if (!load_sequence_banks(seqId, dmaOwner, &seqPlayer->defaultBank[0])) {
+        return;
+    }
+    seqPlayer->seqId = seqId;
+    u8 *sequenceData = get_bank_or_seq(&gSeqLoadedPool, SOUND_POOL_EITHER, seqId);
+    if (sequenceData == NULL) {
+        sequenceData = load_sequence_data(seqId, dmaOwner);
+        if (sequenceData == NULL) {
             return;
         }
     }
 
-    gAudioLoadLock = loadLock;
+    init_sequence_player(player);
+    seqPlayer->scriptState.depth = 0;
+    seqPlayer->delay = 0;
+    seqPlayer->enabled = TRUE;
+    seqPlayer->seqData = sequenceData;
+    seqPlayer->scriptState.pc = sequenceData;
 }
-
-void load_sequence_internal(u32 player, u32 seqId, s32 loadAsync);
 
 void load_sequence(u32 player, u32 seqId, s32 loadAsync) {
     s32 loadLock = gAudioLoadLock;
@@ -724,69 +763,6 @@ void load_sequence(u32 player, u32 seqId, s32 loadAsync) {
     if (!loadAsync) {
         gAudioLoadLock = loadLock;
     }
-}
-
-void load_sequence_internal(u32 player, u32 seqId, s32 loadAsync) {
-    void *sequenceData;
-    struct SequencePlayer *seqPlayer = &gSequencePlayers[player];
-
-    if (seqId >= gSequenceCount) {
-        return;
-    }
-
-    sequence_player_disable(seqPlayer);
-    if (loadAsync) {
-        s32 numMissingBanks = 0;
-        s32 dummy = 0;
-        s32 bankId = get_missing_bank(seqId, &dummy, &numMissingBanks);
-        if (numMissingBanks == 1) {
-            eu_stubbed_printf_0("Ok,one bank slow load Start \n");
-            if (bank_load_async(bankId, 2, seqPlayer) == NULL) {
-                return;
-            }
-            // @bug This should set the last bank (i.e. the first in the JSON)
-            // as default, not the missing one. This code path never gets
-            // taken, though -- all sequence loading is synchronous.
-            seqPlayer->defaultBank[0] = bankId;
-        } else {
-            eu_stubbed_printf_1("Sorry,too many %d bank is none.fast load Start \n", numMissingBanks);
-            if (load_banks_immediate(seqId, &seqPlayer->defaultBank[0]) == NULL) {
-                return;
-            }
-        }
-    } else if (load_banks_immediate(seqId, &seqPlayer->defaultBank[0]) == NULL) {
-        return;
-    }
-
-    eu_stubbed_printf_2("Seq %d:Default Load Id is %d\n", seqId, seqPlayer->defaultBank[0]);
-    eu_stubbed_printf_0("Seq Loading Start\n");
-
-    seqPlayer->seqId = seqId;
-    sequenceData = get_bank_or_seq(&gSeqLoadedPool, 2, seqId);
-    if (sequenceData == NULL) {
-        if (seqPlayer->seqDmaInProgress) {
-            eu_stubbed_printf_0("Error:Before Sequence-SlowDma remain.\n");
-            eu_stubbed_printf_0("      Cancel Seq Start.\n");
-            return;
-        }
-        if (loadAsync) {
-            sequenceData = sequence_dma_async(seqId, 2, seqPlayer);
-        } else {
-            sequenceData = sequence_dma_immediate(seqId, 2);
-        }
-
-        if (sequenceData == NULL) {
-            return;
-        }
-    }
-
-    eu_stubbed_printf_1("SEQ  %d ALREADY CACHED2\n", seqId);
-    init_sequence_player(player);
-    seqPlayer->scriptState.depth = 0;
-    seqPlayer->delay = 0;
-    seqPlayer->enabled = TRUE;
-    seqPlayer->seqData = sequenceData;
-    seqPlayer->scriptState.pc = sequenceData;
 }
 
 // (void) must be omitted from parameters to fix stack with -framepointer
@@ -828,19 +804,16 @@ void audio_init() {
     }
 #endif
 
-    //D_EU_802298D0 = 20.03042f;
+    // D_EU_802298D0 = 20.03042f;
     D_EU_802298D0 = 16.713f;
     gRefreshRate = 60;
     port_eu_init();
 #endif
 
 #ifdef TARGET_N64
-    eu_stubbed_printf_3(
-        "Clear Workarea %x -%x size %x \n",
-        (uintptr_t) &gAudioGlobalsStartMarker,
-        (uintptr_t) &gAudioGlobalsEndMarker,
-        (uintptr_t) &gAudioGlobalsEndMarker - (uintptr_t) &gAudioGlobalsStartMarker
-    );
+    eu_stubbed_printf_3("Clear Workarea %x -%x size %x \n", (uintptr_t) &gAudioGlobalsStartMarker,
+                        (uintptr_t) &gAudioGlobalsEndMarker,
+                        (uintptr_t) &gAudioGlobalsEndMarker - (uintptr_t) &gAudioGlobalsStartMarker);
 #endif
 
     eu_stubbed_printf_1("AudioHeap is %x\n", gAudioHeapSize);

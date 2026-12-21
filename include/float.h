@@ -55,4 +55,3 @@ extern FloatExceptionBits fcr_get_flags(void);
 extern void fcr_clear_flags(void);
 
 #endif
-

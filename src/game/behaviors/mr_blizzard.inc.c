@@ -29,7 +29,8 @@ static struct SpawnParticlesInfo sMrBlizzardParticlesInfo = {
 };
 
 // Mr. Blizzard particle spawner.
-void mr_blizzard_spawn_white_particles(s8 count, s8 offsetY, s8 forwardVelBase, s8 velYBase, s8 sizeBase) {
+void mr_blizzard_spawn_white_particles(s8 count, s8 offsetY, s8 forwardVelBase, s8 velYBase,
+                                       s8 sizeBase) {
     sMrBlizzardParticlesInfo.count = count;
     sMrBlizzardParticlesInfo.offsetY = offsetY;
     sMrBlizzardParticlesInfo.forwardVelBase = forwardVelBase;
@@ -68,7 +69,7 @@ static void mr_blizzard_act_spawn_snowball(void) {
     // spawn the Mr. Blizzard snowball.
     if (o->oMrBlizzardHeldObj == NULL && cur_obj_init_anim_check_frame(0, 5)) {
         o->oMrBlizzardHeldObj =
-            spawn_object_relative(0, -70, (s32)(o->oMrBlizzardGraphYOffset + 153.0f), 0, o,
+            spawn_object_relative(0, -70, (s32) (o->oMrBlizzardGraphYOffset + 153.0f), 0, o,
                                   MODEL_WHITE_PARTICLE, bhvMrBlizzardSnowball);
     } else if (cur_obj_check_anim_frame(10)) {
         o->prevObj = o->oMrBlizzardHeldObj;
@@ -87,7 +88,7 @@ static void mr_blizzard_act_spawn_snowball(void) {
  * Handler for Mario entering or exiting Mr. Blizzard's range.
  */
 static void mr_blizzard_act_hide_unhide(void) {
-    if (o->oDistanceToMario < 1000.0f) {
+    if (o->oDistanceToMario < 1000.0f && !mario_is_using_door()) {
         // If Mario is in range, move to rising action, make Mr. Blizzard visible,
         // make Mr. Blizzard tangible, and initialize GraphYVel.
         cur_obj_play_sound_2(SOUND_OBJ_SNOW_SAND2);
@@ -136,6 +137,9 @@ static void mr_blizzard_act_rise_from_ground(void) {
  * Handler for Mr. Blizzard's rotation.
  */
 static void mr_blizzard_act_rotate(void) {
+    if (mario_is_using_door()) {
+        return;
+    }
     // While Mr. Blizzard is on the ground, rotate toward Mario at
     // 8.4375 degrees/frame.
     if (o->oMoveFlags & OBJ_MOVE_MASK_ON_GROUND) {
@@ -175,6 +179,11 @@ static void mr_blizzard_act_rotate(void) {
         if (o->oMrBlizzardDizziness != 0.0f) {
             if (absi(o->oFaceAngleRoll) > 0x3000) {
                 o->oAction = MR_BLIZZARD_ACT_DEATH;
+                if (gCurrCourseNum == COURSE_SL) {
+                    // Circling Mr. Blizzard commits a defeat and its coin drop.
+                    player_stats_attack(o, ATTACK_NONE);
+                    player_stats_enemy_defeated(o);
+                }
                 o->prevObj = o->oMrBlizzardHeldObj = NULL;
                 cur_obj_become_intangible();
             }
@@ -396,13 +405,13 @@ static void mr_blizzard_snowball_act_0(void) {
 static void mr_blizzard_snowball_act_1(void) {
     if (o->parentObj->prevObj == NULL) {
         if (o->parentObj->oAction == MR_BLIZZARD_ACT_THROW_SNOWBALL) {
-            f32 marioDist = o->oDistanceToMario;
+            f32 marioDist = mario_is_using_door() ? 800.0f : o->oDistanceToMario;
             if (marioDist > 800.0f) {
                 marioDist = 800.0f;
             }
 
             // Launch the snowball relative to Mario's distance from the snowball.
-            o->oMoveAngleYaw = (s32)(o->parentObj->oMoveAngleYaw + 4000 - marioDist * 4.0f);
+            o->oMoveAngleYaw = (s32) (o->parentObj->oMoveAngleYaw + 4000 - marioDist * 4.0f);
             o->oForwardVel = 40.0f;
             o->oVelY = -20.0f + marioDist * 0.075f;
         }

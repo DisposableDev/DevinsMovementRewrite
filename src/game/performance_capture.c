@@ -48,7 +48,7 @@ void performance_capture_frame(const struct PerformanceCaptureSample *sample, u3
 #if COLLISION_PROFILING
     static const char prefix[] = "SM64PERF1,";
 #else
-    static const char prefix[] = "SM64PERF2,";
+    static const char prefix[] = "SM64PERF3,";
 #endif
 
     // Fixed-width hexadecimal avoids expensive per-frame printf/decimal division.
@@ -94,8 +94,9 @@ void performance_capture_frame(const struct PerformanceCaptureSample *sample, u3
 #else
     next = performance_capture_value(next, sample->sampleFrames);
     next = performance_capture_value(next, sample->maxElapsedVblanks);
+    next = performance_capture_value(next, sample->lateFrameCounts);
 #endif
-    // The preceding export ran at the start of this completed game frame.
+    // Report the previous export's cost; this export is timed after sending its row.
     next = performance_capture_value(next, sLastCaptureTicks);
     *next++ = '\n';
     sCaptureBytes += next - row;

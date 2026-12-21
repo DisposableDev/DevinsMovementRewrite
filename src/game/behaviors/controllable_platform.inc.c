@@ -84,13 +84,14 @@ void controllable_platform_hit_wall(s8 nextDirection) {
     queue_rumble_data(50, 80);
 }
 
-void controllable_platform_check_walls(s8 nextDirection, s8 wallDisplacement[3], Vec3f dist1, UNUSED Vec3f dist2, Vec3f dist3) {
+void controllable_platform_check_walls(s8 nextDirection, s8 wallDisplacement[3], Vec3f dist1,
+                                       UNUSED Vec3f dist2, Vec3f dist3) {
     if (wallDisplacement[1] == 1 || (wallDisplacement[0] == 1 && wallDisplacement[2] == 1)) {
         controllable_platform_hit_wall(nextDirection);
     } else {
         if (wallDisplacement[0] == 1) {
             if (((nextDirection == 1 || nextDirection == 2) && (s32) dist1[2] != 0)
-             || ((nextDirection == 3 || nextDirection == 4) && (s32) dist1[0] != 0)) {
+                || ((nextDirection == 3 || nextDirection == 4) && (s32) dist1[0] != 0)) {
                 controllable_platform_hit_wall(nextDirection);
             } else {
                 o->oPosX += dist1[0];
@@ -100,7 +101,7 @@ void controllable_platform_check_walls(s8 nextDirection, s8 wallDisplacement[3],
 
         if (wallDisplacement[2] == 1) {
             if (((nextDirection == 1 || nextDirection == 2) && (s32) dist3[2] != 0)
-             || ((nextDirection == 3 || nextDirection == 4) && (s32) dist3[0] != 0)) {
+                || ((nextDirection == 3 || nextDirection == 4) && (s32) dist3[0] != 0)) {
                 controllable_platform_hit_wall(nextDirection);
             } else {
                 o->oPosX += dist3[0];
@@ -117,7 +118,8 @@ void controllable_platform_check_walls(s8 nextDirection, s8 wallDisplacement[3],
 }
 
 void controllable_platform_shake_on_wall_hit(void) {
-    if (o->oControllablePlatformWallHitDirection == 1 || o->oControllablePlatformWallHitDirection == 2) {
+    if (o->oControllablePlatformWallHitDirection == 1
+        || o->oControllablePlatformWallHitDirection == 2) {
         o->oFaceAnglePitch = sins(o->oTimer * 0x1000) * DEGREES(1.0f) * 10.0f;
         o->oPosY = o->oControllablePlatformInitPosY + sins(o->oTimer * 0x2000) * 20.0f;
     } else {
@@ -170,33 +172,45 @@ void bhv_controllable_platform_loop(void) {
 
         case 1:
             o->oVelZ = 10.0f;
-            wallDisplacement[0] = obj_find_wall_displacement(dist1, o->oPosX + 250.0, o->oPosY, o->oPosZ + 300.0, 50.0f);
-            wallDisplacement[1] = obj_find_wall_displacement(dist2, o->oPosX, o->oPosY, o->oPosZ + 300.0, 50.0f);
-            wallDisplacement[2] = obj_find_wall_displacement(dist3, o->oPosX - 250.0, o->oPosY, o->oPosZ + 300.0, 50.0f);
+            wallDisplacement[0] =
+                obj_find_wall_displacement(dist1, o->oPosX + 250.0, o->oPosY, o->oPosZ + 300.0, 50.0f);
+            wallDisplacement[1] =
+                obj_find_wall_displacement(dist2, o->oPosX, o->oPosY, o->oPosZ + 300.0, 50.0f);
+            wallDisplacement[2] =
+                obj_find_wall_displacement(dist3, o->oPosX - 250.0, o->oPosY, o->oPosZ + 300.0, 50.0f);
             controllable_platform_check_walls(2, wallDisplacement, dist1, dist2, dist3);
             break;
 
         case 2:
             o->oVelZ = -10.0f;
-            wallDisplacement[0] = obj_find_wall_displacement(dist1, o->oPosX + 250.0, o->oPosY, o->oPosZ - 300.0, 50.0f);
-            wallDisplacement[1] = obj_find_wall_displacement(dist2, o->oPosX, o->oPosY, o->oPosZ - 300.0, 50.0f);
-            wallDisplacement[2] = obj_find_wall_displacement(dist3, o->oPosX - 250.0, o->oPosY, o->oPosZ - 300.0, 50.0f);
+            wallDisplacement[0] =
+                obj_find_wall_displacement(dist1, o->oPosX + 250.0, o->oPosY, o->oPosZ - 300.0, 50.0f);
+            wallDisplacement[1] =
+                obj_find_wall_displacement(dist2, o->oPosX, o->oPosY, o->oPosZ - 300.0, 50.0f);
+            wallDisplacement[2] =
+                obj_find_wall_displacement(dist3, o->oPosX - 250.0, o->oPosY, o->oPosZ - 300.0, 50.0f);
             controllable_platform_check_walls(1, wallDisplacement, dist1, dist2, dist3);
             break;
 
         case 3:
             o->oVelX = 10.0f;
-            wallDisplacement[0] = obj_find_wall_displacement(dist1, o->oPosX + 300.0, o->oPosY, o->oPosZ + 250.0, 50.0f);
-            wallDisplacement[1] = obj_find_wall_displacement(dist2, o->oPosX + 300.0, o->oPosY, o->oPosZ, 50.0f);
-            wallDisplacement[2] = obj_find_wall_displacement(dist3, o->oPosX + 300.0, o->oPosY, o->oPosZ - 250.0, 50.0f);
+            wallDisplacement[0] =
+                obj_find_wall_displacement(dist1, o->oPosX + 300.0, o->oPosY, o->oPosZ + 250.0, 50.0f);
+            wallDisplacement[1] =
+                obj_find_wall_displacement(dist2, o->oPosX + 300.0, o->oPosY, o->oPosZ, 50.0f);
+            wallDisplacement[2] =
+                obj_find_wall_displacement(dist3, o->oPosX + 300.0, o->oPosY, o->oPosZ - 250.0, 50.0f);
             controllable_platform_check_walls(4, wallDisplacement, dist1, dist2, dist3);
             break;
 
         case 4:
             o->oVelX = -10.0f;
-            wallDisplacement[0] = obj_find_wall_displacement(dist1, o->oPosX - 300.0, o->oPosY, o->oPosZ + 250.0, 50.0f);
-            wallDisplacement[1] = obj_find_wall_displacement(dist2, o->oPosX - 300.0, o->oPosY, o->oPosZ, 50.0f);
-            wallDisplacement[2] = obj_find_wall_displacement(dist3, o->oPosX - 300.0, o->oPosY, o->oPosZ - 250.0, 50.0f);
+            wallDisplacement[0] =
+                obj_find_wall_displacement(dist1, o->oPosX - 300.0, o->oPosY, o->oPosZ + 250.0, 50.0f);
+            wallDisplacement[1] =
+                obj_find_wall_displacement(dist2, o->oPosX - 300.0, o->oPosY, o->oPosZ, 50.0f);
+            wallDisplacement[2] =
+                obj_find_wall_displacement(dist3, o->oPosX - 300.0, o->oPosY, o->oPosZ - 250.0, 50.0f);
             controllable_platform_check_walls(3, wallDisplacement, dist1, dist2, dist3);
             break;
 

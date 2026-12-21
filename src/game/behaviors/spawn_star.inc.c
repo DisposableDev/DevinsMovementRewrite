@@ -53,7 +53,8 @@ void bhv_star_spawn_init(void) {
     o->oStarSpawnBaseY = o->oPosY;
 
 #ifdef ENABLE_VANILLA_LEVEL_SPECIFIC_CHECKS
-    if (o->oBehParams2ndByte == SPAWN_STAR_ARC_CUTSCENE_BP_DEFAULT_STAR || gCurrCourseNum == COURSE_BBH) {
+    if (o->oBehParams2ndByte == SPAWN_STAR_ARC_CUTSCENE_BP_DEFAULT_STAR
+        || gCurrCourseNum == COURSE_BBH) {
 #else
     if (o->oBehParams2ndByte == SPAWN_STAR_ARC_CUTSCENE_BP_DEFAULT_STAR) {
 #endif
@@ -162,6 +163,9 @@ void spawn_no_exit_star(f32 x, f32 y, f32 z) {
 
 // A goal satisfied on entry uses an ordinary stationary star instead of a reveal cutscene.
 static void hidden_red_coin_spawn_stationary_star(void) {
+    if (ttc_clock_is_broken()) {
+        return;
+    }
     struct Object *starObj =
         spawn_object_abs_with_rot(o, 0, MODEL_STAR, bhvStar, o->oPosX, o->oPosY, o->oPosZ, 0, 0, 0);
     starObj->oBehParams = o->oBehParams;
@@ -171,13 +175,13 @@ static void hidden_red_coin_spawn_stationary_star(void) {
 }
 
 void bhv_hidden_red_coin_star_init(void) {
+    s32 showMarker = !ttc_clock_is_broken();
 #ifdef ENABLE_VANILLA_LEVEL_SPECIFIC_CHECKS
-    if (gCurrCourseNum != COURSE_JRB) {
+    showMarker = showMarker && gCurrCourseNum != COURSE_JRB;
+#endif
+    if (showMarker) {
         spawn_object(o, MODEL_TRANSPARENT_STAR, bhvRedCoinStarMarker);
     }
-#else
-    spawn_object(o, MODEL_TRANSPARENT_STAR, bhvRedCoinStarMarker);
-#endif
 
     // Nonzero byte 2 specifies the goal; zero derives it from listed coins plus prior progress.
     if (o->oBehParams2ndByte != 0) {
@@ -186,8 +190,7 @@ void bhv_hidden_red_coin_star_init(void) {
         if (o->oHiddenStarTriggerCounter >= o->oHiddenStarTriggerTotal) {
             hidden_red_coin_spawn_stationary_star();
         }
-    }
-    else {
+    } else {
         s16 numRedCoinsRemaining = count_objects_with_behavior(bhvRedCoin);
         if (numRedCoinsRemaining == 0) {
             hidden_red_coin_spawn_stationary_star();
@@ -195,12 +198,14 @@ void bhv_hidden_red_coin_star_init(void) {
         o->oHiddenStarTriggerTotal = numRedCoinsRemaining + gRedCoinsCollected;
         o->oHiddenStarTriggerCounter = o->oHiddenStarTriggerTotal - numRedCoinsRemaining;
     }
-    
 }
 
 void bhv_hidden_red_coin_star_loop(void) {
     // Coins increment this spawner's counter; publish it for the HUD and later initialization.
     gRedCoinsCollected = o->oHiddenStarTriggerCounter;
+    if (ttc_clock_is_broken()) {
+        return;
+    }
 
     switch (o->oAction) {
         case HIDDEN_STAR_ACT_INACTIVE:

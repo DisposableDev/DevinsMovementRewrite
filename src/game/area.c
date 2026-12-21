@@ -3,29 +3,33 @@
 #include "config.h"
 #include "area.h"
 #include "sm64.h"
-#include "game/game_options.h"
+#include "segments.h"
 #include "gfx_dimensions.h"
 #include "behavior_data.h"
 #include "behavior_actions.h"
 #include "game_init.h"
 #include "object_list_processor.h"
 #include "engine/surface_load.h"
+#include "engine/persistent_surfaces.h"
 #include "ingame_menu.h"
 #include "screen_transition.h"
+#include "shadow.h"
 #include "mario.h"
 #include "mario_actions_cutscene.h"
 #include "print.h"
 #include "hud.h"
 #include "audio/external.h"
-#include "area.h"
 #include "rendering_graph_node.h"
 #include "level_update.h"
 #include "engine/geo_layout.h"
 #include "save_file.h"
 #include "level_table.h"
 #include "dialog_ids.h"
+#include "segment_symbols.h"
+#include "levels/castle_inside/area_bank.h"
 #include "puppyprint.h"
 #include "debug_box.h"
+#include "debugger/assert.h"
 #include "engine/colors.h"
 #include "profiling.h"
 #ifdef S2DEX_TEXT_ENGINE
@@ -35,6 +39,10 @@
 struct SpawnInfo gPlayerSpawnInfos[1];
 struct GraphNode *gGraphNodePointers[MODEL_ID_COUNT];
 struct Area gAreaData[AREA_COUNT];
+
+static struct Area *sResidentAreaBanks;
+static struct Area *sResidentCourseTextureBank;
+static u32 sResidentCastleAreaBankFlags;
 
 struct WarpTransition gWarpTransition;
 
@@ -56,7 +64,7 @@ Vp *gViewportClip = NULL;
 s16 gWarpTransDelay = 0;
 RGBA16FILL gFBSetColor = 0;
 RGBA16FILL gWarpTransFBSetColor = 0;
-Color gWarpTransRed= 0;
+Color gWarpTransRed = 0;
 Color gWarpTransGreen = 0;
 Color gWarpTransBlue = 0;
 s16 gCurrSaveFileNum = 1;
@@ -67,22 +75,52 @@ s16 gCurrLevelNum = LEVEL_MIN;
  * from warp behavior.
  * When looping through sWarpBhvSpawnTable, if the behavior function in the table matches
  * the spawn behavior executed, the index of that behavior is used with sSpawnTypeFromWarpBhv
-*/
+ */
 
 const BehaviorScript *sWarpBhvSpawnTable[] = {
-    bhvDoorWarp,                bhvStar,                   bhvExitPodiumWarp,          bhvWarp,
-    bhvWarpPipe,                bhvFadingWarp,             bhvInstantActiveWarp,       bhvAirborneWarp,
-    bhvHardAirKnockBackWarp,    bhvSpinAirborneCircleWarp, bhvDeathWarp,               bhvSpinAirborneWarp,
-    bhvFlyingWarp,              bhvSwimmingWarp,           bhvPaintingStarCollectWarp, bhvPaintingDeathWarp,
-    bhvAirborneStarCollectWarp, bhvAirborneDeathWarp,      bhvLaunchStarCollectWarp,   bhvLaunchDeathWarp,
+    bhvDoorWarp,
+    bhvStar,
+    bhvExitPodiumWarp,
+    bhvWarp,
+    bhvWarpPipe,
+    bhvFadingWarp,
+    bhvInstantActiveWarp,
+    bhvAirborneWarp,
+    bhvHardAirKnockBackWarp,
+    bhvSpinAirborneCircleWarp,
+    bhvDeathWarp,
+    bhvSpinAirborneWarp,
+    bhvFlyingWarp,
+    bhvSwimmingWarp,
+    bhvPaintingStarCollectWarp,
+    bhvPaintingDeathWarp,
+    bhvAirborneStarCollectWarp,
+    bhvAirborneDeathWarp,
+    bhvLaunchStarCollectWarp,
+    bhvLaunchDeathWarp,
 };
 
 u8 sSpawnTypeFromWarpBhv[] = {
-    MARIO_SPAWN_DOOR_WARP,             MARIO_SPAWN_IDLE,                 MARIO_SPAWN_PIPE,                  MARIO_SPAWN_PIPE,
-    MARIO_SPAWN_PIPE,                  MARIO_SPAWN_TELEPORT,             MARIO_SPAWN_INSTANT_ACTIVE,        MARIO_SPAWN_AIRBORNE,
-    MARIO_SPAWN_HARD_AIR_KNOCKBACK,    MARIO_SPAWN_SPIN_AIRBORNE_CIRCLE, MARIO_SPAWN_DEATH,                 MARIO_SPAWN_SPIN_AIRBORNE,
-    MARIO_SPAWN_FLYING,                MARIO_SPAWN_SWIMMING,             MARIO_SPAWN_PAINTING_STAR_COLLECT, MARIO_SPAWN_PAINTING_DEATH,
-    MARIO_SPAWN_AIRBORNE_STAR_COLLECT, MARIO_SPAWN_AIRBORNE_DEATH,       MARIO_SPAWN_LAUNCH_STAR_COLLECT,   MARIO_SPAWN_LAUNCH_DEATH,
+    MARIO_SPAWN_DOOR_WARP,
+    MARIO_SPAWN_IDLE,
+    MARIO_SPAWN_PIPE,
+    MARIO_SPAWN_PIPE,
+    MARIO_SPAWN_PIPE,
+    MARIO_SPAWN_TELEPORT,
+    MARIO_SPAWN_INSTANT_ACTIVE,
+    MARIO_SPAWN_AIRBORNE,
+    MARIO_SPAWN_HARD_AIR_KNOCKBACK,
+    MARIO_SPAWN_SPIN_AIRBORNE_CIRCLE,
+    MARIO_SPAWN_DEATH,
+    MARIO_SPAWN_SPIN_AIRBORNE,
+    MARIO_SPAWN_FLYING,
+    MARIO_SPAWN_SWIMMING,
+    MARIO_SPAWN_PAINTING_STAR_COLLECT,
+    MARIO_SPAWN_PAINTING_DEATH,
+    MARIO_SPAWN_AIRBORNE_STAR_COLLECT,
+    MARIO_SPAWN_AIRBORNE_DEATH,
+    MARIO_SPAWN_LAUNCH_STAR_COLLECT,
+    MARIO_SPAWN_LAUNCH_DEATH,
 };
 
 Vp gViewport = { {
@@ -99,7 +137,8 @@ const char *gNoControllerMsg[] = {
 #endif
 
 void override_viewport_and_clip(Vp *vpOverride, Vp *vpClip, Color red, Color green, Color blue) {
-    RGBA16 color = ((red >> 3) << IDX_RGBA16_R) | ((green >> 3) << IDX_RGBA16_G) | ((blue >> 3) << IDX_RGBA16_B) | MSK_RGBA16_A;
+    RGBA16 color = ((red >> 3) << IDX_RGBA16_R) | ((green >> 3) << IDX_RGBA16_G)
+                   | ((blue >> 3) << IDX_RGBA16_B) | MSK_RGBA16_A;
 
     gFBSetColor = (color << 16) | color;
     gViewportOverride = vpOverride;
@@ -107,7 +146,8 @@ void override_viewport_and_clip(Vp *vpOverride, Vp *vpClip, Color red, Color gre
 }
 
 void set_warp_transition_rgb(Color red, Color green, Color blue) {
-    RGBA16 warpTransitionRGBA16 = ((red >> 3) << IDX_RGBA16_R) | ((green >> 3) << IDX_RGBA16_G) | ((blue >> 3) << IDX_RGBA16_B) | MSK_RGBA16_A;
+    RGBA16 warpTransitionRGBA16 = ((red >> 3) << IDX_RGBA16_R) | ((green >> 3) << IDX_RGBA16_G)
+                                  | ((blue >> 3) << IDX_RGBA16_B) | MSK_RGBA16_A;
 
     gWarpTransFBSetColor = (warpTransitionRGBA16 << 16) | warpTransitionRGBA16;
     gWarpTransRed = red;
@@ -165,22 +205,102 @@ struct ObjectWarpNode *area_get_warp_node(u8 id) {
 }
 
 struct Object *get_destination_warp_object(u8 warpDestId) {
-    struct Object *children = (struct Object *) gObjParentGraphNode.children;
+    struct GraphNode *first = gObjParentGraphNode.children;
+    if (first == NULL) {
+        return NULL;
+    }
 
+    struct GraphNode *child = first;
     do {
-        struct Object *obj = children;
-
-        u8 bparam2 = GET_BPARAM2(obj->oBehParams);
-        if (warpDestId == bparam2 && obj->activeFlags != ACTIVE_FLAG_DEACTIVATED && get_mario_spawn_type(obj) != MARIO_SPAWN_NONE) {
-            return obj;
+        if (child->type == GRAPH_NODE_TYPE_OBJECT) {
+            struct Object *obj = (struct Object *) child;
+            u8 bparam2 = GET_BPARAM2(obj->oBehParams);
+            if (warpDestId == bparam2 && obj->activeFlags != ACTIVE_FLAG_DEACTIVATED
+                && get_mario_spawn_type(obj) != MARIO_SPAWN_NONE) {
+                return obj;
+            }
         }
-    } while ((children = (struct Object *) children->header.gfx.node.next)
-             != (struct Object *) gObjParentGraphNode.children);
+        child = child->next;
+    } while (child != first);
 
     return NULL;
 }
 
+static const struct CastleAreaBankHeader *get_castle_area_bank_header(void) {
+    const struct CastleAreaBankHeader *header =
+        segmented_to_virtual((const void *) SEG_ADDRESS(SEGMENT_AREA_DATA));
+
+    if (header->magic != CASTLE_AREA_BANK_MAGIC) {
+        return NULL;
+    }
+    return header;
+}
+
+static void apply_area_bank_header(struct Area *area) {
+    sResidentCastleAreaBankFlags = 0;
+    if (gCurrLevelNum != LEVEL_CASTLE || area->assets.start == NULL) {
+        return;
+    }
+
+    const struct CastleAreaBankHeader *header = get_castle_area_bank_header();
+    if (header == NULL) {
+        return;
+    }
+
+    sResidentCastleAreaBankFlags = header->flags;
+    if ((header->flags & CASTLE_AREA_BANK_HAS_TERRAIN) != 0) {
+        area->terrainData = segmented_to_virtual(header->terrainData);
+        area->surfaceRooms = segmented_to_virtual(header->surfaceRooms);
+    }
+}
+
+static s32 area_uses_castle_course_textures(void) {
+    return (sResidentCastleAreaBankFlags & CASTLE_AREA_BANK_LOAD_COURSE_TEXTURES) != 0;
+}
+
+static void release_area_banks(void) {
+    if (sResidentAreaBanks == NULL && sResidentCourseTextureBank == NULL) {
+        return;
+    }
+
+    // The previous graphics task may still read the outgoing banks.
+    wait_for_graphics_task();
+    if (sResidentAreaBanks != NULL) {
+        if ((sResidentCastleAreaBankFlags & CASTLE_AREA_BANK_HAS_TERRAIN) != 0) {
+            sResidentAreaBanks->terrainData = NULL;
+            sResidentAreaBanks->surfaceRooms = NULL;
+        }
+        if (sResidentAreaBanks->assets.start != NULL) {
+            set_segment_base_addr(SEGMENT_AREA_DATA, NULL);
+#ifdef PUPPYPRINT_DEBUG
+            set_segment_memory_printout(SEGMENT_AREA_DATA, 0);
+#endif
+        }
+    }
+    if (sResidentAreaBanks != NULL && sResidentAreaBanks->skybox.start != NULL) {
+        set_segment_base_addr(SEGMENT_SKYBOX, NULL);
+#ifdef PUPPYPRINT_DEBUG
+        set_segment_memory_printout(SEGMENT_SKYBOX, 0);
+#endif
+    }
+    if (sResidentCourseTextureBank != NULL) {
+        set_segment_base_addr(SEGMENT_TEXTURE, NULL);
+#ifdef PUPPYPRINT_DEBUG
+        set_segment_memory_printout(SEGMENT_TEXTURE, 0);
+#endif
+        sResidentCourseTextureBank = NULL;
+    }
+    sResidentAreaBanks = NULL;
+    sResidentCastleAreaBankFlags = 0;
+}
+
 void clear_areas(void) {
+    game_render_set_area_ready(FALSE);
+    release_area_banks();
+    reset_shadow_floor_cache();
+    profiler_reset_panel();
+    geo_reset_shadow_matrix_cache();
+    release_level_collision_caches();
     yoshi_credit_sign_area_exit();
     save_file_flush_castle_secret();
     invalidate_static_wall_height_index();
@@ -215,6 +335,8 @@ void clear_areas(void) {
         gAreaData[i].musicParam2 = 0;
         gAreaData[i].useEchoOverride = FALSE;
         gAreaData[i].echoOverride = 0;
+        gAreaData[i].assets = (struct AreaBank){ NULL, NULL };
+        gAreaData[i].skybox = (struct AreaBank){ NULL, NULL };
 #ifdef BETTER_REVERB
         gAreaData[i].betterReverbPreset = 0;
 #endif
@@ -224,6 +346,7 @@ void clear_areas(void) {
 void clear_area_graph_nodes(void) {
     s32 i;
 
+    geo_reset_animated_rig_plan();
     if (gCurrentArea != NULL) {
         geo_call_global_function_nodes(&gCurrentArea->graphNode->node, GEO_CONTEXT_AREA_UNLOAD);
         gCurrentArea = NULL;
@@ -238,15 +361,51 @@ void clear_area_graph_nodes(void) {
     }
 }
 
+static void load_area_banks(struct Area *area) {
+    if (area->assets.start != NULL) {
+        void *assets = load_segment_decompress(SEGMENT_AREA_DATA, area->assets.start, area->assets.end);
+        aggressf(assets != NULL, "Unable to load assets for level %d area %d", gCurrLevelNum,
+                 area->index);
+        sResidentAreaBanks = area;
+        apply_area_bank_header(area);
+    }
+    if (area_uses_castle_course_textures()) {
+        void *textures =
+            load_segment_decompress(SEGMENT_TEXTURE, _castle_inside_texturesSegmentRomStart,
+                                    _castle_inside_texturesSegmentRomEnd);
+        aggressf(textures != NULL, "Unable to load Castle course textures for area %d", area->index);
+        sResidentCourseTextureBank = area;
+    }
+    if (area->skybox.start != NULL) {
+        void *skybox = load_segment_decompress(SEGMENT_SKYBOX, area->skybox.start, area->skybox.end);
+        aggressf(skybox != NULL, "Unable to load skybox for level %d area %d", gCurrLevelNum,
+                 area->index);
+        sResidentAreaBanks = area;
+    }
+}
+
+s32 area_is_defined(s32 index) {
+    return (u32) index < AREA_COUNT && gAreaData[index].graphNode != NULL;
+}
+
 void load_area(s32 index) {
-    if (gCurrentArea == NULL && gAreaData[index].graphNode != NULL) {
+    if (gCurrentArea == NULL && area_is_defined(index)) {
         gCurrentArea = &gAreaData[index];
         gMarioState->area = gCurrentArea;
         gCurrAreaIndex = gCurrentArea->index;
+        // Moles can check for nearby holes before the new area's holes link themselves.
+        monty_mole_reset_holes();
         invalidate_static_wall_height_index();
+        persistent_surfaces_release_area();
+        release_area_banks();
+        reset_shadow_floor_cache();
+        profiler_reset_panel();
+        geo_reset_shadow_matrix_cache();
         main_pool_pop_state();
         main_pool_push_state();
-
+        load_area_banks(gCurrentArea);
+        castle_mirror_room_load();
+        geo_load_arena_shadow_cache();
         gMarioCurrentRoom = 0;
 
         if (gCurrentArea->surfaceRooms != NULL) {
@@ -263,6 +422,7 @@ void load_area(s32 index) {
         }
 
         geo_call_global_function_nodes(&gCurrentArea->graphNode->node, GEO_CONTEXT_AREA_LOAD);
+        game_render_set_area_ready(TRUE);
     }
 }
 
@@ -270,8 +430,11 @@ void unload_area(void) {
     yoshi_credit_sign_area_exit();
     invalidate_static_wall_height_index();
     if (gCurrentArea != NULL) {
+        game_render_set_area_ready(FALSE);
         unload_objects_from_area(0, gCurrentArea->index);
         geo_call_global_function_nodes(&gCurrentArea->graphNode->node, GEO_CONTEXT_AREA_UNLOAD);
+        // Surviving objects must drop dynamic floors before the area pool is reclaimed.
+        clear_dynamic_surface_references();
 
         gCurrentArea->flags = AREA_FLAG_UNLOAD;
         gCurrentArea = NULL;
@@ -283,13 +446,9 @@ void load_mario_area(void) {
     stop_sounds_in_continuous_banks();
     load_area(gMarioSpawnInfo->areaIndex);
 
-    if (gCurrentArea->index == gMarioSpawnInfo->areaIndex) {
+    if (gCurrentArea != NULL && gCurrentArea->index == gMarioSpawnInfo->areaIndex) {
         gCurrentArea->flags |= AREA_FLAG_LOAD;
         spawn_objects_from_info(0, gMarioSpawnInfo);
-    }
-
-    if (gAreaSkyboxStart[gCurrAreaIndex - 1]) {
-        load_segment_decompress(SEGMENT_SKYBOX, gAreaSkyboxStart[gCurrAreaIndex - 1], gAreaSkyboxEnd[gCurrAreaIndex - 1]);
     }
 }
 
@@ -305,18 +464,25 @@ void unload_mario_area(void) {
 }
 
 void change_area(s32 index) {
+    if (gCurrentArea == NULL || !area_is_defined(index)) {
+        return;
+    }
     s32 areaFlags = gCurrentArea->flags;
 
     if (gCurrAreaIndex != index) {
         unload_area();
         load_area(index);
-
+        if (gCurrentArea == NULL) {
+            errorf("Unable to switch to level %d area %d", gCurrLevelNum, index);
+            return;
+        }
         gCurrentArea->flags = areaFlags;
         gMarioObject->oActiveParticleFlags = ACTIVE_PARTICLE_NONE;
     }
 
     if (areaFlags & AREA_FLAG_LOAD) {
-        gMarioObject->header.gfx.areaIndex = index, gMarioSpawnInfo->areaIndex = index;
+        gMarioObject->header.gfx.areaIndex = index;
+        gMarioSpawnInfo->areaIndex = index;
     }
 }
 
@@ -340,58 +506,49 @@ void play_transition(s16 transType, s16 time, Color red, Color green, Color blue
     if (transType & WARP_TRANSITION_FADE_INTO) {
         set_warp_transition_rgb(red, green, blue);
     } else {
-        red = gWarpTransRed, green = gWarpTransGreen, blue = gWarpTransBlue;
+        red = gWarpTransRed;
+        green = gWarpTransGreen;
+        blue = gWarpTransBlue;
     }
 
-    if (transType & WARP_TRANSITION_TYPE_COLOR) {
-        gWarpTransition.data.red = red;
-        gWarpTransition.data.green = green;
-        gWarpTransition.data.blue = blue;
-    } else { // if transition is textured
-        set_and_reset_transition_fade_timer(0); // Reset transition timers by passing in 0 for time
+    // Both solid and textured fades restart the same timer, even if a fade was interrupted.
+    set_and_reset_transition_fade_timer(0);
+    gWarpTransition.data.red = red;
+    gWarpTransition.data.green = green;
+    gWarpTransition.data.blue = blue;
 
-        gWarpTransition.data.red = red;
-        gWarpTransition.data.green = green;
-        gWarpTransition.data.blue = blue;
+    gWarpTransition.data.startTexX = SCREEN_CENTER_X;
+    gWarpTransition.data.startTexY = SCREEN_CENTER_Y;
+    gWarpTransition.data.endTexX = SCREEN_CENTER_X;
+    gWarpTransition.data.endTexY = SCREEN_CENTER_Y;
 
-        // Both the start and end textured transition are always located in the middle of the screen.
-        // If you really wanted to, you could place the start at one corner and the end at
-        // the opposite corner. This will make the transition image look like it is moving
-        // across the screen.
-        gWarpTransition.data.startTexX = SCREEN_CENTER_X;
-        gWarpTransition.data.startTexY = SCREEN_CENTER_Y;
-        gWarpTransition.data.endTexX = SCREEN_CENTER_X;
-        gWarpTransition.data.endTexY = SCREEN_CENTER_Y;
+    gWarpTransition.data.angleSpeed = DEGREES(0);
 
-        gWarpTransition.data.angleSpeed = DEGREES(0);
-
-        s16 fullRadius = GFX_DIMENSIONS_FULL_RADIUS;
+    s16 fullRadius = GFX_DIMENSIONS_FULL_RADIUS;
 
 #ifdef POLISHED_TRANSITIONS
-        switch (transType){
-            case WARP_TRANSITION_TYPE_BOWSER:
-            case WARP_TRANSITION_FADE_INTO_BOWSER:
-                fullRadius *= 4;
+    switch (transType) {
+        case WARP_TRANSITION_TYPE_BOWSER:
+        case WARP_TRANSITION_FADE_INTO_BOWSER:
+            fullRadius *= 4;
             break;
 
-            case WARP_TRANSITION_FADE_FROM_MARIO:
-            case WARP_TRANSITION_FADE_INTO_MARIO:
+        case WARP_TRANSITION_FADE_FROM_MARIO:
+        case WARP_TRANSITION_FADE_INTO_MARIO:
 
-            case WARP_TRANSITION_FADE_FROM_STAR:
-            case WARP_TRANSITION_FADE_INTO_STAR:
-                fullRadius *= 1.5f;
+        case WARP_TRANSITION_FADE_FROM_STAR:
+        case WARP_TRANSITION_FADE_INTO_STAR:
+            fullRadius *= 1.5f;
             break;
-        }
+    }
 #endif
 
-        if (transType & WARP_TRANSITION_FADE_INTO) { // Is the image fading in?
-            gWarpTransition.data.startTexRadius = fullRadius;
-            gWarpTransition.data.endTexRadius = 0;
-
-        } else { // The image is fading out. (Reverses start & end circles)
-            gWarpTransition.data.startTexRadius = 0;
-            gWarpTransition.data.endTexRadius = fullRadius;
-        }
+    if (transType & WARP_TRANSITION_FADE_INTO) {
+        gWarpTransition.data.startTexRadius = fullRadius;
+        gWarpTransition.data.endTexRadius = 0;
+    } else {
+        gWarpTransition.data.startTexRadius = 0;
+        gWarpTransition.data.endTexRadius = fullRadius;
     }
 #endif
 }
@@ -406,8 +563,35 @@ void play_transition_after_delay(s16 transType, s16 time, u8 red, u8 green, u8 b
     play_transition(transType, time, red, green, blue);
 }
 
+// Evaluate after drawing so the final fade-to-black frame is included.
+static s32 frame_needs_gamma_dither(void) {
+    if (gCurrentArea == NULL || gWarpTransition.pauseRendering) {
+        // Each half of the fill word is RGBA5551. Ignore the alpha bit.
+        return (gWarpTransFBSetColor & 0xFFFE) != 0;
+    }
+    // The title's star wipe starts completely closed. Gameplay wipes can
+    // already have a visible HUD on their first frame.
+    if (gCurrLevelNum == LEVEL_UNKNOWN_1 && gWarpTransition.isActive
+        && gWarpTransition.type == WARP_TRANSITION_FADE_FROM_STAR && sTransitionFadeTimer == 1) {
+        return (gWarpTransFBSetColor & 0xFFFE) != 0;
+    }
+    return TRUE;
+}
+
 void render_game(void) {
     PROFILER_GET_SNAPSHOT_TYPE(PROFILER_DELTA_COLLISION);
+    if (gCastleVoidFrame) {
+        gFrameGammaDither[sRenderingFramebuffer] = FALSE;
+        render_text_labels();
+        clear_framebuffer(0x00010001);
+        if (gCastleVoidFrame >= CASTLE_VOID_MESSAGE_FRAME) {
+            print_text_centered(SCREEN_WIDTH / 2, SCREEN_HEIGHT / 2 - 8, "SORRY NOTHING");
+            render_text_labels_white();
+        }
+        gViewportOverride = NULL;
+        gViewportClip = NULL;
+        return;
+    }
     prepare_pause_screen_blend(gViewportOverride == NULL && gViewportClip == NULL);
     if (gCurrentArea != NULL && !gWarpTransition.pauseRendering) {
         if (gCurrentArea->graphNode) {
@@ -443,14 +627,15 @@ void render_game(void) {
 
         if (gViewportClip != NULL) {
             make_viewport_clip_rect(gViewportClip);
-        } else
+        } else {
             gDPSetScissor(gDisplayListHead++, G_SC_NON_INTERLACE, 0, gBorderHeight, SCREEN_WIDTH,
                           SCREEN_HEIGHT - gBorderHeight);
+        }
 
         if (gWarpTransition.isActive) {
             if (gWarpTransDelay == 0) {
-                gWarpTransition.isActive = !render_screen_transition(gWarpTransition.type, gWarpTransition.time,
-                                                                     &gWarpTransition.data);
+                gWarpTransition.isActive = !render_screen_transition(
+                    gWarpTransition.type, gWarpTransition.time, &gWarpTransition.data);
                 if (!gWarpTransition.isActive) {
                     if (gWarpTransition.type & WARP_TRANSITION_FADE_INTO) {
                         gWarpTransition.pauseRendering = TRUE;
@@ -484,8 +669,9 @@ void render_game(void) {
         }
     }
 
+    gFrameGammaDither[sRenderingFramebuffer] = frame_needs_gamma_dither();
     gViewportOverride = NULL;
-    gViewportClip     = NULL;
+    gViewportClip = NULL;
 
     profiler_update(PROFILER_TIME_GFX, profiler_get_delta(PROFILER_DELTA_COLLISION) - first);
 #ifdef INPUT_DISPLAY

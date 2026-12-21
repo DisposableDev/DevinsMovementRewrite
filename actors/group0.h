@@ -3,7 +3,7 @@
 
 #include "types.h"
 #include "mario/palette_materials.h"
-#include "mario/he_thicc_body.h"
+#include "mario/new_brother_body.h"
 
 // bubble
 extern const GeoLayout bubble_geo[];
@@ -344,6 +344,8 @@ extern const Gfx water_wave_marker_dl_3[];
 
 // white_particle_small
 extern const Gfx white_particle_small_dl_begin[];
+extern const Gfx plunge_pair_dl_begin[];
+extern const Gfx plunge_triple_dl_begin[];
 extern const Gfx white_particle_small_dl_end[];
 extern const Gfx white_particle_small_dl[];
 extern const Gfx white_particle_small_unused_dl[];

@@ -52,7 +52,8 @@ void hoot_free_step(s16 fastOscY, s32 speed) {
     o->oVelZ = coss(yaw) * hSpeed;
 
     o->oPosX += o->oVelX;
-    o->oPosY -= o->oVelY + (coss((s32)(animFrame * (fastOscY == 0 ? 3276.8f : 6553.6f))) * 12.5f); // 50.0f / 4;
+    o->oPosY -= o->oVelY
+                + (coss((s32) (animFrame * (fastOscY == 0 ? 3276.8f : 6553.6f))) * 12.5f); // 50.0f / 4;
     o->oPosZ += o->oVelZ;
 
     find_floor(o->oPosX, o->oPosY, o->oPosZ, &floor);
@@ -68,13 +69,17 @@ void hoot_free_step(s16 fastOscY, s32 speed) {
 
 void hoot_player_set_yaw(void) {
 #ifdef HOOT_YAW_FIX
-    s16 turnSpeed  = gMarioState->intendedMag * 0x20;
+    s16 turnSpeed = gMarioState->intendedMag * 0x20;
     o->oMoveAngleYaw = approach_s16_symmetric(o->oMoveAngleYaw, gMarioState->intendedYaw, turnSpeed);
 #else
     s16 stickX = gPlayer1Controller->rawStickX;
     s16 stickY = gPlayer1Controller->rawStickY;
-    if (stickX < 10 && stickX > -10) stickX = 0;
-    if (stickY < 10 && stickY > -10) stickY = 0;
+    if (stickX < 10 && stickX > -10) {
+        stickX = 0;
+    }
+    if (stickY < 10 && stickY > -10) {
+        stickY = 0;
+    }
     o->oMoveAngleYaw -= 5 * stickX;
 #endif
 }
@@ -90,7 +95,7 @@ void hoot_carry_step(s32 speed, UNUSED f32 xPrev, UNUSED f32 zPrev) {
     o->oVelZ = coss(yaw) * hSpeed;
 
     o->oPosX += o->oVelX;
-    o->oPosY -= o->oVelY + (coss((s32)(animFrame * 6553.6f)) * 12.5f); // 50.0f / 4;
+    o->oPosY -= o->oVelY + (coss((s32) (animFrame * 6553.6f)) * 12.5f); // 50.0f / 4;
     o->oPosZ += o->oVelZ;
 
     if (animFrame == 0) {
@@ -120,9 +125,13 @@ void hoot_surface_collision(f32 xPrev, UNUSED f32 yPrev, f32 zPrev) {
         return;
     }
 
-    if (absf(o->oPosX) > 8000.0f) o->oPosX = xPrev;
+    if (absf(o->oPosX) > 8000.0f) {
+        o->oPosX = xPrev;
+    }
 
-    if (absf(o->oPosZ) > 8000.0f) o->oPosZ = zPrev;
+    if (absf(o->oPosZ) > 8000.0f) {
+        o->oPosZ = zPrev;
+    }
 
     if (floorY + 125.0f > o->oPosY) {
         o->oPosY = floorY + 125.0f;
@@ -230,7 +239,7 @@ void bhv_hoot_loop(void) {
             if (random_float() < 0.05f) {
                 struct Object *obj =
                     try_spawn_particle(o, MODEL_LEAVES, bhvTreeLeaf, PARTICLE_PRIORITY_AMBIENT);
-                f32 scale            = (random_float() * 3.0f);
+                f32 scale = (random_float() * 3.0f);
                 if (obj != NULL) {
                     obj_scale(obj, scale);
                     obj->oMoveAngleYaw = random_u16();
@@ -247,7 +256,7 @@ void bhv_hoot_loop(void) {
         case HOOT_AVAIL_WANTS_TO_TALK:
             hoot_awake_loop();
 
-            if (set_mario_npc_dialog(MARIO_DIALOG_LOOK_UP) == MARIO_DIALOG_STATUS_SPEAK 
+            if (set_mario_npc_dialog(MARIO_DIALOG_LOOK_UP) == MARIO_DIALOG_STATUS_SPEAK
                 && cutscene_object_with_dialog(CUTSCENE_DIALOG, o, DIALOG_044)) {
                 set_mario_npc_dialog(MARIO_DIALOG_STOP);
 

@@ -9,7 +9,7 @@ static struct ObjectHitbox sBooGivingStarHitbox = {
     /* damageOrCoinValue: */ 3,
     /* health:            */ 3,
     /* numLootCoins:      */ 0,
-    /* radius:            */ 140,
+    /* radius:            */ 80,
     /* height:            */ 80,
     /* hurtboxRadius:     */ 40,
     /* hurtboxHeight:     */ 60,
@@ -90,13 +90,11 @@ void bhv_courtyard_boo_triplet_init(void) {
 #endif
     {
         for (i = 0; i < 3; i++) {
-            struct Object *boo = spawn_object_relative( BOO_BP_NORMAL,
-                sCourtyardBooTripletPositions[i][0],
-                sCourtyardBooTripletPositions[i][1],
-                sCourtyardBooTripletPositions[i][2],
-                o, MODEL_BOO, bhvGhostHuntBoo );
+            struct Object *boo = spawn_object_relative(
+                BOO_BP_NORMAL, sCourtyardBooTripletPositions[i][0], sCourtyardBooTripletPositions[i][1],
+                sCourtyardBooTripletPositions[i][2], o, MODEL_BOO, bhvGhostHuntBoo);
             OR_BPARAM1(boo->oBehParams, COIN_INSIDE_BOO_BP_YELLOW_COIN);
-            boo->oMoveAngleYaw = random_u16();
+            boo->oMoveAngleYaw = rng_u16(RNG_ENEMY);
         }
     }
 }
@@ -175,21 +173,15 @@ static void boo_set_move_yaw_for_during_hit(s32 hurt) {
     } else if (coss((s16) o->oMoveAngleYaw - (s16) o->oAngleToMario) < 0.0f) {
         o->oBooMoveYawDuringHit = o->oMoveAngleYaw;
     } else {
-        o->oBooMoveYawDuringHit = (s16)(o->oMoveAngleYaw + 0x8000);
+        o->oBooMoveYawDuringHit = (s16) (o->oMoveAngleYaw + 0x8000);
     }
 }
 
 // Boo Roll
-static s16 sBooHitRotations[] = {
-    0x179F, 0x1620, 0x14AC, 0x1346,
-    0x11EB, 0x109E, 0x0B75, 0x0E28,
-    0x0D01, 0x0BE6, 0x0AD7, 0x09D5,
-    0x08DF, 0x07F7, 0x071A, 0x064B,
-    0x0588, 0x04D1, 0x0427, 0x038A,
-    0x02F9, 0x0275, 0x01FD, 0x0192,
-    0x0134, 0x00E2, 0x009D, 0x0064,
-    0x0038, 0x0019, 0x0004, 0x0000
-};
+static s16 sBooHitRotations[] = { 0x179F, 0x1620, 0x14AC, 0x1346, 0x11EB, 0x109E, 0x0B75, 0x0E28,
+                                  0x0D01, 0x0BE6, 0x0AD7, 0x09D5, 0x08DF, 0x07F7, 0x071A, 0x064B,
+                                  0x0588, 0x04D1, 0x0427, 0x038A, 0x02F9, 0x0275, 0x01FD, 0x0192,
+                                  0x0134, 0x00E2, 0x009D, 0x0064, 0x0038, 0x0019, 0x0004, 0x0000 };
 
 static void boo_move_during_hit(s32 roll, f32 fVel) {
     // Boos seem to have been supposed to oscillate up then down then back again
@@ -204,7 +196,7 @@ static void boo_move_during_hit(s32 roll, f32 fVel) {
     o->oMoveAngleYaw = o->oBooMoveYawDuringHit;
 
     if (roll) {
-        o->oFaceAngleYaw  += sBooHitRotations[o->oTimer];
+        o->oFaceAngleYaw += sBooHitRotations[o->oTimer];
         o->oFaceAngleRoll += sBooHitRotations[o->oTimer];
     }
 }
@@ -222,7 +214,8 @@ static void boo_reset_after_hit(void) {
     o->oGroundTwirlBooPushSpeed = 0.0f;
 }
 
-// called iff boo/big boo/cage boo is in action 2, which only occurs if it was non-attack-ly interacted with/bounced on?
+// called iff boo/big boo/cage boo is in action 2, which only occurs if it was non-attack-ly interacted
+// with/bounced on?
 static s32 boo_update_after_bounced_on(f32 a0) {
     boo_stop();
 
@@ -316,8 +309,8 @@ static s32 boo_get_attack_status(void) {
     s32 attackStatus = BOO_NOT_ATTACKED;
 
     if (o->oInteractStatus & INT_STATUS_INTERACTED) {
-        if ((o->oInteractStatus & INT_STATUS_WAS_ATTACKED)
-            && !obj_has_attack_type(ATTACK_FROM_ABOVE)) {
+        if ((o->oInteractStatus & INT_STATUS_WAS_ATTACKED) && !obj_has_attack_type(ATTACK_FROM_ABOVE)) {
+            player_stats_enemy_damaged(o);
             cur_obj_become_intangible();
 
             o->oInteractStatus = INT_STATUS_NONE;
@@ -341,7 +334,7 @@ static s32 boo_get_attack_status(void) {
 static void boo_chase_mario(f32 minDY, s16 yawIncrement, f32 mul) {
     s16 targetYaw;
 
-    if (boo_vanish_or_appear()) {
+    if (!mario_is_using_door() && boo_vanish_or_appear()) {
         o->oInteractType = INTERACT_BOUNCE_TOP;
 
         if (cur_obj_lateral_dist_from_mario_to_home() > 1500.0f) {
@@ -356,7 +349,8 @@ static void boo_chase_mario(f32 minDY, s16 yawIncrement, f32 mul) {
         if (!mario_is_in_air_action()) {
             f32 dy = o->oPosY - gMarioObject->oPosY;
             if ((minDY < dy) && (dy < 500.0f)) {
-                o->oVelY = increment_velocity_toward_range(o->oPosY, gMarioObject->oPosY + 50.0f, 10.0f, 2.0f);
+                o->oVelY =
+                    increment_velocity_toward_range(o->oPosY, gMarioObject->oPosY + 50.0f, 10.0f, 2.0f);
             }
         }
 
@@ -364,6 +358,12 @@ static void boo_chase_mario(f32 minDY, s16 yawIncrement, f32 mul) {
 
         if (o->oForwardVel != 0.0f) {
             boo_oscillate(FALSE);
+        }
+        if (BPARAM3 == BOO_BP3_BRIDGE_HOVER) {
+            // At spawn height the wall probe clears the bridge railing.
+            const f32 riseSpeed = 8.0f;
+            f32 minVelY = MIN(riseSpeed, o->oHomeY - o->oPosY) - o->oGravity;
+            o->oVelY = MAX(o->oVelY, minVelY);
         }
     } else {
         o->oInteractType = 0;
@@ -413,8 +413,8 @@ static void boo_act_1(void) {
     s32 attackStatus;
 
     if (o->oTimer == 0) {
-        o->oBooNegatedAggressiveness = -random_float() * 5.0f;
-        o->oBooTurningSpeed = (s32)(random_float() * 128.0f);
+        o->oBooNegatedAggressiveness = -rng_float(RNG_ENEMY) * 5.0f;
+        o->oBooTurningSpeed = (s32) rng_bounded(RNG_ENEMY, 128);
     }
 
     boo_chase_mario(-100.0f, o->oBooTurningSpeed + 0x180, 0.5f);
@@ -478,12 +478,7 @@ static void boo_act_4(void) {
 }
 
 static ObjActionFunc sBooActions[] = {
-    boo_act_0,
-    boo_act_1,
-    boo_act_2,
-    boo_act_3,
-    boo_act_4,
-    boo_act_5,
+    boo_act_0, boo_act_1, boo_act_2, boo_act_3, boo_act_4, boo_act_5,
 };
 
 void bhv_boo_loop(void) {
@@ -495,7 +490,7 @@ void bhv_boo_loop(void) {
     boo_approach_target_opacity_and_update_scale();
 
     if (obj_has_behavior(o->parentObj, bhvMerryGoRoundBooManager)
-     && o->activeFlags == ACTIVE_FLAG_DEACTIVATED) {
+        && o->activeFlags == ACTIVE_FLAG_DEACTIVATED) {
         o->parentObj->oMerryGoRoundBooManagerNumBoosKilled++;
     }
 
@@ -512,7 +507,8 @@ static void big_boo_act_0(void) {
 
     o->oBooParentBigBoo = NULL;
 
-    if (boo_should_be_active() && o->oBigBooNumMinionBoosKilled >= gDebugInfo[DEBUG_PAGE_ENEMYINFO][0] + 5) {
+    if (boo_should_be_active()
+        && o->oBigBooNumMinionBoosKilled >= gDebugInfo[DEBUG_PAGE_ENEMYINFO][0] + 5) {
         o->oAction = 1;
 
         cur_obj_set_pos_to_home();
@@ -538,11 +534,14 @@ static void big_boo_act_1(void) {
     f32 mul;
 
     if (o->oHealth == 3) {
-        yawIncrement = 0x180; mul = 0.5f;
+        yawIncrement = 0x180;
+        mul = 0.5f;
     } else if (o->oHealth == 2) {
-        yawIncrement = 0x240; mul = 0.6f;
+        yawIncrement = 0x240;
+        mul = 0.6f;
     } else {
-        yawIncrement = 0x300; mul = 0.8f;
+        yawIncrement = 0x300;
+        mul = 0.8f;
     }
 
     boo_chase_mario(-100.0f, yawIncrement, mul);
@@ -635,11 +634,11 @@ static void big_boo_act_4(void) {
         obj_set_pos(o, 973, 0, 626);
 
         if (o->oTimer > 60 && o->oDistanceToMario < 600.0f) {
-            obj_set_pos(o,  973, 0, 717);
+            obj_set_pos(o, 973, 0, 717);
 
-            spawn_object_relative(0, 0, 0,    0, o, MODEL_BBH_STAIRCASE_STEP, bhvBooStaircase);
+            spawn_object_relative(0, 0, 0, 0, o, MODEL_BBH_STAIRCASE_STEP, bhvBooStaircase);
             spawn_object_relative(1, 0, 0, -200, o, MODEL_BBH_STAIRCASE_STEP, bhvBooStaircase);
-            spawn_object_relative(2, 0, 0,  200, o, MODEL_BBH_STAIRCASE_STEP, bhvBooStaircase);
+            spawn_object_relative(2, 0, 0, 200, o, MODEL_BBH_STAIRCASE_STEP, bhvBooStaircase);
 
             obj_mark_for_deletion(o);
         }
@@ -649,15 +648,11 @@ static void big_boo_act_4(void) {
 }
 
 static ObjActionFunc sBooGivingStarActions[] = {
-    big_boo_act_0,
-    big_boo_act_1,
-    big_boo_act_2,
-    big_boo_act_3,
-    big_boo_act_4,
+    big_boo_act_0, big_boo_act_1, big_boo_act_2, big_boo_act_3, big_boo_act_4,
 };
 
 void bhv_big_boo_loop(void) {
-    //PARTIAL_UPDATE
+    // PARTIAL_UPDATE
 
     obj_set_hitbox(o, &sBooGivingStarHitbox);
 
@@ -711,6 +706,7 @@ static void boo_with_cage_act_2(void) {
 }
 
 static void boo_with_cage_act_3(void) {
+    player_stats_enemy_defeated(o);
     if (boo_update_during_death()) {
         obj_mark_for_deletion(o);
     }
@@ -736,7 +732,7 @@ static ObjActionFunc sBooWithCageActions[] = {
 };
 
 void bhv_boo_with_cage_loop(void) {
-    //PARTIAL_UPDATE
+    // PARTIAL_UPDATE
 
     cur_obj_update_floor_and_walls();
     cur_obj_call_action_function(sBooWithCageActions);
@@ -753,7 +749,8 @@ void bhv_merry_go_round_boo_manager_loop(void) {
                 if (o->oMerryGoRoundBooManagerNumBoosKilled < 5) {
                     if (o->oMerryGoRoundBooManagerNumBoosSpawned != 5) {
                         if (o->oMerryGoRoundBooManagerNumBoosSpawned
-                                - o->oMerryGoRoundBooManagerNumBoosKilled < 2) {
+                                - o->oMerryGoRoundBooManagerNumBoosKilled
+                            < 2) {
                             spawn_object(o, MODEL_BOO, bhvMerryGoRoundBoo);
                             o->oMerryGoRoundBooManagerNumBoosSpawned++;
                         }
@@ -795,8 +792,6 @@ void bhv_animated_texture_loop(void) {
 }
 
 void bhv_boo_in_castle_loop(void) {
-    s16 targetAngle;
-
     o->oBooBaseScale = 2.0f;
 
     if (o->oAction == 0) {
@@ -818,20 +813,17 @@ void bhv_boo_in_castle_loop(void) {
             cur_obj_scale(o->oBooBaseScale);
         }
 
-        if (o->oDistanceToMario < 1000.0f) {
+        if (!mario_is_using_door() && o->oDistanceToMario < 1000.0f) {
             o->oAction++;
             cur_obj_play_sound_2(SOUND_OBJ_BOO_LAUGH_LONG);
         }
 
         o->oForwardVel = 0.0f;
-        targetAngle = o->oAngleToMario;
     } else {
         cur_obj_forward_vel_approach_upward(32.0f, 1.0f);
 
         o->oHomeX = -1000.0f;
         o->oHomeZ = -9000.0f;
-
-        targetAngle = cur_obj_angle_to_home();
 
         if (o->oPosZ < -5000.0f) {
             o->oOpacity = MAX(0, o->oOpacity - BOO_FADE_STEP);
@@ -844,16 +836,13 @@ void bhv_boo_in_castle_loop(void) {
 
     o->oVelY = 0.0f;
 
-    targetAngle = cur_obj_angle_to_home();
-
+    s16 targetAngle = cur_obj_angle_to_home();
     cur_obj_rotate_yaw_toward(targetAngle, 0x5A8);
     boo_oscillate(TRUE);
     cur_obj_move_using_fvel_and_gravity();
 }
 
-static s8 sBbhStairJiggleOffsets[] = {
-    -8, 8, -4, 4
-};
+static s8 sBbhStairJiggleOffsets[] = { -8, 8, -4, 4 };
 
 s32 jiggle_bbh_stair(s32 index) {
     if ((index >= 4) || (index < 0)) {

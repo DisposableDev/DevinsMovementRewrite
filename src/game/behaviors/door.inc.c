@@ -5,17 +5,17 @@ struct DoorAction {
     ObjAction32 action;
 };
 
-static struct DoorAction sDoorActions[] = {
+static const struct DoorAction sDoorActions[] = {
     { INT_STATUS_WARP_DOOR_PULLED, DOOR_ACT_WARP_PULLED },
     { INT_STATUS_WARP_DOOR_PUSHED, DOOR_ACT_WARP_PUSHED },
-    { INT_STATUS_DOOR_PULLED,      DOOR_ACT_PULLED      },
-    { INT_STATUS_DOOR_PUSHED,      DOOR_ACT_PUSHED      },
-    { -1,                          DOOR_ACT_CLOSED      },
+    { INT_STATUS_DOOR_PULLED, DOOR_ACT_PULLED },
+    { INT_STATUS_DOOR_PUSHED, DOOR_ACT_PUSHED },
+    { -1, DOOR_ACT_CLOSED },
 };
 
-static s32 sDoorOpenSounds[] = { SOUND_GENERAL_OPEN_WOOD_DOOR, SOUND_GENERAL_OPEN_IRON_DOOR };
+static const s32 sDoorOpenSounds[] = { SOUND_GENERAL_OPEN_WOOD_DOOR, SOUND_GENERAL_OPEN_IRON_DOOR };
 
-static s32 sDoorCloseSounds[] = { SOUND_GENERAL_CLOSE_WOOD_DOOR, SOUND_GENERAL_CLOSE_IRON_DOOR };
+static const s32 sDoorCloseSounds[] = { SOUND_GENERAL_CLOSE_WOOD_DOOR, SOUND_GENERAL_CLOSE_IRON_DOOR };
 
 void door_animation_and_reset(s32 animIndex) {
     cur_obj_init_animation_with_accel_and_sound(animIndex, STANDARD_DOOR_ANIM_SPEED);
@@ -97,8 +97,8 @@ void bhv_door_init(void) {
 
     o->oDoorSelfRoom = get_room_at_pos(x, y, z);
 
-    x = o->oPosX + (sins(o->oMoveAngleYaw) *  checkDist);
-    z = o->oPosZ + (coss(o->oMoveAngleYaw) *  checkDist);
+    x = o->oPosX + (sins(o->oMoveAngleYaw) * checkDist);
+    z = o->oPosZ + (coss(o->oMoveAngleYaw) * checkDist);
 
     o->oDoorForwardRoom = get_room_at_pos(x, y, z);
 
@@ -107,32 +107,30 @@ void bhv_door_init(void) {
 
     o->oDoorBackwardRoom = get_room_at_pos(x, y, z);
 
-    if (
-        // Ensure the room number is in bounds.
-        o->oDoorSelfRoom > 0 && o->oDoorSelfRoom < ARRAY_COUNT(gDoorAdjacentRooms)
-        // Only set gDoorAdjacentRooms for transition rooms.
-        && o->oDoorSelfRoom    != o->oDoorForwardRoom
-        && o->oDoorSelfRoom    != o->oDoorBackwardRoom
-        && o->oDoorForwardRoom != o->oDoorBackwardRoom
-    ) {
-        gDoorAdjacentRooms[o->oDoorSelfRoom].forwardRoom  = o->oDoorForwardRoom;
+    // Only transition rooms connect two different rooms.
+    if (o->oDoorSelfRoom > 0 && o->oDoorSelfRoom < ARRAY_COUNT(gDoorAdjacentRooms)
+        && o->oDoorSelfRoom != o->oDoorForwardRoom && o->oDoorSelfRoom != o->oDoorBackwardRoom
+        && o->oDoorForwardRoom != o->oDoorBackwardRoom) {
+        gDoorAdjacentRooms[o->oDoorSelfRoom].forwardRoom = o->oDoorForwardRoom;
         gDoorAdjacentRooms[o->oDoorSelfRoom].backwardRoom = o->oDoorBackwardRoom;
     }
 }
 
 void bhv_door_rendering_loop(void) {
-    struct TransitionRoomData* transitionRoom = &gDoorAdjacentRooms[gMarioCurrentRoom];
+    struct TransitionRoomData *transitionRoom = &gDoorAdjacentRooms[gMarioCurrentRoom];
+    // The reflected door stands in a visual copy of the room with no collision floor.
+    s32 reflectedDoorVisible = gCurrLevelNum == LEVEL_CASTLE && gCurrAreaIndex == 2
+                               && o->oPosX > CASTLE_MIRROR_X && o->oDoorSelfRoom == -1
+                               && (gMarioCurrentRoom == 3 || gMarioCurrentRoom == 8);
 
-    o->oDoorIsRendering = (
-        gMarioCurrentRoom            == 0                    || // Mario is in the "global" room.
-        gMarioCurrentRoom            == o->oDoorSelfRoom     || // Mario is in the same room as the door.
-        gMarioCurrentRoom            == o->oDoorForwardRoom  || // Mario is in the door's  forward room.
-        gMarioCurrentRoom            == o->oDoorBackwardRoom || // Mario is in the door's backward room.
-        transitionRoom->forwardRoom  == o->oDoorForwardRoom  || // The transition room's  forward room is in the same room as this door's  forward room.
-        transitionRoom->forwardRoom  == o->oDoorBackwardRoom || // The transition room's  forward room is in the same room as this door's backward room.
-        transitionRoom->backwardRoom == o->oDoorForwardRoom  || // The transition room's backward room is in the same room as this door's  forward room.
-        transitionRoom->backwardRoom == o->oDoorBackwardRoom    // The transition room's backward room is in the same room as this door's backward room.
-    );
+    // A doorway is also visible from transition rooms sharing either side of it.
+    o->oDoorIsRendering =
+        reflectedDoorVisible || gMarioCurrentRoom == 0 || gMarioCurrentRoom == o->oDoorSelfRoom
+        || gMarioCurrentRoom == o->oDoorForwardRoom || gMarioCurrentRoom == o->oDoorBackwardRoom
+        || transitionRoom->forwardRoom == o->oDoorForwardRoom
+        || transitionRoom->forwardRoom == o->oDoorBackwardRoom
+        || transitionRoom->backwardRoom == o->oDoorForwardRoom
+        || transitionRoom->backwardRoom == o->oDoorBackwardRoom;
 
     COND_BIT(o->oDoorIsRendering, o->header.gfx.node.flags, GRAPH_RENDER_ACTIVE);
 }

@@ -8,19 +8,17 @@
 // Libultra structs and macros (from ultralib) //
 /////////////////////////////////////////////////
 
-#define ARRLEN(x) ((s32)(sizeof(x) / sizeof(x[0])))
+#define ARRLEN(x) ((s32) (sizeof(x) / sizeof(x[0])))
 #define CHNL_ERR(format) (((format).rxsize & CHNL_ERR_MASK) >> 4)
 
-#define CHNL_ERR_MASK		0xC0	/* Bit 6-7: channel errors */
+#define CHNL_ERR_MASK 0xC0 /* Bit 6-7: channel errors */
 
-typedef struct
-{
+typedef struct {
     /* 0x0 */ u32 ramarray[15];
     /* 0x3C */ u32 pifstatus;
 } OSPifRam;
 
-typedef struct
-{
+typedef struct {
     /* 0x0 */ u8 dummy;
     /* 0x1 */ u8 txsize;
     /* 0x2 */ u8 rxsize;
@@ -30,8 +28,7 @@ typedef struct
     /* 0x7 */ s8 stick_y;
 } __OSContReadFormat;
 
-typedef struct
-{
+typedef struct {
     /* 0x0 */ u8 dummy;
     /* 0x1 */ u8 txsize;
     /* 0x2 */ u8 rxsize;
@@ -42,8 +39,7 @@ typedef struct
     /* 0x7 */ u8 dummy1;
 } __OSContRequesFormat;
 
-typedef struct
-{
+typedef struct {
     /* 0x0 */ u8 txsize;
     /* 0x1 */ u8 rxsize;
     /* 0x2 */ u8 cmd;
@@ -52,8 +48,7 @@ typedef struct
     /* 0x5 */ u8 status;
 } __OSContRequesFormatShort;
 
-typedef struct
-{
+typedef struct {
     /* 0x0 */ u8 dummy;
     /* 0x1 */ u8 txsize;
     /* 0x2 */ u8 rxsize;
@@ -67,75 +62,75 @@ typedef struct
 extern OSPifRam __osContPifRam;
 extern u8 __osMaxControllers;
 
-#define CONT_CMD_READ_BUTTON    1
+#define CONT_CMD_READ_BUTTON 1
 
 // Controller accessory addresses
 // https://github.com/joeldipops/TransferBoy/blob/master/docs/TransferPakReference.md
 
 // Accesory detection
-#define CONT_ADDR_DETECT    0x8000
+#define CONT_ADDR_DETECT 0x8000
 // Rumble
-#define CONT_ADDR_RUMBLE    0xC000
+#define CONT_ADDR_RUMBLE 0xC000
 // Controller Pak
 // Transfer Pak
-#define CONT_ADDR_GB_POWER  0x8000 // Same as the detection address, but semantically different
-#define CONT_ADDR_GB_BANK   0xA000
+#define CONT_ADDR_GB_POWER 0x8000 // Same as the detection address, but semantically different
+#define CONT_ADDR_GB_BANK 0xA000
 #define CONT_ADDR_GB_STATUS 0xB000
 
 // Addresses sent to controller accessories are in blocks, not bytes
 #define CONT_BLOCKS(x) ((x) / BLOCKSIZE)
 
 // Block addresses of the above
-#define CONT_BLOCK_DETECT    CONT_BLOCKS(CONT_ADDR_DETECT)
-#define CONT_BLOCK_RUMBLE    CONT_BLOCKS(CONT_ADDR_RUMBLE)
-#define CONT_BLOCK_GB_POWER  CONT_BLOCKS(CONT_ADDR_GB_POWER)
-#define CONT_BLOCK_GB_BANK   CONT_BLOCKS(CONT_ADDR_GB_BANK)
+#define CONT_BLOCK_DETECT CONT_BLOCKS(CONT_ADDR_DETECT)
+#define CONT_BLOCK_RUMBLE CONT_BLOCKS(CONT_ADDR_RUMBLE)
+#define CONT_BLOCK_GB_POWER CONT_BLOCKS(CONT_ADDR_GB_POWER)
+#define CONT_BLOCK_GB_BANK CONT_BLOCKS(CONT_ADDR_GB_BANK)
 #define CONT_BLOCK_GB_STATUS CONT_BLOCKS(CONT_ADDR_GB_STATUS)
 
 // Joybus commands
-//from: http://en64.shoutwiki.com/wiki/SI_Registers_Detailed#CONT_CMD_Usage
+// from: http://en64.shoutwiki.com/wiki/SI_Registers_Detailed#CONT_CMD_Usage
 #define CONT_CMD_REQUEST_STATUS 0
-#define CONT_CMD_READ_BUTTON    1
-#define CONT_CMD_READ_PAK       2
-#define CONT_CMD_WRITE_PAK      3
-#define CONT_CMD_READ36_VOICE   9
-#define CONT_CMD_WRITE20_VOICE  10
-#define CONT_CMD_READ2_VOICE    11
-#define CONT_CMD_WRITE4_VOICE   12
-#define CONT_CMD_SWRITE_VOICE   13
-#define CONT_CMD_CHANNEL_RESET  0xFD
-#define CONT_CMD_RESET          0xFF
-#define CONT_CMD_GCN_SHORTPOLL  0x40
+#define CONT_CMD_READ_BUTTON 1
+#define CONT_CMD_READ_PAK 2
+#define CONT_CMD_WRITE_PAK 3
+#define CONT_CMD_READ36_VOICE 9
+#define CONT_CMD_WRITE20_VOICE 10
+#define CONT_CMD_READ2_VOICE 11
+#define CONT_CMD_WRITE4_VOICE 12
+#define CONT_CMD_SWRITE_VOICE 13
+#define CONT_CMD_CHANNEL_RESET 0xFD
+#define CONT_CMD_RESET 0xFF
+#define CONT_CMD_GCN_SHORTPOLL 0x40
 
 // Bytes transmitted for each joybus command
 #define CONT_CMD_REQUEST_STATUS_TX 1
-#define CONT_CMD_READ_BUTTON_TX    1
-#define CONT_CMD_READ_PAK_TX       3
-#define CONT_CMD_WRITE_PAK_TX      35
-#define CONT_CMD_READ36_VOICE_TX   3
-#define CONT_CMD_WRITE20_VOICE_TX  23
-#define CONT_CMD_READ2_VOICE_TX    3
-#define CONT_CMD_WRITE4_VOICE_TX   7
-#define CONT_CMD_SWRITE_VOICE_TX   3
-#define CONT_CMD_RESET_TX          1
-#define CONT_CMD_GCN_SHORTPOLL_TX  3
+#define CONT_CMD_READ_BUTTON_TX 1
+#define CONT_CMD_READ_PAK_TX 3
+#define CONT_CMD_WRITE_PAK_TX 35
+#define CONT_CMD_READ36_VOICE_TX 3
+#define CONT_CMD_WRITE20_VOICE_TX 23
+#define CONT_CMD_READ2_VOICE_TX 3
+#define CONT_CMD_WRITE4_VOICE_TX 7
+#define CONT_CMD_SWRITE_VOICE_TX 3
+#define CONT_CMD_RESET_TX 1
+#define CONT_CMD_GCN_SHORTPOLL_TX 3
 
 // Bytes received for each joybus command
 #define CONT_CMD_REQUEST_STATUS_RX 3
-#define CONT_CMD_READ_BUTTON_RX    4
-#define CONT_CMD_READ_PAK_RX       33
-#define CONT_CMD_WRITE_PAK_RX      1
-#define CONT_CMD_READ36_VOICE_RX   37
-#define CONT_CMD_WRITE20_VOICE_RX  1
-#define CONT_CMD_READ2_VOICE_RX    3
-#define CONT_CMD_WRITE4_VOICE_RX   1
-#define CONT_CMD_SWRITE_VOICE_RX   1
-#define CONT_CMD_RESET_RX          3
-#define CONT_CMD_GCN_SHORTPOLL_RX  8
+#define CONT_CMD_READ_BUTTON_RX 4
+#define CONT_CMD_READ_PAK_RX 33
+#define CONT_CMD_WRITE_PAK_RX 1
+#define CONT_CMD_READ36_VOICE_RX 37
+#define CONT_CMD_WRITE20_VOICE_RX 1
+#define CONT_CMD_READ2_VOICE_RX 3
+#define CONT_CMD_WRITE4_VOICE_RX 1
+#define CONT_CMD_SWRITE_VOICE_RX 1
+#define CONT_CMD_RESET_RX 3
+#define CONT_CMD_GCN_SHORTPOLL_RX 8
 
 #define CONT_CMD_NOP 0xff
-#define CONT_CMD_END 0xfe //indicates end of a command
-#define CONT_CMD_EXE 1    //set pif ram status byte to this to do a command
+#define CONT_CMD_END 0xfe // indicates end of a command
+#define CONT_CMD_EXE 1    // set pif ram status byte to this to do a command
 
 void __osSiGetAccess(void);
 void __osSiRelAccess(void);
@@ -144,8 +139,7 @@ void __osSiRelAccess(void);
 // Gamecube additions //
 ////////////////////////
 
-typedef struct
-{
+typedef struct {
     /* 0x0 */ u8 dummy;
     /* 0x1 */ u8 txsize;
     /* 0x2 */ u8 rxsize;
@@ -163,8 +157,7 @@ typedef struct
 extern u8 __osContLastCmd;
 u8 __osGamecubeRumbleEnabled[MAXCONTROLLERS];
 
-typedef struct
-{
+typedef struct {
     s8 initialized;
     u8 stick_x;
     u8 stick_y;
@@ -194,7 +187,7 @@ static s32 controller_start_dma(s32 direction, void *buffer) {
     return result;
 }
 
-s32 osContStartReadDataEx(OSMesgQueue* mq) {
+s32 osContStartReadDataEx(OSMesgQueue *mq) {
     s32 ret = 0;
 
     __osSiGetAccess();
@@ -307,8 +300,8 @@ s32 osContReadDataExForCrash(OSMesgQueue *mq, s32 (*resetPending)(void)) {
 
 ControllerCenters gGamecubeControllerCenters[MAXCONTROLLERS] = { 0 };
 
-void osContGetReadDataEx(OSContPadEx* data) {
-    u8* ptr = (u8*)__osContPifRam.ramarray;
+void osContGetReadDataEx(OSContPadEx *data) {
+    u8 *ptr = (u8 *) __osContPifRam.ramarray;
     __OSContReadFormat readformat;
     __OSContGCNShortPollFormat readformatgcn;
     int i;
@@ -316,23 +309,27 @@ void osContGetReadDataEx(OSContPadEx* data) {
     for (i = 0; i < __osMaxControllers; i++, data++) {
         if ((gControllerStatuses[i].type & CONT_CONSOLE_MASK) == CONT_CONSOLE_GCN) {
             s32 stick_x, stick_y, c_stick_x, c_stick_y;
-            readformatgcn = *(__OSContGCNShortPollFormat*)ptr;
+            readformatgcn = *(__OSContGCNShortPollFormat *) ptr;
             data->errno = CHNL_ERR(readformatgcn);
             if (data->errno == 0) {
                 if (!gGamecubeControllerCenters[i].initialized) {
                     gGamecubeControllerCenters[i].initialized = TRUE;
-                    gGamecubeControllerCenters[i].stick_x   = readformatgcn.stick_x;
-                    gGamecubeControllerCenters[i].stick_y   = readformatgcn.stick_y;
+                    gGamecubeControllerCenters[i].stick_x = readformatgcn.stick_x;
+                    gGamecubeControllerCenters[i].stick_y = readformatgcn.stick_y;
                     gGamecubeControllerCenters[i].c_stick_x = readformatgcn.c_stick_x;
                     gGamecubeControllerCenters[i].c_stick_y = readformatgcn.c_stick_y;
                 }
 
-                stick_x = CLAMP_S8(((s32)readformatgcn.stick_x) - gGamecubeControllerCenters[i].stick_x);
-                stick_y = CLAMP_S8(((s32)readformatgcn.stick_y) - gGamecubeControllerCenters[i].stick_y);
+                stick_x =
+                    CLAMP_S8(((s32) readformatgcn.stick_x) - gGamecubeControllerCenters[i].stick_x);
+                stick_y =
+                    CLAMP_S8(((s32) readformatgcn.stick_y) - gGamecubeControllerCenters[i].stick_y);
                 data->stick_x = stick_x;
                 data->stick_y = stick_y;
-                c_stick_x = CLAMP_S8(((s32)readformatgcn.c_stick_x) - gGamecubeControllerCenters[i].c_stick_x);
-                c_stick_y = CLAMP_S8(((s32)readformatgcn.c_stick_y) - gGamecubeControllerCenters[i].c_stick_y);
+                c_stick_x =
+                    CLAMP_S8(((s32) readformatgcn.c_stick_x) - gGamecubeControllerCenters[i].c_stick_x);
+                c_stick_y =
+                    CLAMP_S8(((s32) readformatgcn.c_stick_y) - gGamecubeControllerCenters[i].c_stick_y);
                 data->c_stick_x = c_stick_x;
                 data->c_stick_y = c_stick_y;
                 data->button = __osTranslateGCNButtons(readformatgcn.button, c_stick_x, c_stick_y);
@@ -343,9 +340,9 @@ void osContGetReadDataEx(OSContPadEx* data) {
             }
             ptr += sizeof(__OSContGCNShortPollFormat);
         } else {
-            readformat = *(__OSContReadFormat*)ptr;
+            readformat = *(__OSContReadFormat *) ptr;
             data->errno = CHNL_ERR(readformat);
-            
+
             if (data->errno == 0) {
                 data->stick_x = readformat.stick_x;
                 data->stick_y = readformat.stick_y;
@@ -361,7 +358,7 @@ void osContGetReadDataEx(OSContPadEx* data) {
 }
 
 static void __osPackReadData(void) {
-    u8* ptr = (u8*)__osContPifRam.ramarray;
+    u8 *ptr = (u8 *) __osContPifRam.ramarray;
     __OSContReadFormat readformat;
     __OSContGCNShortPollFormat readformatgcn;
     int i;
@@ -392,14 +389,14 @@ static void __osPackReadData(void) {
     for (i = 0; i < __osMaxControllers; i++) {
         if ((gControllerStatuses[i].type & CONT_CONSOLE_MASK) == CONT_CONSOLE_GCN) {
             readformatgcn.rumble = __osGamecubeRumbleEnabled[i];
-            *(__OSContGCNShortPollFormat*)ptr = readformatgcn;
+            *(__OSContGCNShortPollFormat *) ptr = readformatgcn;
             ptr += sizeof(__OSContGCNShortPollFormat);
         } else {
-            *(__OSContReadFormat*)ptr = readformat;
+            *(__OSContReadFormat *) ptr = readformat;
             ptr += sizeof(__OSContReadFormat);
         }
     }
-    
+
     *ptr = CONT_CMD_END;
 }
 
@@ -476,8 +473,6 @@ extern u8 __osContLastCmd;
 extern u8 __osMaxControllers;
 extern u8 __osGamecubeRumbleEnabled[MAXCONTROLLERS];
 
-
-
 /////////////
 // motor.c //
 /////////////
@@ -486,7 +481,7 @@ extern u8 __osGamecubeRumbleEnabled[MAXCONTROLLERS];
  * 16-byte cache lines too, so DMA cannot corrupt adjacent CPU-owned state. */
 static OSPifRam __MotorDataBuf[MAXCONTROLLERS] ALIGNED16;
 
-#define READFORMAT(ptr) ((__OSContRamReadFormat*)(ptr))
+#define READFORMAT(ptr) ((__OSContRamReadFormat *) (ptr))
 
 // FALSE retains SI and outer rumble ownership for an unfinished motor DMA.
 s32 osMotorStopExForReset(OSPfs *pfs) {
@@ -534,10 +529,10 @@ s32 osMotorStopExForReset(OSPfs *pfs) {
     return TRUE;
 }
 
-s32 __osMotorAccessEx(OSPfs* pfs, s32 flag) {
+s32 __osMotorAccessEx(OSPfs *pfs, s32 flag) {
     int i;
     s32 ret = 0;
-    u8* ptr = (u8*)&__MotorDataBuf[pfs->channel];
+    u8 *ptr = (u8 *) &__MotorDataBuf[pfs->channel];
 
     if (!(pfs->status & PFS_MOTOR_INITIALIZED)) {
         return 5;
@@ -590,7 +585,7 @@ s32 __osMotorAccessEx(OSPfs* pfs, s32 flag) {
 #pragma GCC diagnostic push
 #pragma GCC diagnostic ignored "-Wimplicit-function-declaration"
 static void _MakeMotorData(int channel, OSPifRam *mdata) {
-    u8 *ptr = (u8 *)mdata->ramarray;
+    u8 *ptr = (u8 *) mdata->ramarray;
     __OSContRamReadFormat ramreadformat;
     int i;
 
@@ -599,8 +594,8 @@ static void _MakeMotorData(int channel, OSPifRam *mdata) {
     ramreadformat.rxsize = CONT_CMD_WRITE_PAK_RX;
     ramreadformat.cmd = CONT_CMD_WRITE_PAK;
     ramreadformat.addrh = CONT_BLOCK_RUMBLE >> 3;
-    ramreadformat.addrl = (u8)(__osContAddressCrc(CONT_BLOCK_RUMBLE) | (CONT_BLOCK_RUMBLE << 5));
-    
+    ramreadformat.addrl = (u8) (__osContAddressCrc(CONT_BLOCK_RUMBLE) | (CONT_BLOCK_RUMBLE << 5));
+
     if (channel != 0) {
         for (i = 0; i < channel; i++) {
             *ptr++ = CONT_CMD_REQUEST_STATUS;
@@ -612,8 +607,7 @@ static void _MakeMotorData(int channel, OSPifRam *mdata) {
     ptr[0] = CONT_CMD_END;
 }
 
-s32 osMotorInitEx(OSMesgQueue *mq, OSPfs *pfs, int channel)
-{
+s32 osMotorInitEx(OSMesgQueue *mq, OSPfs *pfs, int channel) {
     s32 ret;
     u8 temp[32];
 
@@ -624,7 +618,7 @@ s32 osMotorInitEx(OSMesgQueue *mq, OSPfs *pfs, int channel)
 
     if ((gControllerStatuses[pfs->channel].type & CONT_CONSOLE_MASK) == CONT_CONSOLE_N64) {
         ret = __osPfsSelectBank(pfs, 0xFE);
-        
+
         if (ret == PFS_ERR_NEW_PACK) {
             ret = __osPfsSelectBank(pfs, 0x80);
         }
@@ -651,7 +645,7 @@ s32 osMotorInitEx(OSMesgQueue *mq, OSPfs *pfs, int channel)
         if (ret == PFS_ERR_NEW_PACK) {
             ret = PFS_ERR_CONTRFAIL;
         }
-        
+
         if (ret != 0) {
             return ret;
         }
@@ -660,11 +654,11 @@ s32 osMotorInitEx(OSMesgQueue *mq, OSPfs *pfs, int channel)
         if (ret == PFS_ERR_NEW_PACK) {
             ret = PFS_ERR_CONTRFAIL;
         }
-        
+
         if (ret != 0) {
             return ret;
         }
-        
+
         if (temp[31] != 0x80) {
             return PFS_ERR_DEVICE;
         }

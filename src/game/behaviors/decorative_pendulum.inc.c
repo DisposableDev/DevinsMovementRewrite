@@ -5,6 +5,9 @@
  */
 
 void bhv_decorative_pendulum_init(void) {
+    if (gCastleClock.broken && !gCastleClock.blocked) {
+        castle_clock_open_case();
+    }
     o->oAngleVelRoll = 0x100;
 }
 
@@ -13,6 +16,10 @@ void bhv_decorative_pendulum_init(void) {
  * acceleration.
  */
 void bhv_decorative_pendulum_loop(void) {
+    if (gCastleClock.broken && !gCastleClock.blocked) {
+        o->oFaceAngleRoll = gCastleClock.pendulum;
+        return;
+    }
     if (o->oFaceAngleRoll > 0) {
         o->oAngleVelRoll -= 0x08;
     } else {
@@ -20,6 +27,7 @@ void bhv_decorative_pendulum_loop(void) {
     }
 
     o->oFaceAngleRoll += o->oAngleVelRoll;
+    gCastleClock.pendulum = o->oFaceAngleRoll;
 
     /**
      * This if-statement is true twice in the span of 5 frames when

@@ -332,7 +332,8 @@ const Gfx jrb_simpleflips_toad_us_dl_06007788[] = {
     gsDPSetCombineMode(G_CC_MODULATERGBFADE, G_CC_MODULATERGBFADE),
     gsDPSetTile(G_IM_FMT_RGBA, G_IM_SIZ_16b, 0, 0, G_TX_LOADTILE, 0, G_TX_WRAP | G_TX_NOMIRROR,
                 G_TX_NOMASK, G_TX_NOLOD, G_TX_WRAP | G_TX_NOMIRROR, G_TX_NOMASK, G_TX_NOLOD),
-    gsDPSetRenderMode(G_RM_CUSTOM_AA_ZB_XLU_SURF, G_RM_NOOP2),
+    // Keep alpha blending, with the same depth test as the opaque body parts.
+    gsDPSetRenderMode(((G_RM_CUSTOM_AA_ZB_XLU_SURF) & ~ZMODE_XLU) | ZMODE_OPA, G_RM_NOOP2),
     gsSPTexture(0xFFFF, 0xFFFF, 0, G_TX_RENDERTILE, G_ON),
     gsDPTileSync(),
     gsDPSetTile(G_IM_FMT_RGBA, G_IM_SIZ_16b, 8, 0, G_TX_RENDERTILE, 0, G_TX_CLAMP, 5, G_TX_NOLOD,
@@ -407,21 +408,12 @@ const Gfx jrb_simpleflips_toad_dl_06007960[] = {
     gsSPEndDisplayList(),
 };
 
-// 0x06007A48 - 0x06007A80
+// 0x06007A48
 const Gfx jrb_simpleflips_toad_dl_06007A48[] = {
     gsDPPipeSync(),
     gsDPSetCombineMode(G_CC_SHADEFADEA, G_CC_SHADEFADEA),
-    gsSPClearGeometryMode(G_CULL_BACK),
-    gsSPDisplayList(jrb_simpleflips_toad_dl_06007960),
-    gsDPPipeSync(),
+    // Use the same front faces throughout the fade.
     gsSPSetGeometryMode(G_CULL_BACK),
-    gsSPEndDisplayList(),
-};
-
-// 0x06007B00 - 0x06007B28
-const Gfx jrb_simpleflips_toad_us_dl_06007B00[] = {
-    gsDPPipeSync(),
-    gsDPSetCombineMode(G_CC_SHADEFADEA, G_CC_SHADEFADEA),
     gsSPDisplayList(jrb_simpleflips_toad_dl_06007960),
     gsDPPipeSync(),
     gsSPEndDisplayList(),

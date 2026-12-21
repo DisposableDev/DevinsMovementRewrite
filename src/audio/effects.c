@@ -23,7 +23,8 @@ void sequence_channel_process_sound(struct SequenceChannel *seqChannel, s32 reca
     s32 i;
 
     if (seqChannel->changes.as_bitfields.volume || recalculateVolume) {
-        channelVolume = seqChannel->volume * seqChannel->volumeScale * seqChannel->seqPlayer->appliedFadeVolume;
+        channelVolume =
+            seqChannel->volume * seqChannel->volumeScale * seqChannel->seqPlayer->appliedFadeVolume;
         if (seqChannel->seqPlayer->muted && (seqChannel->muteBehavior & MUTE_BEHAVIOR_SOFTEN) != 0) {
             channelVolume = seqChannel->seqPlayer->muteVolumeScale * channelVolume;
         }
@@ -48,7 +49,8 @@ void sequence_channel_process_sound(struct SequenceChannel *seqChannel, s32 reca
             if (layer->notePropertiesNeedInit) {
                 layer->noteFreqScale = layer->freqScale * seqChannel->freqScale;
                 layer->noteVelocity = layer->velocitySquare * seqChannel->appliedVolume;
-                layer->notePan = (seqChannel->pan + layer->pan * (0x80 - seqChannel->panChannelWeight)) >> 7;
+                layer->notePan =
+                    (seqChannel->pan + layer->pan * (0x80 - seqChannel->panChannelWeight)) >> 7;
                 layer->notePropertiesNeedInit = FALSE;
             } else {
                 if (seqChannel->changes.as_bitfields.freqScale) {
@@ -58,7 +60,8 @@ void sequence_channel_process_sound(struct SequenceChannel *seqChannel, s32 reca
                     layer->noteVelocity = layer->velocitySquare * seqChannel->appliedVolume;
                 }
                 if (seqChannel->changes.as_bitfields.pan) {
-                    layer->notePan = (seqChannel->pan + layer->pan * (0x80 - seqChannel->panChannelWeight)) >> 7;
+                    layer->notePan =
+                        (seqChannel->pan + layer->pan * (0x80 - seqChannel->panChannelWeight)) >> 7;
                 }
             }
         }
@@ -82,9 +85,9 @@ static void sequence_channel_process_sound(struct SequenceChannel *seqChannel) {
 #ifndef MUTE_MUSIC_PLAYERS
                     !gMuteMusicPlayers ||
 #endif
-                    seqChannel->seqPlayer == &gSequencePlayers[SEQ_PLAYER_SFX]
-                ) {
-                    channelVolume = seqChannel->volume * seqChannel->volumeScale * seqChannel->seqPlayer->fadeVolume;
+                    seqChannel->seqPlayer == &gSequencePlayers[SEQ_PLAYER_SFX]) {
+                    channelVolume = seqChannel->volume * seqChannel->volumeScale
+                                    * seqChannel->seqPlayer->fadeVolume;
                     if (seqChannel->seqPlayer != &gSequencePlayers[SEQ_PLAYER_SFX]) {
                         channelVolume *= gPauseMusicVolumeScale;
                     }
@@ -154,8 +157,8 @@ void sequence_player_process_sound(struct SequencePlayer *seqPlayer) {
     if (seqPlayer != &gSequencePlayers[SEQ_PLAYER_SFX]) {
         seqPlayer->recalculateVolume = TRUE;
     } else {
-        f32 sfx = game_options_effects_gain(FALSE);
-        f32 voice = game_options_effects_gain(TRUE);
+        f32 sfx = game_options_effects_gain();
+        f32 voice = game_options_mario_voice_gain();
         f32 health = game_options_health_warning_gain();
         if (sfx != sOptionsSfxGain || voice != sOptionsVoiceGain || health != sOptionsHealthGain) {
             seqPlayer->recalculateVolume = TRUE;
@@ -240,9 +243,10 @@ f32 get_vibrato_freq_scale(struct VibratoState *vib) {
         return 1;
     }
 
-    // This needs to be set locally because changing the original value to 0 overrides the whole channel,
-    // effectively negating the ability to disable vibrato and bypass this function in the first place.
-    // This function isn't huge but it otherwise would get called many thousands of times per second.
+    // This needs to be set locally because changing the original value to 0 overrides the whole
+    // channel, effectively negating the ability to disable vibrato and bypass this function in the
+    // first place. This function isn't huge but it otherwise would get called many thousands of times
+    // per second.
     vibratoExtentTarget = vib->seqChannel->vibratoExtentTarget;
     if (vibratoExtentTarget >= VIBRATO_DISABLED_VALUE) {
         vibratoExtentTarget = 0;
@@ -252,8 +256,7 @@ f32 get_vibrato_freq_scale(struct VibratoState *vib) {
         if (vib->extentChangeTimer == 1) {
             vib->extent = vibratoExtentTarget;
         } else {
-            vib->extent +=
-                (vibratoExtentTarget - vib->extent) / (s32) vib->extentChangeTimer;
+            vib->extent += (vibratoExtentTarget - vib->extent) / (s32) vib->extentChangeTimer;
         }
 
         vib->extentChangeTimer--;
@@ -267,7 +270,8 @@ f32 get_vibrato_freq_scale(struct VibratoState *vib) {
         if (vib->rateChangeTimer == 1) {
             vib->rate = (s32) vib->seqChannel->vibratoRateTarget;
         } else {
-            vib->rate += ((s32) vib->seqChannel->vibratoRateTarget - vib->rate) / (s32) vib->rateChangeTimer;
+            vib->rate +=
+                ((s32) vib->seqChannel->vibratoRateTarget - vib->rate) / (s32) vib->rateChangeTimer;
         }
 
         vib->rateChangeTimer--;
@@ -323,7 +327,7 @@ void note_vibrato_init(struct Note *note) {
     }
 
     if (!(note->parentLayer->seqChannel->vibratoExtentStart == 0
-        && note->parentLayer->seqChannel->vibratoExtentTarget >= VIBRATO_DISABLED_VALUE)) {
+          && note->parentLayer->seqChannel->vibratoExtentTarget >= VIBRATO_DISABLED_VALUE)) {
         vib->activeFlags |= VIBMODE_VIBRATO;
     } else {
         return;
@@ -404,7 +408,9 @@ s32 adsr_update(struct Note *note) {
             return 0;
 
         case ADSR_STATE_INITIAL:
+#if defined(VERSION_JP) || defined(VERSION_US)
             isInit = TRUE;
+#endif
             // fallthrough
 
         case ADSR_STATE_RESTART:
@@ -421,12 +427,12 @@ s32 adsr_update(struct Note *note) {
         case ADSR_STATE_START_LOOP:
             adsr->envIndex = 0;
 #if defined(VERSION_JP) || defined(VERSION_US)
-            adsr->currentHiRes = (adsr->current << 0x10);
+            adsr->currentHiRes = adsr->current * 0x10000;
 #endif
             adsr->state = ADSR_STATE_LOOP;
 #ifdef VERSION_SH
-            // fallthrough
-            restart:
+        // fallthrough
+        restart:
 #endif
             // fallthrough
 
@@ -454,27 +460,28 @@ s32 adsr_update(struct Note *note) {
 #if defined(VERSION_EU) || defined(VERSION_SH)
                     if (adsr->delay >= 4) {
                         adsr->delay = adsr->delay * gAudioBufferParameters.updatesPerFrame
- #ifdef VERSION_SH
-                        / gAudioBufferParameters.presetUnk4
- #endif
-                        / 4;
+#ifdef VERSION_SH
+                                      / gAudioBufferParameters.presetUnk4
+#endif
+                                      / 4;
                     }
- #ifdef VERSION_SH
+#ifdef VERSION_SH
                     if (adsr->delay == 0) {
                         adsr->delay = 1;
                     }
- #endif
+#endif
                     adsr->target = (f32) BSWAP16(adsr->envelope[adsr->envIndex].arg) / 32767.0f;
                     adsr->target = adsr->target * adsr->target;
                     adsr->velocity = (adsr->target - adsr->current) / adsr->delay;
-#else // !(VERSION_EU || VERSION_SH)
+#else  // !(VERSION_EU || VERSION_SH)
                     if (adsr->delay <= 0) {
                         adsr->delay = 1;
                         note->initFullVelocity = isInit;
                     }
 
                     adsr->target = BSWAP16(adsr->envelope[adsr->envIndex].arg);
-                    adsr->velocity = ((adsr->target - adsr->current) << 0x10) / adsr->delay;
+                    // Envelope levels are 0..32767, so either direction fits signed Q16.16.
+                    adsr->velocity = ((adsr->target - adsr->current) * 0x10000) / adsr->delay;
 #endif // !(VERSION_EU || VERSION_SH)
                     adsr->state = ADSR_STATE_FADE;
                     adsr->envIndex++;

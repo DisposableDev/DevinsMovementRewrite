@@ -10,9 +10,8 @@
  * SET YOUR FONT NAME HERE
  */
 #ifndef FONTNAME
-    #define FONTNAME impact
+#define FONTNAME impact
 #endif
-
 
 /***********
  * Helpful defines to change
@@ -31,8 +30,11 @@
 #define STR(x) #x
 #define STR2(x) STR(x)
 
+// Stringification turns spaces around slashes into part of the include path.
+// clang-format off
 #define __headername(hd) fonts/hd.h
 #define __fontinclude(f) src/s2d_engine/fonts/f.c
+// clang-format on
 
 #define _FONT_HEADER STR2(__headername(FONTNAME))
 #define FONT_C_FILE STR2(__fontinclude(FONTNAME))
@@ -40,9 +42,9 @@
 #include _FONT_HEADER
 
 // get your font symbols defined here
-#define s2d_font          GLUE2(FONTNAME, _obj)
-#define s2d_dropshadow    GLUE2(FONTNAME, _obj_dropshadow)
-#define s2d_tex           GLUE2(FONTNAME, _tex)
+#define s2d_font GLUE2(FONTNAME, _obj)
+#define s2d_dropshadow GLUE2(FONTNAME, _obj_dropshadow)
+#define s2d_tex GLUE2(FONTNAME, _tex)
 #define s2d_kerning_table GLUE2(FONTNAME, _kerning_table)
 
 extern char s2d_kerning_table[];
@@ -77,7 +79,6 @@ extern u32 s2d_timer;
 // The equivalent vsprintf in your game (defaults to libultra _Printf)
 #define vsprintf(dst, str, fmt, args) _Printf(proutSprintf, dst, fmt, args)
 extern char *proutSprintf(char *dst, const char *src, size_t count);
-
 
 // tab glyph width and height
 #define TAB_WIDTH_H TEX_WIDTH * 2

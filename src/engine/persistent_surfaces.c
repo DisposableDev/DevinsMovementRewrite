@@ -4,9 +4,11 @@
 #include "persistent_surfaces.h"
 
 #if (PERSISTENT_DYNAMIC_SURFACES || DORRIE_STATIONARY_SURFACES || JRB_STATIONARY_SURFACES              \
-     || BOWSER_STATIONARY_SURFACES)                                                                    \
+     || BOWSER_STATIONARY_SURFACES || WDW_STATIONARY_SURFACES || COMPACT_PLATFORM_SURFACES)            \
     && defined(ALL_SURFACES_HAVE_FORCE)
 #include "math_util.h"
+#include "game/memory.h"
+#include "level_table.h"
 #include "surface_load.h"
 #include "surface_terrains.h"
 
@@ -14,12 +16,16 @@
 #ifndef PERSISTENT_SURFACE_SLOT_BYTES
 #define PERSISTENT_SURFACE_SLOT_BYTES 0x4000
 #endif
-#define MESH_BYTES PERSISTENT_SURFACE_SLOT_BYTES
+// Eight vertices, twelve triangles and up to four grid cells per triangle.
+#define COMPACT_MESH_BYTES 0x800
+#define MESH_STORAGE_ALIGNMENT 8
 #define MAX_MESH_VERTICES 200
 #define MAX_MESH_TRIANGLES 256
 #define MIN_MESH_TRIANGLES 96
 #define MAX_MESH_CELLS 64
 #define CELL_HASH_SIZE (MAX_MESH_CELLS * 2)
+#define MESH_CELL_REFERENCE_SPARE 2
+#define MESH_CELL_REFERENCE_GROWTH 4
 
 struct MeshTriangle {
     u16 vertex[3];
@@ -54,31 +60,127 @@ struct PersistentSurfaces {
     u16 referenceCount;
     u16 referenceUsed;
     u16 referenceCapacity;
+    u16 liveFaces;
+    RoomData room;
     s16 cellHash[CELL_HASH_SIZE];
     u8 geometryReady;
     u8 membershipReady;
-    union {
-        u64 alignment;
-        u8 bytes[MESH_BYTES];
-    } storage;
+    u8 *storage;
 };
 
-static struct PersistentSurfaces sMeshes[MESH_SLOTS];
+static struct PersistentSurfaces *sMeshes;
+static u32 sMeshSlotCount;
+static u32 sMeshBytes;
 static u32 sFrame = 1;
+static s32 sJrbAreaStorage;
+static s32 sAreaAllocationAttempted;
+static s32 sCompactAreaStorage;
+
+#if COMPACT_PLATFORM_SURFACES
+// Leave room for the pause snapshot and display-list scratch in 4 MiB areas.
+#define COMPACT_POOL_RESERVE (SCREEN_WIDTH * SCREEN_HEIGHT * sizeof(u16) + 0x8000)
+#define BOX_GROUP (2 + 8 * 3)
+#define BOX_END (BOX_GROUP + 2 + 12 * 4)
+static struct CompactPlatform {
+    struct Object *object;
+    const TerrainData *data;
+    u32 frame;
+    Mat4 transform;
+    TerrainData source[BOX_END];
+} *sPlatform;
+#endif
 
 #if DORRIE_STATIONARY_SURFACES
-static struct {
+static struct DorrieCollisionPose {
     struct Object *object;
     const TerrainData *data;
     Mat4 transform;
     Vec3f scale;
-} sDorriePose;
+} *sDorriePose;
 #endif
+
+void persistent_surfaces_release_level(void) {
+    sMeshes = NULL;
+    sMeshSlotCount = 0;
+    sJrbAreaStorage = FALSE;
+    sCompactAreaStorage = FALSE;
+#if COMPACT_PLATFORM_SURFACES
+    sPlatform = NULL;
+#endif
+    sAreaAllocationAttempted = FALSE;
+#if DORRIE_STATIONARY_SURFACES
+    sDorriePose = NULL;
+#endif
+}
+
+static void allocate_mesh_slots(u32 slotCount, u32 meshBytes, u32 poseBytes) {
+    // Place the aligned storage blocks first, then their headers and optional pose.
+    u32 bytes = slotCount * (meshBytes + sizeof(*sMeshes)) + poseBytes;
+    u8 *storage = main_pool_alloc(bytes, MEMORY_POOL_LEFT);
+    if (storage == NULL) {
+        return;
+    }
+    memset(storage, 0, bytes);
+    sMeshes = (struct PersistentSurfaces *) (storage + slotCount * meshBytes);
+    for (u32 i = 0; i < slotCount; i++) {
+        sMeshes[i].storage = storage + i * meshBytes;
+    }
+    sMeshBytes = meshBytes;
+    sMeshSlotCount = slotCount;
+#if COMPACT_PLATFORM_SURFACES
+    if (sCompactAreaStorage) {
+        sPlatform = (struct CompactPlatform *) (sMeshes + slotCount);
+        return;
+    }
+#endif
+#if DORRIE_STATIONARY_SURFACES
+    if (poseBytes != 0) {
+        sDorriePose = (struct DorrieCollisionPose *) (sMeshes + slotCount);
+    }
+#endif
+}
+
+void persistent_surfaces_prepare_level(s32 level) {
+    u32 slotCount = 0;
+    u32 poseBytes = 0;
+    // The fixed first-star ship meshes are absent from the raised-ship acts.
+    // Their lazy storage belongs to the current area checkpoint.
+    sJrbAreaStorage = !PERSISTENT_DYNAMIC_SURFACES && JRB_STATIONARY_SURFACES && level == LEVEL_JRB;
+    sAreaAllocationAttempted = FALSE;
+    if (PERSISTENT_DYNAMIC_SURFACES || (BOWSER_STATIONARY_SURFACES && level == LEVEL_BOWSER_3)) {
+        slotCount = MESH_SLOTS;
+    }
+#if DORRIE_STATIONARY_SURFACES
+    if (level == LEVEL_HMC) {
+        slotCount = MESH_SLOTS;
+        poseBytes = sizeof(*sDorriePose);
+    }
+#endif
+    sCompactAreaStorage = FALSE;
+    if (slotCount != 0) {
+        allocate_mesh_slots(slotCount, PERSISTENT_SURFACE_SLOT_BYTES, poseBytes);
+    } else if (WDW_STATIONARY_SURFACES && level == LEVEL_WDW) {
+        allocate_mesh_slots(1, COMPACT_MESH_BYTES, 0);
+    } else if (!sJrbAreaStorage) {
+        sCompactAreaStorage = COMPACT_PLATFORM_SURFACES;
+    }
+}
+
+void persistent_surfaces_release_area(void) {
+    if (sJrbAreaStorage || sCompactAreaStorage) {
+#if COMPACT_PLATFORM_SURFACES
+        sPlatform = NULL;
+#endif
+        sMeshes = NULL;
+        sMeshSlotCount = 0;
+        sAreaAllocationAttempted = FALSE;
+    }
+}
 
 void persistent_surfaces_begin_frame(void) {
     if (++sFrame == 0) {
         // No old lists remain reachable at this point, including on counter wrap.
-        for (u32 i = 0; i < MESH_SLOTS; i++) {
+        for (u32 i = 0; i < sMeshSlotCount; i++) {
             sMeshes[i].publishedFrame = 0;
         }
         sFrame = 1;
@@ -86,41 +188,60 @@ void persistent_surfaces_begin_frame(void) {
 }
 
 void persistent_surfaces_reset(void) {
+#if COMPACT_PLATFORM_SURFACES
+    if (sPlatform != NULL) {
+        sPlatform->object = NULL;
+    }
+#endif
     // Area/object teardown may precede the next grid clear. Retire ownership now;
     // already published storage becomes reusable only after that clear.
-    for (u32 i = 0; i < MESH_SLOTS; i++) {
+    for (u32 i = 0; i < sMeshSlotCount; i++) {
         sMeshes[i].object = NULL;
     }
 #if DORRIE_STATIONARY_SURFACES
-    sDorriePose.object = NULL;
+    if (sDorriePose != NULL) {
+        sDorriePose->object = NULL;
+    }
 #endif
 }
 
 void persistent_surfaces_forget(struct Object *object) {
-    for (u32 i = 0; i < MESH_SLOTS; i++) {
+#if COMPACT_PLATFORM_SURFACES
+    if (sPlatform != NULL && sPlatform->object == object) {
+        sPlatform->object = NULL;
+    }
+#endif
+    for (u32 i = 0; i < sMeshSlotCount; i++) {
         if (sMeshes[i].object == object) {
             // Published nodes must survive until the next clear, even after deletion.
             sMeshes[i].object = NULL;
         }
     }
 #if DORRIE_STATIONARY_SURFACES
-    if (sDorriePose.object == object) {
-        sDorriePose.object = NULL;
+    if (sDorriePose != NULL && sDorriePose->object == object) {
+        sDorriePose->object = NULL;
     }
 #endif
 }
 
 u32 persistent_surfaces_reserved_bytes(void) {
-    u32 bytes = sizeof(sMeshes);
+    u32 bytes = sMeshSlotCount * (sMeshBytes + sizeof(*sMeshes));
+#if COMPACT_PLATFORM_SURFACES
+    if (sPlatform != NULL) {
+        bytes += sizeof(*sPlatform);
+    }
+#endif
 #if DORRIE_STATIONARY_SURFACES
-    bytes += sizeof(sDorriePose);
+    if (sDorriePose != NULL) {
+        bytes += sizeof(*sDorriePose);
+    }
 #endif
     return bytes;
 }
 
 u32 persistent_surfaces_used_bytes(void) {
     u32 bytes = 0;
-    for (u32 i = 0; i < MESH_SLOTS; i++) {
+    for (u32 i = 0; i < sMeshSlotCount; i++) {
         if (sMeshes[i].object != NULL || sMeshes[i].publishedFrame == sFrame) {
             bytes += sMeshes[i].usedBytes;
         }
@@ -130,19 +251,19 @@ u32 persistent_surfaces_used_bytes(void) {
 
 u32 persistent_surfaces_published_meshes(void) {
     u32 meshes = 0;
-    for (u32 i = 0; i < MESH_SLOTS; i++) {
+    for (u32 i = 0; i < sMeshSlotCount; i++) {
         meshes += sMeshes[i].publishedFrame == sFrame;
     }
     return meshes;
 }
 
 static void *mesh_storage(struct PersistentSurfaces *mesh, u32 *offset, u32 bytes) {
-    u32 start = (*offset + 7) & ~7u;
-    if (start > MESH_BYTES || bytes > MESH_BYTES - start) {
+    u32 start = (*offset + MESH_STORAGE_ALIGNMENT - 1) & ~(MESH_STORAGE_ALIGNMENT - 1u);
+    if (start > sMeshBytes || bytes > sMeshBytes - start) {
         return NULL;
     }
     *offset = start + bytes;
-    return mesh->storage.bytes + start;
+    return mesh->storage + start;
 }
 
 static s32 decode_mesh(struct PersistentSurfaces *mesh, struct Object *object, const TerrainData *data,
@@ -174,11 +295,16 @@ static s32 decode_mesh(struct PersistentSurfaces *mesh, struct Object *object, c
     mesh->triangles = mesh_storage(mesh, &offset, triangles * sizeof(struct MeshTriangle));
     mesh->surfaces = mesh_storage(mesh, &offset, triangles * sizeof(struct Surface));
     mesh->cells = mesh_storage(mesh, &offset, MAX_MESH_CELLS * sizeof(struct MeshCell));
-    if (mesh->cells == NULL || mesh->surfaces == NULL) {
+    if (mesh->localVertices == NULL || mesh->worldVertices == NULL || mesh->triangles == NULL
+        || mesh->surfaces == NULL || mesh->cells == NULL) {
         return FALSE;
     }
-    offset = (offset + 7) & ~7u;
-    u32 capacity = (MESH_BYTES - offset - 8) / (sizeof(u16) + sizeof(struct SurfaceNode));
+    offset = (offset + MESH_STORAGE_ALIGNMENT - 1) & ~(MESH_STORAGE_ALIGNMENT - 1u);
+    if (offset + MESH_STORAGE_ALIGNMENT > sMeshBytes) {
+        return FALSE;
+    }
+    u32 capacity =
+        (sMeshBytes - offset - MESH_STORAGE_ALIGNMENT) / (sizeof(u16) + sizeof(struct SurfaceNode));
     if (capacity < triangles) {
         return FALSE;
     }
@@ -191,6 +317,7 @@ static s32 decode_mesh(struct PersistentSurfaces *mesh, struct Object *object, c
     memcpy(mesh->localVertices, data + 2, vertices * sizeof(Vec3t));
     memset(mesh->triangles, 0, triangles * sizeof(struct MeshTriangle));
     cursor = groups;
+    s32 keepLocalWalls = surface_preserves_local_walls(object);
     u32 triangle = 0;
     while (*cursor != TERRAIN_LOAD_CONTINUE) {
         TerrainData type = *cursor++;
@@ -207,6 +334,9 @@ static s32 decode_mesh(struct PersistentSurfaces *mesh, struct Object *object, c
             surface->type = type;
             surface->force = cursor[3];
             surface->flags = surf_has_no_cam_collision(type) | SURFACE_FLAG_DYNAMIC;
+            if (keepLocalWalls) {
+                surface->flags |= surface_local_wall_flag(data + 2, cursor);
+            }
             surface->object = object;
         }
     }
@@ -271,6 +401,8 @@ static s32 update_surface(struct PersistentSurfaces *mesh, u32 index) {
     u8 partition;
     if (SURFACE_IS_NEW_WATER(surface->type)) {
         partition = SPATIAL_PARTITION_WATER;
+    } else if (surface->flags & SURFACE_FLAG_KEEP_LOCAL_WALL) {
+        partition = SPATIAL_PARTITION_WALLS;
     } else if (normal[1] > NORMAL_FLOOR_THRESHOLD) {
         partition = SPATIAL_PARTITION_FLOORS;
     } else if (normal[1] < NORMAL_CEIL_THRESHOLD) {
@@ -288,9 +420,9 @@ static s32 update_surface(struct PersistentSurfaces *mesh, u32 index) {
     return changed;
 }
 
-static void update_geometry(struct PersistentSurfaces *mesh, Mat4 transform) {
+static s32 update_geometry(struct PersistentSurfaces *mesh, Mat4 transform) {
     if (mesh->geometryReady && memcmp(mesh->transform, transform, sizeof(Mat4)) == 0) {
-        return;
+        return FALSE;
     }
     for (u32 i = 0; i < mesh->vertexCount; i++) {
         Vec3f local;
@@ -310,6 +442,7 @@ static void update_geometry(struct PersistentSurfaces *mesh, Mat4 transform) {
     }
     memcpy(mesh->transform, transform, sizeof(Mat4));
     mesh->geometryReady = TRUE;
+    return TRUE;
 }
 
 static u32 find_mesh_cell(struct PersistentSurfaces *mesh, u16 key) {
@@ -372,7 +505,8 @@ static s32 change_membership(struct PersistentSurfaces *mesh, u16 face,
                     }
                 } else {
                     if (cell->count == cell->capacity) {
-                        u32 capacity = cell->count + 4;
+                        // Replaced chunks remain reserved until a bounded membership rebuild.
+                        u32 capacity = cell->count + MESH_CELL_REFERENCE_GROWTH;
                         if (capacity + mesh->referenceUsed > mesh->referenceCapacity) {
                             return FALSE;
                         }
@@ -432,7 +566,10 @@ static s32 rebuild_membership(struct PersistentSurfaces *mesh) {
             }
         }
         if (pass == 0) {
-            u32 spare = mesh->referenceCount + mesh->cellCount * 2 <= mesh->referenceCapacity ? 2 : 0;
+            u32 spare = mesh->referenceCount + mesh->cellCount * MESH_CELL_REFERENCE_SPARE
+                                <= mesh->referenceCapacity
+                            ? MESH_CELL_REFERENCE_SPARE
+                            : 0;
             u32 first = 0;
             for (u32 i = 0; i < mesh->cellCount; i++) {
                 mesh->cells[i].first = first;
@@ -474,7 +611,7 @@ static void sort_mesh_cell(struct PersistentSurfaces *mesh, struct MeshCell *cel
 static s32 publish_mesh(struct Object *object, const TerrainData *data, Mat4 transform, RoomData room,
                         s32 smallMesh) {
     struct PersistentSurfaces *mesh = NULL;
-    for (u32 i = 0; i < MESH_SLOTS; i++) {
+    for (u32 i = 0; i < sMeshSlotCount; i++) {
         if (sMeshes[i].object == object) {
             mesh = &sMeshes[i];
             break;
@@ -485,8 +622,10 @@ static s32 publish_mesh(struct Object *object, const TerrainData *data, Mat4 tra
         return FALSE;
     }
     if (mesh == NULL) {
-        for (u32 i = 0; i < MESH_SLOTS; i++) {
-            if (sMeshes[i].object == NULL && sMeshes[i].publishedFrame != sFrame) {
+        for (u32 i = 0; i < sMeshSlotCount; i++) {
+            // A single compact slot can change owners only after the old grid is cleared.
+            if ((sMeshSlotCount == 1 || sMeshes[i].object == NULL)
+                && sMeshes[i].publishedFrame != sFrame) {
                 mesh = &sMeshes[i];
                 break;
             }
@@ -501,14 +640,18 @@ static s32 publish_mesh(struct Object *object, const TerrainData *data, Mat4 tra
             return FALSE;
         }
     }
-    update_geometry(mesh, transform);
-    if (!mesh->membershipReady && !rebuild_membership(mesh)) {
+    s32 geometryChanged = update_geometry(mesh, transform);
+    s32 rebuilt = !mesh->membershipReady;
+    if (rebuilt && !rebuild_membership(mesh)) {
         return FALSE;
     }
-    u32 surfaces = 0;
-    for (u32 i = 0; i < mesh->triangleCount; i++) {
-        mesh->surfaces[i].room = room;
-        surfaces += mesh->triangles[i].valid;
+    if (geometryChanged || rebuilt || mesh->room != room) {
+        mesh->room = room;
+        mesh->liveFaces = 0;
+        for (u32 i = 0; i < mesh->triangleCount; i++) {
+            mesh->surfaces[i].room = room;
+            mesh->liveFaces += mesh->triangles[i].valid;
+        }
     }
     mesh->publishedFrame = sFrame;
     for (u32 i = 0; i < mesh->cellCount; i++) {
@@ -516,16 +659,21 @@ static s32 publish_mesh(struct Object *object, const TerrainData *data, Mat4 tra
         if (cell->count == 0) {
             continue;
         }
-        sort_mesh_cell(mesh, cell);
+        if (geometryChanged || rebuilt) {
+            sort_mesh_cell(mesh, cell);
+            for (u32 j = cell->first; j < cell->first + cell->count; j++) {
+                mesh->nodes[j].surface = &mesh->surfaces[mesh->references[j]];
+            }
+        }
+        // Grid merge can splice other objects into last frame's links.
         for (u32 j = cell->first; j < cell->first + cell->count; j++) {
-            mesh->nodes[j].surface = &mesh->surfaces[mesh->references[j]];
             mesh->nodes[j].next = j + 1 < cell->first + cell->count ? &mesh->nodes[j + 1] : NULL;
         }
         u32 position = cell->key / NUM_SPATIAL_PARTITIONS;
         publish_dynamic_surface_cell(position % NUM_CELLS, position / NUM_CELLS,
                                      cell->key % NUM_SPATIAL_PARTITIONS, &mesh->nodes[cell->first]);
     }
-    record_persistent_surface_counts(surfaces, mesh->referenceCount);
+    record_persistent_surface_counts(mesh->liveFaces, mesh->referenceCount);
     return TRUE;
 }
 
@@ -537,6 +685,68 @@ s32 persistent_surfaces_publish(struct Object *object, const TerrainData *data, 
 #if JRB_STATIONARY_SURFACES
 s32 persistent_surfaces_publish_jrb_ship(struct Object *object, const TerrainData *data, Mat4 transform,
                                          Vec3f scale) {
+    if (sJrbAreaStorage && !sAreaAllocationAttempted) {
+        sAreaAllocationAttempted = TRUE;
+        allocate_mesh_slots(MESH_SLOTS, PERSISTENT_SURFACE_SLOT_BYTES, 0);
+    }
+    Mat4 scaled;
+    mtxf_scale_vec3f(scaled, transform, scale);
+    return publish_mesh(object, data, scaled, 0, TRUE);
+}
+#endif
+
+#if COMPACT_PLATFORM_SURFACES
+s32 persistent_surfaces_publish_box(struct Object *object, const TerrainData *data, Mat4 transform,
+                                    Vec3f scale) {
+    if (!sCompactAreaStorage || data[0] != TERRAIN_LOAD_VERTICES || data[1] != 8
+        || data[BOX_GROUP] == TERRAIN_LOAD_CONTINUE || data[BOX_GROUP + 1] != 12
+        || data[BOX_END] != TERRAIN_LOAD_CONTINUE || surface_preserves_local_walls(object)) {
+        return FALSE;
+    }
+    if (!sAreaAllocationAttempted) {
+        sAreaAllocationAttempted = TRUE;
+        u32 bytes = COMPACT_MESH_BYTES + sizeof(*sMeshes) + sizeof(*sPlatform);
+        if (main_pool_available() >= COMPACT_POOL_RESERVE + bytes + 16) {
+            allocate_mesh_slots(1, COMPACT_MESH_BYTES, sizeof(*sPlatform));
+        }
+    }
+    if (sPlatform == NULL || sMeshes->publishedFrame == sFrame) {
+        return FALSE;
+    }
+
+    // Observe one candidate across consecutive grid clears. A moving candidate
+    // yields its slot to the next box instead of rebuilding the cache in motion.
+    // Keep last frame's candidate until its turn, even if another box moves first.
+    // If it disappears for a full frame, any box may take over on the next clear.
+    if (sPlatform->object != NULL
+        && (sPlatform->frame == sFrame
+            || (sPlatform->frame + 1 == sFrame && sPlatform->object != object))) {
+        return FALSE;
+    }
+    Mat4 scaled;
+    mtxf_scale_vec3f(scaled, transform, scale);
+    if (sPlatform->object != object || sPlatform->frame + 1 != sFrame || sPlatform->data != data) {
+        sPlatform->object = object;
+        sPlatform->data = data;
+        sPlatform->frame = sFrame;
+        memcpy(sPlatform->transform, scaled, sizeof(Mat4));
+        memcpy(sPlatform->source, data, sizeof(sPlatform->source));
+        sMeshes->object = NULL;
+        return FALSE;
+    }
+    if (memcmp(sPlatform->transform, scaled, sizeof(Mat4)) != 0
+        || memcmp(sPlatform->source, data, sizeof(sPlatform->source)) != 0) {
+        sPlatform->object = NULL;
+        return FALSE;
+    }
+    sPlatform->frame = sFrame;
+    return publish_mesh(object, data, scaled, 0, TRUE);
+}
+#endif
+
+#if WDW_STATIONARY_SURFACES
+s32 persistent_surfaces_publish_wdw_platform(struct Object *object, const TerrainData *data,
+                                             Mat4 transform, Vec3f scale) {
     Mat4 scaled;
     mtxf_scale_vec3f(scaled, transform, scale);
     return publish_mesh(object, data, scaled, 0, TRUE);
@@ -555,19 +765,22 @@ s32 persistent_surfaces_publish_bowser_platform(struct Object *object, const Ter
 #if DORRIE_STATIONARY_SURFACES
 s32 persistent_surfaces_publish_dorrie(struct Object *object, const TerrainData *data, Mat4 transform,
                                        Vec3f scale) {
+    if (sDorriePose == NULL) {
+        return FALSE;
+    }
     // Forward speed alone misses bobbing, scale changes and head-mesh switches.
-    if (sDorriePose.object == object && sDorriePose.data == data
-        && memcmp(sDorriePose.transform, transform, sizeof(Mat4)) == 0
-        && memcmp(sDorriePose.scale, scale, sizeof(Vec3f)) == 0) {
+    if (sDorriePose->object == object && sDorriePose->data == data
+        && memcmp(sDorriePose->transform, transform, sizeof(Mat4)) == 0
+        && memcmp(sDorriePose->scale, scale, sizeof(Vec3f)) == 0) {
         Mat4 scaled;
         mtxf_scale_vec3f(scaled, transform, scale);
         return persistent_surfaces_publish(object, data, scaled, 0);
     }
 
-    sDorriePose.object = object;
-    sDorriePose.data = data;
-    memcpy(sDorriePose.transform, transform, sizeof(Mat4));
-    memcpy(sDorriePose.scale, scale, sizeof(Vec3f));
+    sDorriePose->object = object;
+    sDorriePose->data = data;
+    memcpy(sDorriePose->transform, transform, sizeof(Mat4));
+    memcpy(sDorriePose->scale, scale, sizeof(Vec3f));
     return FALSE;
 }
 #endif

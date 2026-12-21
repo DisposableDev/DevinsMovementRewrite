@@ -67,8 +67,7 @@ static void original_bowser_bounce_effects(s32 *timer) {
 }
 
 static void original_bowser_bitdw_actions(void) {
-    // Generate random float
-    f32 rand = random_float();
+    u32 rand = rng_bounded(RNG_BOSS, 100);
     // Set attacks when Bowser Reacts
     if (!o->oBowserIsReacting) {
         if (o->oBowserStatus & BOWSER_STATUS_ANGLE_MARIO) {
@@ -87,7 +86,7 @@ static void original_bowser_bitdw_actions(void) {
         // Set starting Bowser level actions, randomly he can also start
         // dancing after the introduction
         if (!gCurrDemoInput) { // demo check because entry exits post JP
-            if (rand < 0.1f) {
+            if (rand < 10) {
                 o->oAction = BOWSER_ACT_DANCE; // 10% chance
             } else {
                 o->oAction = BOWSER_ACT_WALK_TO_MARIO; // common
@@ -99,13 +98,12 @@ static void original_bowser_bitdw_actions(void) {
 }
 
 static void original_bowser_bitfs_actions(void) {
-    // Generate random float
-    f32 rand = random_float();
+    u32 rand = rng_bounded(RNG_BOSS, 100);
     // Set attacks when Bowser Reacts
     if (!o->oBowserIsReacting) {
         if (o->oBowserStatus & BOWSER_STATUS_ANGLE_MARIO) {
             if (o->oDistanceToMario < 1300.0f) { // nearby
-                if (rand < 0.5f) {               // 50% chance
+                if (rand < 50) {                 // 50% chance
                     o->oAction = BOWSER_ACT_TELEPORT;
                 } else {
                     o->oAction = BOWSER_ACT_SPIT_FIRE_ONTO_FLOOR;
@@ -113,7 +111,7 @@ static void original_bowser_bitfs_actions(void) {
             } else { // far away
                 o->oAction = BOWSER_ACT_CHARGE_MARIO;
                 if (500.0f < o->oBowserDistToCenter && o->oBowserDistToCenter < 1500.0f
-                    && rand < 0.5f) { // 50% chance
+                    && rand < 50) { // 50% chance
                     o->oAction = BOWSER_ACT_BIG_JUMP;
                 }
             }
@@ -130,17 +128,17 @@ static void original_bowser_bitfs_actions(void) {
 }
 
 static void original_bowser_bits_action_list(void) {
-    f32 rand = random_float();
+    u32 rand = rng_bounded(RNG_BOSS, 100);
     if (o->oBowserStatus & BOWSER_STATUS_ANGLE_MARIO) {
         if (o->oDistanceToMario < 1000.0f) { // nearby
-            if (rand < 0.4f) {
+            if (rand < 40) {
                 o->oAction = BOWSER_ACT_SPIT_FIRE_ONTO_FLOOR; // 40% chance
-            } else if (rand < 0.8f) {
+            } else if (rand < 80) {
                 o->oAction = BOWSER_ACT_SPIT_FIRE_INTO_SKY; // 80% chance
             } else {
                 o->oAction = BOWSER_ACT_BREATH_FIRE;
             } // far away
-        } else if (rand < 0.5f) {
+        } else if (rand < 50) {
             o->oAction = BOWSER_ACT_BIG_JUMP; // 50% chance
         } else {
             o->oAction = BOWSER_ACT_CHARGE_MARIO;
@@ -399,13 +397,13 @@ static void original_bowser_act_spit_fire_onto_floor(void) {
     if (gHudDisplay.wedges < 4) {
         o->oBowserRandSplitFloor = 3;
     } else {
-        o->oBowserRandSplitFloor = random_float() * 3.0f + 1.0f;
+        o->oBowserRandSplitFloor = 1 + rng_bounded(RNG_BOSS, 3);
     }
 
     // Play animation and split fire at a specific frame
     cur_obj_init_animation_with_sound(BOWSER_ANIM_BREATH_QUICK);
     if (cur_obj_check_anim_frame(5)) {
-        obj_spit_fire(0, 200, 180, 7.0f, MODEL_RED_FLAME, 30.0f, 10.0f, 0x1000);
+        obj_spit_fire(0, 200, 180, 7.0f, MODEL_RED_FLAME, 30.0f, 10.0f, 0x1000, MOVING_FLAME_BP_MOVE);
     }
     // Use subaction as a timer when the animation is over
     if (cur_obj_check_if_near_animation_end()) {

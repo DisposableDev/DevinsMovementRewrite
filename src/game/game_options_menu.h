@@ -32,8 +32,6 @@ struct GameOptionsMenuState {
     u8 heldDirection;
     u8 sampled;
     u8 saveFailed;
-    u8 records;
-    u8 recordCourse;
 };
 
 extern struct GameOptionsMenuState gOptionsMenu;

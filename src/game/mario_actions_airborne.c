@@ -21,7 +21,7 @@
 #include "level_update.h"
 #include "liquid_particles.h"
 #include "mario.h"
-#include "mario_he_thicc.h"
+#include "mario_new_brother.h"
 #include "mario_character.h"
 #include "mario_step.h"
 #include "mario_transition_pose.h"
@@ -31,10 +31,13 @@
 
 #include "config.h"
 
-#define JUMP_KICK_ACTIVE_FRAMES 7
+// Animation frame at which the airborne pickup moves the cap onto Mario's head.
+#define CAP_PICKUP_AIR_PUT_ON_FRAME 28
 #define JUMP_KICK_FOLLOWUP_FRAMES 10
 #define SIDE_FLIP_JUMP_KICK_LOCK_FRAMES 1
 #define SLIDE_KICK_AIR_TIMEOUT_FRAMES 40
+// A fresh A/B request lasts through six updates, including its press update.
+#define SLIDE_KICK_ROLLOUT_BUFFER_FRAMES 6
 #define SLIDE_KICK_FALL_ANIM_ACCEL 0x20000
 #define SLIDE_KICK_WALL_BONK_GRACE_FRAMES 3
 #define SLIDE_KICK_FULL_VISUAL_PITCH_SPEED 40.0f
@@ -45,13 +48,15 @@
 #define AIR_HIGH_SPEED_EXTRA_DRAG 1.5f
 #define WALL_KICK_DRAG_START_SPEED 40.0f
 #define WALL_KICK_BASE_AIR_DRAG 0.65f
+#define WALL_KICK_BACKWARD_SPEED_GAIN 0.9f
 #define WALL_KICK_DRAG_ABOVE_40 0.9f
 #define WALL_KICK_SOFT_CAP 64.0f
 #define WALL_KICK_DRAG_ABOVE_SOFT_CAP 2.0f
 #define WALL_KICK_VERTICAL_SPEED 52.0f
-#define WALL_KICK_CHAIN_SPEED_LOSS 0.05f
+#define WALL_KICK_CHAIN_SPEED_LOSS 0.04f
 #define WALL_KICK_CHAIN_EXTRA_DRAG 0.01f
-#define WALL_KICK_CHAIN_ZERO_SPEED_COUNT 19
+#define WALL_KICK_CHAIN_MAX_DRAG_COUNT 19
+#define WALL_KICK_CHAIN_ZERO_SPEED_COUNT 23
 
 enum HandstandFallState { HANDSTAND_FALL_ANIMATING, HANDSTAND_FALL_GRACE, HANDSTAND_FALL_NORMAL };
 
@@ -70,6 +75,7 @@ s32 mario_can_wall_kick_backward_jump(struct MarioState *m) {
 }
 
 void mario_update_wall_kick_slide_input(struct MarioState *m) {
+    // The extra update includes the current sample in each direction's lookback.
     f32 forwardStick = m->controller->stickMag * coss(m->intendedYaw - m->faceAngle[1]);
     if (m->wallKickForwardStickFrames > 0) {
         m->wallKickForwardStickFrames--;
@@ -93,7 +99,11 @@ static s32 mario_has_wall_kick_slide_input(struct MarioState *m) {
 }
 
 static u32 wall_kick_priority_step_arg(struct MarioState *m, u32 stepArg) {
-    if ((stepArg & AIR_STEP_CHECK_LEDGE_GRAB) && m->wallKickInputFrames != 0
+    // The only climbable edges in the fake lobby are the escape doors.
+    if (gCurrAreaIndex == CASTLE_FAKE_LOBBY_AREA && gCurrLevelNum == LEVEL_CASTLE) {
+        return stepArg;
+    }
+    if ((stepArg & AIR_STEP_CHECK_LEDGE_GRAB)
         && (m->forwardVel > 10.0f || mario_can_wall_kick_backward_jump(m))
         && mario_has_wall_kick_slide_input(m)) {
         stepArg |= AIR_STEP_CHECK_WALL_KICK;
@@ -121,8 +131,17 @@ static void begin_wall_kick_window(struct MarioState *m) {
         mario_play_wall_bonk_sound(m);
         m->wallKickContactSoundPlayed = TRUE;
     }
-    set_mario_action(m, ACT_AIR_HIT_WALL, 0);
-    m->actionTimer = 1; // Contact is the first update of the eight-update window.
+    if (m->action == ACT_SLIDE_KICK) {
+        // Capture the tilted kick before the action change clears its model pitch.
+        mario_transition_pose_begin(m, MARIO_ANIM_START_WALLKICK);
+    }
+    // Remember which fall to resume if Mario leaves the wall without kicking.
+    s32 fromSlideKick =
+        m->action == ACT_SLIDE_KICK
+        || (m->action == ACT_FREEFALL && m->actionArg == ACT_ARG_FREEFALL_FROM_SLIDE_KICK);
+    set_mario_action(m, ACT_AIR_HIT_WALL,
+                     fromSlideKick ? ACT_ARG_FREEFALL_FROM_SLIDE_KICK : ACT_ARG_FREEFALL_GENERAL);
+    m->actionTimer = 1; // Contact is the first update of the configured wall-kick window.
     if (mario_try_wall_air_twirl(m)) {
         return;
     }
@@ -145,6 +164,7 @@ void play_flip_sounds(struct MarioState *m, s16 frame1, s16 frame2, s16 frame3) 
     }
 }
 
+// Prospective water support uses its contact height before Mario reaches that floor.
 static s32 is_large_fall_at_height(struct MarioState *m, f32 landingHeight, struct Surface *floor) {
 #ifdef NO_FALL_DAMAGE
     return FALSE;
@@ -152,8 +172,9 @@ static s32 is_large_fall_at_height(struct MarioState *m, f32 landingHeight, stru
     return m->spawnFallProtection == MARIO_SPAWN_FALL_PROTECTION_NONE && floor != NULL
            && floor->type != SURFACE_BURNING && m->action != ACT_TWIRLING
            && !handstand_jump_protects_from_fall(m) && m->vel[1] < -55.0f
-           && m->peakHeight - landingHeight
-                  > ((m->flags & MARIO_WING_CAP) ? 3000.0f : FALL_DAMAGE_HEIGHT_LARGE);
+           && m->peakHeight - landingHeight > ((m->flags & MARIO_WING_CAP)
+                                                   ? FALL_DAMAGE_HEIGHT_WING_LARGE
+                                                   : FALL_DAMAGE_HEIGHT_LARGE);
 }
 
 static s32 is_large_fall(struct MarioState *m) {
@@ -188,7 +209,7 @@ s32 lava_boost_on_wall(struct MarioState *m) {
         mario_consume_soaked_status(m);
     }
     if (!(m->flags & MARIO_METAL_CAP) && !soaked) {
-        m->hurtCounter += mario_has_cap_for_damage(m) ? 12 : 24;
+        m->hurtCounter += mario_has_equipped_cap(m) ? 12 : 24;
     }
 
     play_sound(SOUND_MARIO_ON_FIRE, m->marioObj->header.gfx.cameraToObject);
@@ -222,7 +243,7 @@ static void lose_cap_from_small_fall_damage(struct MarioState *m, s16 capYaw) {
 
 static void play_fall_damage_impact(struct MarioState *m) {
     // A deliberate pound already emits its shockwave after the landing reaction.
-    if (mario_character_palette() == MARIO_PALETTE_HE_THICC && m->action != ACT_GROUND_POUND) {
+    if (mario_character_palette() == MARIO_PALETTE_NEW_BROTHER && m->action != ACT_GROUND_POUND) {
         mario_ground_pound_impact(m);
     } else {
         set_camera_shake_from_hit(SHAKE_FALL_DAMAGE);
@@ -249,7 +270,8 @@ static enum FallDamageSeverity fall_damage_severity_at_height(struct MarioState 
     if (is_large_fall_at_height(m, landingHeight, floor)) {
         return FALL_DAMAGE_LARGE;
     }
-    f32 damageHeight = (m->flags & MARIO_WING_CAP) ? 1150.0f : FALL_DAMAGE_HEIGHT_SMALL;
+    f32 damageHeight =
+        (m->flags & MARIO_WING_CAP) ? FALL_DAMAGE_HEIGHT_WING_SMALL : FALL_DAMAGE_HEIGHT_SMALL;
     if (m->peakHeight - landingHeight > damageHeight) {
         return FALL_DAMAGE_SMALL;
     }
@@ -359,7 +381,7 @@ s32 check_fall_damage(struct MarioState *m, u32 hardFallAction) {
     if (severity == FALL_DAMAGE_LARGE) {
         player_stats_add(PS_FALL_DAMAGE_INCIDENTS, 1);
         player_stats_damage();
-        m->hurtCounter += mario_has_cap_for_damage(m) ? 16 : 28;
+        m->hurtCounter += mario_has_equipped_cap(m) ? 16 : 28;
         // Large falls replace the airborne action with this landing reaction.
         if (hardFallAction == ACT_HARD_BACKWARD_GROUND_KB
             || hardFallAction == ACT_HARD_FORWARD_GROUND_KB) {
@@ -376,7 +398,7 @@ s32 check_fall_damage(struct MarioState *m, u32 hardFallAction) {
     } else if (severity == FALL_DAMAGE_SMALL) {
         player_stats_add(PS_FALL_DAMAGE_INCIDENTS, 1);
         player_stats_damage();
-        m->hurtCounter += mario_has_cap_for_damage(m) ? 8 : 16;
+        m->hurtCounter += mario_has_equipped_cap(m) ? 8 : 16;
         lose_cap_from_small_fall_damage(m, capYaw);
         if (!mario_blocks_harmful_knockback(m)) {
             m->squishTimer = 30;
@@ -427,6 +449,13 @@ s32 check_kick_or_dive_in_air(struct MarioState *m) {
         }
         if (dive) {
             return set_mario_action(m, ACT_DIVE, 0);
+        }
+        if (!MARIO_ALLOWS_BACKWARD_MOVE(m)) {
+            return FALSE;
+        }
+        if (m->action == ACT_JUMP && m->actionState == 0 && (m->input & INPUT_A_PRESSED)
+            && m->floor != NULL && m->pos[1] <= m->floorHeight) {
+            kickArg |= ACT_ARG_JUMP_KICK_FROM_GROUND;
         }
         return set_mario_action(m, ACT_JUMP_KICK, kickArg);
     }
@@ -509,6 +538,7 @@ void play_far_fall_sound(struct MarioState *m) {
         return;
     }
 
+    // Either playback path consumes this flight's warning, including a rare replacement.
     if (!simpleflips_scream_try_play()) {
         play_sound(SOUND_MARIO_WAAAOOOW, m->marioObj->header.gfx.cameraToObject);
     }
@@ -516,7 +546,7 @@ void play_far_fall_sound(struct MarioState *m) {
 }
 
 s32 check_fall_damage_or_get_stuck(struct MarioState *m, u32 hardFallAction) {
-    if (mario_he_thicc_try_belly_landing(m)) {
+    if (mario_new_brother_try_belly_landing(m)) {
         return TRUE;
     }
     // A handstand jump keeps its safe landing through its brief recovery.
@@ -542,7 +572,7 @@ s32 check_horizontal_wind(struct MarioState *m) {
 
     if (!game_options_cheat_active(GO_IGNORE_WIND) && !mario_has_current_metal_cap(m)
         && floor->type == SURFACE_HORIZONTAL_WIND) {
-        pushAngle = floor->force << 8;
+        pushAngle = (floor->force & 0xFF) << 8;
 
         m->slideVelX += 1.2f * sins(pushAngle);
         m->slideVelZ += 1.2f * coss(pushAngle);
@@ -572,6 +602,7 @@ static f32 backward_air_extra_drag(f32 forwardVel, f32 previousForwardVel, f32 b
                                    f32 dragScale) {
     f32 backwardSpeed = -forwardVel;
     f32 extraDrag;
+    // Base drag and steering have already run; return only the additional speed correction.
     if (forwardVel >= BACKWARD_AIR_VANILLA_DRAG_THRESHOLD) {
         return 0.0f;
     }
@@ -606,16 +637,53 @@ static f32 backward_air_extra_drag(f32 forwardVel, f32 previousForwardVel, f32 b
     return extraDrag;
 }
 
-static void apply_backward_butt_slide_jump_drag(struct MarioState *m) {
-    s32 marked =
-        ((m->action == ACT_JUMP || m->action == ACT_HOLD_JUMP)
-         && (m->actionArg & ACT_ARG_JUMP_BACKWARD_BUTT_SLIDE))
-        || (m->action == ACT_JUMP_KICK && (m->actionArg & ACT_ARG_JUMP_KICK_BACKWARD_BUTT_SLIDE))
-        || (m->action == ACT_STEEP_JUMP
-            && (m->actionArg & ACT_ARG_STEEP_JUMP_BACKWARD_BUTT_SLIDE_NO_UPHILL));
-    if (marked && m->forwardVel < 0.0f) {
-        // Apply after steering so held backward input cannot restore speed
-        // after the drag has brought it to rest. Never push through zero.
+// Speed is positive along the direction of travel, after steering and base drag.
+// Only sustained acceleration should hold the cap. Let braking cross it freely.
+static f32 air_speed_after_drag(const struct MarioState *m, f32 previous, f32 speed, f32 threshold,
+                                f32 drag) {
+    u32 action = m->action;
+    f32 cap = threshold;
+    if (action == ACT_FORWARD_ROLLOUT || action == ACT_BACKWARD_ROLLOUT) {
+        cap = AIR_HIGH_SPEED_DRAG_THRESHOLD;
+        if (previous <= cap && speed >= previous) {
+            // Only slide-kick rollouts can build speed above 48. Keep faster entries.
+            if (action != ACT_FORWARD_ROLLOUT
+                || !(m->actionArg & ACT_ARG_FORWARD_ROLLOUT_FROM_SLIDE_KICK)) {
+                cap = MAX(threshold, previous);
+            }
+            return MIN(cap, MAX(threshold, speed - 1.0f));
+        }
+    } else if (action != ACT_LONG_JUMP && action != ACT_DIVE && action != ACT_SLIDE_KICK) {
+        return speed - drag;
+    }
+    if (speed < previous) {
+        return speed - drag;
+    }
+    return previous <= cap ? cap : MAX(cap, speed - drag);
+}
+
+static void apply_air_backward_drag(struct MarioState *m, f32 previousSpeed, f32 backwardInput,
+                                    f32 dragScale) {
+    // Mirror the rollout drag bands when travelling backwards.
+    if (m->action == ACT_BACKWARD_ROLLOUT) {
+        if (m->forwardVel < -48.0f) {
+            f32 drag =
+                m->forwardVel < -AIR_HIGH_SPEED_DRAG_THRESHOLD ? AIR_HIGH_SPEED_EXTRA_DRAG : 1.0f;
+            m->forwardVel = -air_speed_after_drag(m, -previousSpeed, -m->forwardVel, 48.0f, drag);
+        }
+        return;
+    }
+    if ((m->action == ACT_JUMP || m->action == ACT_HOLD_JUMP)
+        && (m->actionArg & ACT_ARG_JUMP_BACKWARD_BUTT_SLIDE)
+        && (previousSpeed < 0.0f || m->forwardVel < 0.0f)) {
+        // Carry the slide into the jump, with no new backward acceleration from the stick.
+        const f32 slideJumpDrag = 0.75f;
+        m->forwardVel = MIN(0.0f, MAX(m->forwardVel, previousSpeed) + slideJumpDrag);
+        return;
+    }
+    m->forwardVel += backward_air_extra_drag(m->forwardVel, previousSpeed, backwardInput, dragScale);
+    if (m->action == ACT_JUMP_KICK && (m->actionArg & ACT_ARG_JUMP_KICK_BACKWARD_BUTT_SLIDE)
+        && m->forwardVel < 0.0f) {
         m->forwardVel = approach_f32(m->forwardVel, 0.0f, BACKWARD_BUTT_SLIDE_JUMP_AIR_DRAG,
                                      BACKWARD_BUTT_SLIDE_JUMP_AIR_DRAG);
     }
@@ -689,9 +757,13 @@ void update_air_with_turn(struct MarioState *m) {
     f32 previousForwardVel = m->forwardVel;
 
     if (!check_horizontal_wind(m)) {
-        dragThreshold = m->action == ACT_LONG_JUMP ? 48.0f : 32.0f;
+        dragThreshold = (m->action == ACT_LONG_JUMP || m->action == ACT_FORWARD_ROLLOUT
+                         || m->action == ACT_BACKWARD_ROLLOUT)
+                            ? 48.0f
+                            : 32.0f;
         if (controlScale == 1.0f) {
-            m->forwardVel = approach_f32(m->forwardVel, 0.0f, 0.35f, 0.35f);
+            f32 drag = m->action == ACT_LONG_JUMP ? LONG_JUMP_BASE_AIR_DRAG : 0.35f;
+            m->forwardVel = approach_f32(m->forwardVel, 0.0f, drag, drag);
         }
 
         if (m->input & INPUT_NONZERO_ANALOG) {
@@ -699,22 +771,26 @@ void update_air_with_turn(struct MarioState *m) {
             intendedMag = m->intendedMag / 32.0f;
             if (controlScale == 1.0f) {
                 backwardInput = MIN(1.0f, MAX(0.0f, -coss(intendedDYaw) * intendedMag));
-                m->forwardVel += 1.5f * coss(intendedDYaw) * intendedMag;
+                f32 accel = m->action == ACT_LONG_JUMP ? LONG_JUMP_AIR_ACCEL : 1.5f;
+                m->forwardVel += accel * coss(intendedDYaw) * intendedMag;
             }
-            m->faceAngle[1] += 512.0f * sins(intendedDYaw) * intendedMag * controlScale;
+            // Truncate the sum before wrapping to 16 bits. A turn can cross either signed limit.
+            f32 turn = 512.0f * sins(intendedDYaw) * intendedMag * controlScale;
+            m->faceAngle[1] = (s32) (m->faceAngle[1] + turn);
         }
 
         // Faster carried speed decays gradually instead of being clamped.
         if (controlScale == 1.0f && m->forwardVel > dragThreshold) {
-            m->forwardVel -=
-                m->forwardVel > AIR_HIGH_SPEED_DRAG_THRESHOLD ? AIR_HIGH_SPEED_EXTRA_DRAG : 1.0f;
+            f32 drag = m->action == ACT_LONG_JUMP ? LONG_JUMP_EXTRA_DRAG : 1.0f;
+            if (m->forwardVel > AIR_HIGH_SPEED_DRAG_THRESHOLD) {
+                drag = AIR_HIGH_SPEED_EXTRA_DRAG;
+            }
+            m->forwardVel =
+                air_speed_after_drag(m, previousForwardVel, m->forwardVel, dragThreshold, drag);
         }
         if (controlScale == 1.0f) {
-            m->forwardVel +=
-                backward_air_extra_drag(m->forwardVel, previousForwardVel, backwardInput, 1.0f);
+            apply_air_backward_drag(m, previousForwardVel, backwardInput, 1.0f);
         }
-
-        apply_backward_butt_slide_jump_drag(m);
 
         m->vel[0] = m->slideVelX = m->forwardVel * sins(m->faceAngle[1]);
         m->vel[2] = m->slideVelZ = m->forwardVel * coss(m->faceAngle[1]);
@@ -726,19 +802,24 @@ void update_air_without_turn(struct MarioState *m) {
     f32 controlScale = mario_air_twirl_control_scale(m);
     f32 sidewaysSpeed = 0.0f;
     f32 dragThreshold;
-    f32 momentumRetention = m->action == ACT_JUMP_KICK ? 1.2f : 1.0f;
+    f32 momentumRetention = m->action == ACT_JUMP_KICK ? JUMP_KICK_AIR_MOMENTUM_RETENTION : 1.0f;
     s16 intendedDYaw;
     f32 intendedMag;
     f32 backwardInput = 0.0f;
     f32 previousForwardVel = m->forwardVel;
 
     if (!check_horizontal_wind(m)) {
-        dragThreshold = m->action == ACT_LONG_JUMP ? 48.0f : 32.0f;
+        dragThreshold = (m->action == ACT_LONG_JUMP || m->action == ACT_FORWARD_ROLLOUT
+                         || m->action == ACT_BACKWARD_ROLLOUT)
+                            ? 48.0f
+                            : 32.0f;
         if (m->action == ACT_WALL_KICK_AIR) {
             dragThreshold = WALL_KICK_SOFT_CAP;
         }
         f32 airDrag = 0.35f / momentumRetention;
-        if (m->action == ACT_DIVE) {
+        if (m->action == ACT_LONG_JUMP) {
+            airDrag = LONG_JUMP_BASE_AIR_DRAG;
+        } else if (m->action == ACT_DIVE) {
             dragThreshold = FORWARD_DIVE_EXTRA_DRAG_THRESHOLD;
             airDrag = FORWARD_DIVE_BASE_AIR_DRAG;
         } else if (m->action == ACT_SLIDE_KICK) {
@@ -746,7 +827,8 @@ void update_air_without_turn(struct MarioState *m) {
             airDrag = SLIDE_KICK_BASE_AIR_DRAG;
         } else if (m->action == ACT_WALL_KICK_AIR) {
             airDrag = WALL_KICK_BASE_AIR_DRAG
-                      + MAX(0, m->wallKickChainCount - 1) * WALL_KICK_CHAIN_EXTRA_DRAG;
+                      + MAX(0, MIN(m->wallKickChainCount, WALL_KICK_CHAIN_MAX_DRAG_COUNT) - 1)
+                            * WALL_KICK_CHAIN_EXTRA_DRAG;
         } else if (m->action == ACT_PUTTING_ON_CAP_AIR && m->actionArg == ACT_ARG_CAP_PICKUP_CAPLESS) {
             airDrag = CAPLESS_CAP_PICKUP_AIR_DRAG;
         }
@@ -760,14 +842,22 @@ void update_air_without_turn(struct MarioState *m) {
             intendedMag = m->intendedMag / 32.0f;
             if (controlScale > 1.0f) {
                 // Wing twirl redirects existing momentum instead of adding lateral speed.
-                m->faceAngle[1] += 512.0f * sins(intendedDYaw) * intendedMag * controlScale;
+                f32 turn = 512.0f * sins(intendedDYaw) * intendedMag * controlScale;
+                m->faceAngle[1] = (s32) (m->faceAngle[1] + turn);
             } else {
                 backwardInput = MIN(1.0f, MAX(0.0f, -coss(intendedDYaw) * intendedMag));
                 f32 airAccel = 1.5f;
-                if (m->action == ACT_SLIDE_KICK) {
+                if (m->action == ACT_LONG_JUMP) {
+                    airAccel = LONG_JUMP_AIR_ACCEL;
+                } else if (m->action == ACT_SLIDE_KICK) {
                     airAccel = SLIDE_KICK_AIR_ACCEL;
                 } else if (m->action == ACT_SIDE_FLIP) {
                     airAccel = SIDE_FLIP_AIR_ACCEL;
+                } else if (m->action == ACT_WALL_KICK_AIR && previousForwardVel < 0.0f
+                           && backwardInput > 0.0f) {
+                    // Offset the drag already applied so full stick gains the same speed
+                    // on the first wall kick and on chained kicks.
+                    airAccel = WALL_KICK_BACKWARD_SPEED_GAIN + (m->forwardVel - previousForwardVel);
                 }
                 m->forwardVel += intendedMag * coss(intendedDYaw) * airAccel;
                 sidewaysSpeed = intendedMag * sins(intendedDYaw) * 10.0f;
@@ -781,21 +871,23 @@ void update_air_without_turn(struct MarioState *m) {
                 extraDrag = WALL_KICK_DRAG_ABOVE_SOFT_CAP;
             } else if (m->forwardVel > AIR_HIGH_SPEED_DRAG_THRESHOLD) {
                 extraDrag = AIR_HIGH_SPEED_EXTRA_DRAG;
+            } else if (m->action == ACT_LONG_JUMP) {
+                extraDrag = LONG_JUMP_EXTRA_DRAG;
+            } else if (m->action == ACT_DIVE) {
+                extraDrag = FORWARD_DIVE_EXTRA_DRAG;
             }
-            m->forwardVel -= extraDrag;
+            m->forwardVel =
+                air_speed_after_drag(m, previousForwardVel, m->forwardVel, dragThreshold, extraDrag);
         }
         if (m->action == ACT_WALL_KICK_AIR && m->forwardVel > WALL_KICK_DRAG_START_SPEED) {
             m->forwardVel -= WALL_KICK_DRAG_ABOVE_40;
         }
         if (controlScale == 1.0f && m->action != ACT_SLIDE_KICK) {
-            m->forwardVel += backward_air_extra_drag(m->forwardVel, previousForwardVel, backwardInput,
-                                                     1.0f / momentumRetention);
+            apply_air_backward_drag(m, previousForwardVel, backwardInput, 1.0f / momentumRetention);
         }
         if (m->action == ACT_SIDE_FLIP && !game_options_cheat_active(GO_NO_SPEED_LIMIT)) {
             m->forwardVel = MIN(m->forwardVel, SIDE_FLIP_HORIZONTAL_SPEED_CAP);
         }
-
-        apply_backward_butt_slide_jump_drag(m);
 
         m->slideVelX = m->forwardVel * sins(m->faceAngle[1]);
         m->slideVelZ = m->forwardVel * coss(m->faceAngle[1]);
@@ -830,7 +922,8 @@ void update_lava_boost_or_twirling(struct MarioState *m) {
         intendedMag = m->intendedMag / 32.0f;
 
         m->forwardVel += coss(intendedDYaw) * intendedMag;
-        m->faceAngle[1] += sins(intendedDYaw) * intendedMag * 1024.0f;
+        f32 turn = sins(intendedDYaw) * intendedMag * 1024.0f;
+        m->faceAngle[1] = (s32) (m->faceAngle[1] + turn);
 
         if (m->forwardVel < 0.0f) {
             m->faceAngle[1] += 0x8000;
@@ -925,24 +1018,17 @@ static f32 flying_speed_pitch_change(f32 speed) {
 }
 
 void update_flying(struct MarioState *m) {
+    // Steering rates use incoming speed; the selected flight response advances pitch below.
     update_flying_pitch(m);
     update_flying_yaw(m);
 
-    if (game_options_get(GO_WING_CAP) != 0) {
+    s32 originalFlight = game_options_get(GO_WING_CAP) != 0;
+    s32 originalAcceleration = (m->input & INPUT_B_DOWN) || originalFlight;
+    if (originalAcceleration) {
         // Original flight loses speed while climbing and turning, and stalls
         // toward the ground at low speed. Steering and collision stay shared.
         m->forwardVel -= 2.0f * ((f32) m->faceAngle[0] / 0x4000) + 0.1f;
         m->forwardVel -= 0.5f * (1.0f - coss(m->angleVel[1]));
-        m->forwardVel = MAX(m->forwardVel, 0.0f);
-        if (m->forwardVel > 16.0f) {
-            m->faceAngle[0] =
-                CLAMP(m->faceAngle[0] + (m->forwardVel - 32.0f) * 6.0f, -32767.0f, 32767.0f);
-        } else if (m->forwardVel > 4.0f) {
-            m->faceAngle[0] =
-                CLAMP(m->faceAngle[0] + (m->forwardVel - 32.0f) * 10.0f, -32767.0f, 32767.0f);
-        } else {
-            m->faceAngle[0] -= 0x400;
-        }
     } else {
         f32 pitch = CLAMP((f32) m->faceAngle[0] / DEGREES(60), -1.0f, 1.0f);
         f32 targetSpeed = WING_FLIGHT_CRUISE_SPEED;
@@ -953,10 +1039,27 @@ void update_flying(struct MarioState *m) {
         }
         m->forwardVel = approach_f32(m->forwardVel, targetSpeed, WING_FLIGHT_SPEED_APPROACH,
                                      WING_FLIGHT_SPEED_APPROACH);
-        m->forwardVel = MAX(m->forwardVel, 0.0f);
-        if (!game_options_cheat_active(GO_NO_SPEED_LIMIT)) {
-            m->forwardVel = MIN(m->forwardVel, WING_FLIGHT_MAX_SPEED);
+    }
+    m->forwardVel = MAX(m->forwardVel, 0.0f);
+    if (!originalFlight && !game_options_cheat_active(GO_NO_SPEED_LIMIT)) {
+        m->forwardVel = MIN(m->forwardVel, WING_FLIGHT_MAX_SPEED);
+    }
+
+    if (originalAcceleration) {
+        if (m->forwardVel > 16.0f) {
+            f32 pitchChange = (m->forwardVel - 32.0f) * 6.0f;
+            if (!originalFlight) {
+                // Current flight can enter the override at well above Original cruising speed.
+                pitchChange = MIN(0.0f, pitchChange);
+            }
+            m->faceAngle[0] = CLAMP(m->faceAngle[0] + pitchChange, -32767.0f, 32767.0f);
+        } else if (m->forwardVel > 4.0f) {
+            m->faceAngle[0] =
+                CLAMP(m->faceAngle[0] + (m->forwardVel - 32.0f) * 10.0f, -32767.0f, 32767.0f);
+        } else {
+            m->faceAngle[0] -= 0x400;
         }
+    } else {
         m->faceAngle[0] =
             CLAMP(m->faceAngle[0] + flying_speed_pitch_change(m->forwardVel), -32767.0f, 32767.0f);
     }
@@ -1089,9 +1192,7 @@ s32 act_jump(struct MarioState *m) {
 }
 
 s32 act_double_jump(struct MarioState *m) {
-    s32 animation = (m->vel[1] >= 0.0f)
-        ? MARIO_ANIM_DOUBLE_JUMP_RISE
-        : MARIO_ANIM_DOUBLE_JUMP_FALL;
+    s32 animation = (m->vel[1] >= 0.0f) ? MARIO_ANIM_DOUBLE_JUMP_RISE : MARIO_ANIM_DOUBLE_JUMP_FALL;
 
     if (check_kick_or_dive_in_air(m)) {
         return TRUE;
@@ -1189,7 +1290,9 @@ s32 act_freefall(struct MarioState *m) {
             break;
     }
 
-    common_air_action_step(m, ACT_FREEFALL_LAND, animation, AIR_STEP_CHECK_LEDGE_GRAB);
+    u32 checks = m->actionArg == ACT_ARG_FREEFALL_FROM_SLIDE_KICK ? AIR_STEP_CHECK_NONE
+                                                                  : AIR_STEP_CHECK_LEDGE_GRAB;
+    common_air_action_step(m, ACT_FREEFALL_LAND, animation, checks);
     return FALSE;
 }
 
@@ -1250,11 +1353,12 @@ s32 act_side_flip(struct MarioState *m) {
 
     if (m->actionTimer < SIDE_FLIP_JUMP_KICK_LOCK_FRAMES) {
         // Action-local state remembers a kick until the startup restriction ends.
-        if (m->input & INPUT_B_PRESSED) {
+        if ((m->input & INPUT_B_PRESSED) && MARIO_ALLOWS_BACKWARD_MOVE(m)) {
             m->actionState = TRUE;
         }
         m->actionTimer++;
     } else if (m->actionState) {
+        // No fresh attack took priority; keep the buffered kick's original choice.
         m->marioObj->header.gfx.angle[1] += 0x8000;
         return set_mario_action(m, ACT_JUMP_KICK, 0);
     }
@@ -1283,8 +1387,8 @@ s32 act_wall_kick_air(struct MarioState *m) {
 
     play_mario_jump_sound(m);
     common_air_action_step(m, ACT_JUMP_LAND,
-                           m->actionArg == ACT_ARG_WALL_KICK_HE_THICC ? MARIO_ANIM_SLIDE
-                                                                      : MARIO_ANIM_SLIDEJUMP,
+                           m->actionArg == ACT_ARG_WALL_KICK_NEW_BROTHER ? MARIO_ANIM_SLIDE
+                                                                         : MARIO_ANIM_SLIDEJUMP,
                            AIR_STEP_CHECK_LEDGE_GRAB);
     return FALSE;
 }
@@ -1345,7 +1449,7 @@ s32 act_twirling(struct MarioState *m) {
     } else
 #endif
 
-    if (m->input & INPUT_A_DOWN) {
+        if (m->input & INPUT_A_DOWN) {
         yawVelTarget = 0x2000;
     } else {
         yawVelTarget = 0x1800;
@@ -1384,6 +1488,42 @@ s32 act_twirling(struct MarioState *m) {
     return FALSE;
 }
 
+// Finish horizontal travel without advancing slide friction, inputs or attack timers.
+static void finish_slide_travel(struct MarioState *m, f32 remaining) {
+    struct Surface *contactFloor = m->floor;
+    f32 contactHeight = m->floorHeight;
+    if (remaining <= 0.0f
+        || perform_ground_step_with_fraction(m, remaining) != GROUND_STEP_LEFT_GROUND) {
+        return;
+    }
+    m->vel[1] = 0.0f;
+    if (m->actionArg > 0) {
+        // No grounded update will run to consume the request. Use the landing
+        // surface for eligibility, then restore the floor below the edge.
+        struct Surface *endFloor = m->floor;
+        f32 endHeight = m->floorHeight;
+        set_mario_floor(m, contactFloor, contactHeight);
+        m->input &= ~(INPUT_OFF_FLOOR | INPUT_ABOVE_SLIDE);
+        if (m->pos[1] > m->waterLevel - 40 && mario_floor_is_slippery(m)) {
+            m->input |= INPUT_ABOVE_SLIDE;
+        }
+        s32 launched = try_slide_rollout(m);
+        set_mario_floor(m, endFloor, endHeight);
+        if (launched) {
+            // State 3 still needs launch velocity, but the first rollout step
+            // runs next update with fresh inputs. Leave alternate jumps alone.
+            if (m->action == ACT_FORWARD_ROLLOUT || m->action == ACT_BACKWARD_ROLLOUT) {
+                m->actionState = 3;
+            }
+            return;
+        }
+    }
+    u32 fallArg =
+        m->action == ACT_SLIDE_KICK_SLIDE ? ACT_ARG_FREEFALL_FROM_SLIDE_KICK : ACT_ARG_FREEFALL_GENERAL;
+    set_mario_action(m, ACT_FREEFALL, fallArg);
+    set_mario_animation(m, MARIO_ANIM_GENERAL_FALL);
+}
+
 s32 act_dive(struct MarioState *m) {
     s32 wallBonkGrace = m->actionState < DIVE_WALL_BONK_GRACE_FRAMES;
     s32 startingDive = m->actionState == 0;
@@ -1394,13 +1534,13 @@ s32 act_dive(struct MarioState *m) {
         // dispatching it. A new press now is a follow-up, not its initiating B.
         if ((m->actionArg & ACT_ARG_DIVE_FROM_ROLLOUT_CONTACT)
             && (m->input & (INPUT_A_PRESSED | INPUT_B_PRESSED))) {
-            m->actionTimer = 6;
+            m->actionTimer = DIVE_ROLLOUT_INPUT_BUFFER_FRAMES;
         }
         m->actionArg &= ~ACT_ARG_DIVE_FROM_ROLLOUT_CONTACT;
         m->actionState = 1;
     } else {
         if (m->input & (INPUT_A_PRESSED | INPUT_B_PRESSED)) {
-            m->actionTimer = 6;
+            m->actionTimer = DIVE_ROLLOUT_INPUT_BUFFER_FRAMES;
         } else if (m->actionTimer > 0) {
             m->actionTimer--;
         }
@@ -1429,7 +1569,8 @@ s32 act_dive(struct MarioState *m) {
 
     update_air_without_turn(m);
 
-    switch (perform_air_step(m, 0)) {
+    f32 remaining;
+    switch (perform_air_step_with_remainder(m, 0, &remaining)) {
         case AIR_STEP_NONE:
             if (m->vel[1] < 0.0f && m->faceAngle[0] > -DEGREES(60)) {
                 m->faceAngle[0] -= 0x200;
@@ -1441,7 +1582,7 @@ s32 act_dive(struct MarioState *m) {
             break;
 
         case AIR_STEP_LANDED:
-            if (mario_he_thicc_try_belly_landing(m)) {
+            if (mario_new_brother_try_belly_landing(m)) {
                 m->faceAngle[0] = 0;
                 break;
             }
@@ -1453,6 +1594,7 @@ s32 act_dive(struct MarioState *m) {
             } else if (!check_fall_damage(m, ACT_HARD_FORWARD_GROUND_KB)) {
                 if (m->heldObj == NULL) {
                     set_mario_action(m, ACT_DIVE_SLIDE, m->actionTimer);
+                    finish_slide_travel(m, remaining);
                 } else {
                     set_mario_action(m, ACT_DIVE_PICKING_UP, 0);
                 }
@@ -1553,7 +1695,7 @@ static void water_jump_hit_wall(struct MarioState *m) {
         begin_wall_kick_window(m);
         set_camera_mode(m->area->camera, m->area->camera->defMode, 1);
     } else {
-        mario_set_forward_vel(m, 15.0f);
+        mario_set_forward_vel(m, WATER_JUMP_WALL_CONTACT_SPEED);
     }
 }
 
@@ -1569,19 +1711,26 @@ static void accelerate_steep_water_jump(struct MarioState *m) {
 
 static void update_water_jump_air_control(struct MarioState *m) {
     f32 previousSpeed = m->forwardVel;
-    accelerate_steep_water_jump(m);
-    if (!(m->input & INPUT_NONZERO_ANALOG)) {
-        return;
+    f32 forwardInput = 0.0f;
+    if (m->input & INPUT_NONZERO_ANALOG) {
+        s16 intendedDYaw = m->intendedYaw - m->faceAngle[1];
+        // A rounded cosine at exactly sideways must not replace lateral momentum.
+        if (intendedDYaw != 0x4000 && intendedDYaw != -0x4000) {
+            forwardInput = (m->intendedMag / 32.0f) * coss(intendedDYaw);
+        }
     }
 
-    s16 intendedDYaw = m->intendedYaw - m->faceAngle[1];
-    f32 forwardInput = (m->intendedMag / 32.0f) * coss(intendedDYaw);
-    if (forwardInput <= 0.0f) {
+    // Once unlocked, pulling back overrides the forward boost on steep exits.
+    if (forwardInput < 0.0f && m->actionTimer > WATER_JUMP_AIR_BACKWARD_LOCK_FRAMES) {
+        f32 speed = MAX(previousSpeed + WATER_JUMP_AIR_ACCEL * forwardInput,
+                        MIN(previousSpeed, -WATER_JUMP_AIR_SPEED));
+        mario_set_forward_vel(m, speed);
         return;
     }
 
     // The stronger steep-exit assist owns forward acceleration when it applies.
-    if (m->forwardVel == previousSpeed) {
+    accelerate_steep_water_jump(m);
+    if (forwardInput > 0.0f && m->forwardVel == previousSpeed) {
         f32 speed = m->forwardVel;
         speed = MIN(speed + WATER_JUMP_AIR_ACCEL * forwardInput, MAX(speed, WATER_JUMP_AIR_SPEED));
         mario_set_forward_vel(m, speed);
@@ -1635,7 +1784,7 @@ s32 act_water_jump(struct MarioState *m) {
     }
     switch (perform_air_step(m, stepArg)) {
         case AIR_STEP_LANDED:
-            set_mario_action(m, ACT_JUMP_LAND, 0);
+            set_mario_action(m, ACT_JUMP_LAND, m->landingJumpInputFrames);
             finish_water_jump_pose(m);
             break;
 
@@ -1694,7 +1843,7 @@ s32 act_hold_water_jump(struct MarioState *m) {
 
     switch (perform_air_step(m, 0)) {
         case AIR_STEP_LANDED:
-            set_mario_action(m, ACT_HOLD_JUMP_LAND, 0);
+            set_mario_action(m, ACT_HOLD_JUMP_LAND, m->landingJumpInputFrames);
             finish_water_jump_pose(m);
             break;
 
@@ -1721,12 +1870,11 @@ s32 act_steep_jump(struct MarioState *m) {
 
     play_mario_sound(m, SOUND_ACTION_TERRAIN_JUMP, 0);
     if (m->actionArg & ACT_ARG_STEEP_JUMP_BACKWARD_BUTT_SLIDE_NO_UPHILL) {
-        m->forwardVel *= 0.98f;
-        apply_backward_butt_slide_jump_drag(m);
+        m->forwardVel *= STEEP_JUMP_AIR_MOMENTUM_RETENTION;
         mario_set_forward_vel(m, m->forwardVel);
         backward_butt_slide_jump_restrict_uphill(m);
     } else {
-        mario_set_forward_vel(m, 0.98f * m->forwardVel);
+        mario_set_forward_vel(m, STEEP_JUMP_AIR_MOMENTUM_RETENTION * m->forwardVel);
     }
 
     switch (perform_air_step(m, 0)) {
@@ -1753,8 +1901,12 @@ s32 act_steep_jump(struct MarioState *m) {
 
 static void update_ground_pound_horizontal_speed(struct MarioState *m) {
     // Keep Mario's facing fixed while allowing a small sideways drift from the stick.
-    f32 steerSpeed = (m->input & INPUT_NONZERO_ANALOG) ? MIN(m->intendedMag * 0.1f, 3.2f) : 0.0f;
-    m->forwardVel *= m->forwardVel > 0.0f ? 0.80f : 0.92f;
+    f32 steerSpeed =
+        (m->input & INPUT_NONZERO_ANALOG)
+            ? MIN(m->intendedMag * GROUND_POUND_STICK_DRIFT_SCALE, GROUND_POUND_MAX_STICK_DRIFT)
+            : 0.0f;
+    m->forwardVel *= m->forwardVel > 0.0f ? GROUND_POUND_FORWARD_SPEED_RETENTION
+                                          : GROUND_POUND_BACKWARD_SPEED_RETENTION;
     mario_set_forward_vel(m, m->forwardVel);
     m->vel[0] += steerSpeed * sins(m->intendedYaw);
     m->vel[2] += steerSpeed * coss(m->intendedYaw);
@@ -1785,10 +1937,11 @@ s32 act_ground_pound(struct MarioState *m) {
         }
 
         m->vel[1] =
-            mario_character_palette() == MARIO_PALETTE_HE_THICC ? -HE_THICC_POUND_SPEED : -50.0f;
+            mario_character_palette() == MARIO_PALETTE_NEW_BROTHER ? -NEW_BROTHER_POUND_SPEED : -50.0f;
 
-        set_mario_animation(m, m->actionArg == ACT_ARG_GROUND_POUND_NORMAL ? MARIO_ANIM_START_GROUND_POUND
-                                                                           : MARIO_ANIM_TRIPLE_JUMP_GROUND_POUND);
+        set_mario_animation(m, m->actionArg == ACT_ARG_GROUND_POUND_NORMAL
+                                   ? MARIO_ANIM_START_GROUND_POUND
+                                   : MARIO_ANIM_TRIPLE_JUMP_GROUND_POUND);
         if (m->actionTimer == 0) {
             play_sound(SOUND_ACTION_SPIN, m->marioObj->header.gfx.cameraToObject);
         }
@@ -1801,8 +1954,8 @@ s32 act_ground_pound(struct MarioState *m) {
     } else {
         set_mario_animation(m, MARIO_ANIM_GROUND_POUND);
         update_ground_pound_horizontal_speed(m);
-        if (mario_character_palette() == MARIO_PALETTE_HE_THICC) {
-            m->vel[1] = -HE_THICC_POUND_SPEED;
+        if (mario_character_palette() == MARIO_PALETTE_NEW_BROTHER) {
+            m->vel[1] = -NEW_BROTHER_POUND_SPEED;
         }
         stepResult = perform_air_step(m, 0);
     }
@@ -1832,8 +1985,12 @@ s32 act_ground_pound(struct MarioState *m) {
                 set_mario_action(m, ACT_GROUND_POUND_LAND, 0);
             }
         }
+        if (castle_carpet_pound(m)) {
+            return FALSE;
+        }
+        castle_mirror_pound(m);
         mario_ground_pound_impact(m);
-        mario_he_thicc_try_pound_bounce(m);
+        mario_new_brother_try_pound_bounce(m);
 #ifndef DISABLE_GROUNDPOUND_BONK
     } else if (stepResult == AIR_STEP_HIT_WALL) {
         if (m->vel[1] > 0.0f) {
@@ -1862,13 +2019,9 @@ s32 act_burning_jump(struct MarioState *m) {
     m->particleFlags |= PARTICLE_FIRE;
     play_sound(SOUND_MOVING_LAVA_BURN, m->marioObj->header.gfx.cameraToObject);
 
-    m->marioObj->oMarioBurnTimer += 3;
+    m->marioObj->oMarioBurnTimer += MARIO_BURN_AIR_TIMER_STEP;
 
-    mario_apply_burning_damage(m, 3);
-    if (m->health < 0x100) {
-        player_stats_health(m->health, 0xFF);
-        m->health = 0xFF;
-    }
+    mario_apply_burning_damage(m, MARIO_BURN_AIR_TIMER_STEP);
     reset_rumble_timers_slip();
     return FALSE;
 }
@@ -1883,13 +2036,9 @@ s32 act_burning_fall(struct MarioState *m) {
 
     set_mario_animation(m, MARIO_ANIM_GENERAL_FALL);
     m->particleFlags |= PARTICLE_FIRE;
-    m->marioObj->oMarioBurnTimer += 3;
+    m->marioObj->oMarioBurnTimer += MARIO_BURN_AIR_TIMER_STEP;
 
-    mario_apply_burning_damage(m, 3);
-    if (m->health < 0x100) {
-        player_stats_health(m->health, 0xFF);
-        m->health = 0xFF;
-    }
+    mario_apply_burning_damage(m, MARIO_BURN_AIR_TIMER_STEP);
     reset_rumble_timers_slip();
     return FALSE;
 }
@@ -1900,22 +2049,23 @@ s32 act_crazy_box_bounce(struct MarioState *m) {
     if (m->actionTimer == 0) {
         switch (m->actionArg) {
             case 0:
-                m->vel[1] = 54.0f;
+                m->vel[1] = CRAZY_BOX_FIRST_JUMP_SPEED;
                 minSpeed = 32.0f;
                 break;
 
             case 1:
-                m->vel[1] = 72.0f;
+                m->vel[1] = CRAZY_BOX_SECOND_JUMP_SPEED;
                 minSpeed = 36.0f;
                 break;
 
             case 2:
-                m->vel[1] = 120.0f;
+                m->vel[1] = CRAZY_BOX_FINAL_JUMP_SPEED;
                 minSpeed = 48.0f;
                 break;
         }
 
-        play_sound(minSpeed < 40.0f ? SOUND_GENERAL_CRAZY_BOX_BOING_SLOW : SOUND_GENERAL_CRAZY_BOX_BOING_FAST,
+        play_sound(minSpeed < 40.0f ? SOUND_GENERAL_CRAZY_BOX_BOING_SLOW
+                                    : SOUND_GENERAL_CRAZY_BOX_BOING_FAST,
                    m->marioObj->header.gfx.cameraToObject);
 
         if (m->forwardVel < minSpeed) {
@@ -2037,6 +2187,9 @@ static s32 start_wall_kick_from_wall(struct MarioState *m) {
     }
     m->wallKickContactSoundPlayed = FALSE;
 
+    // Contact-update kicks skip the wall-wait handler's release. Drop before turning.
+    mario_drop_held_object(m);
+
     // A contact-update kick can skip START_WALLKICK entirely. Blend from the
     // incoming pose in that case too, before changing gameplay facing.
     mario_transition_pose_begin(m, MARIO_ANIM_START_WALLKICK);
@@ -2048,7 +2201,7 @@ static s32 start_wall_kick_from_wall(struct MarioState *m) {
     set_mario_y_vel_based_on_fspeed(m, WALL_KICK_VERTICAL_SPEED, 0.0f);
     // The generic wall-kick entry has a 28-speed minimum for pole jumps.
     mario_set_forward_vel(m, forwardVel);
-    mario_he_thicc_wall_kick(m);
+    mario_new_brother_wall_kick(m);
     return TRUE;
 }
 
@@ -2069,7 +2222,8 @@ s32 act_backward_air_kb(struct MarioState *m) {
     }
 
     play_knockback_sound(m);
-    common_air_knockback_step(m, ACT_BACKWARD_GROUND_KB, ACT_HARD_BACKWARD_GROUND_KB, MARIO_ANIM_BACKWARD_AIR_KB, -16.0f);
+    common_air_knockback_step(m, ACT_BACKWARD_GROUND_KB, ACT_HARD_BACKWARD_GROUND_KB,
+                              MARIO_ANIM_BACKWARD_AIR_KB, -16.0f);
     return FALSE;
 }
 
@@ -2079,19 +2233,22 @@ s32 act_forward_air_kb(struct MarioState *m) {
     }
 
     play_knockback_sound(m);
-    common_air_knockback_step(m, ACT_FORWARD_GROUND_KB, ACT_HARD_FORWARD_GROUND_KB, MARIO_ANIM_AIR_FORWARD_KB, 16.0f);
+    common_air_knockback_step(m, ACT_FORWARD_GROUND_KB, ACT_HARD_FORWARD_GROUND_KB,
+                              MARIO_ANIM_AIR_FORWARD_KB, 16.0f);
     return FALSE;
 }
 
 s32 act_hard_backward_air_kb(struct MarioState *m) {
     play_knockback_sound(m);
-    common_air_knockback_step(m, ACT_HARD_BACKWARD_GROUND_KB, ACT_HARD_BACKWARD_GROUND_KB, MARIO_ANIM_BACKWARD_AIR_KB, -16.0f);
+    common_air_knockback_step(m, ACT_HARD_BACKWARD_GROUND_KB, ACT_HARD_BACKWARD_GROUND_KB,
+                              MARIO_ANIM_BACKWARD_AIR_KB, -16.0f);
     return FALSE;
 }
 
 s32 act_hard_forward_air_kb(struct MarioState *m) {
     play_knockback_sound(m);
-    common_air_knockback_step(m, ACT_HARD_FORWARD_GROUND_KB, ACT_HARD_FORWARD_GROUND_KB, MARIO_ANIM_AIR_FORWARD_KB, 16.0f);
+    common_air_knockback_step(m, ACT_HARD_FORWARD_GROUND_KB, ACT_HARD_FORWARD_GROUND_KB,
+                              MARIO_ANIM_AIR_FORWARD_KB, 16.0f);
     return FALSE;
 }
 
@@ -2105,7 +2262,8 @@ s32 act_thrown_backward(struct MarioState *m) {
 
     play_sound_if_no_flag(m, SOUND_MARIO_WAAAOOOW, MARIO_MARIO_SOUND_PLAYED);
 
-    common_air_knockback_step(m, landAction, ACT_HARD_BACKWARD_GROUND_KB, MARIO_ANIM_BACKWARD_AIR_KB, m->forwardVel);
+    common_air_knockback_step(m, landAction, ACT_HARD_BACKWARD_GROUND_KB, MARIO_ANIM_BACKWARD_AIR_KB,
+                              m->forwardVel);
 
     m->forwardVel *= 0.98f;
     return FALSE;
@@ -2123,7 +2281,9 @@ s32 act_thrown_forward(struct MarioState *m) {
 
     play_sound_if_no_flag(m, SOUND_MARIO_WAAAOOOW, MARIO_MARIO_SOUND_PLAYED);
 
-    if (common_air_knockback_step(m, landAction, ACT_HARD_FORWARD_GROUND_KB, MARIO_ANIM_AIR_FORWARD_KB, m->forwardVel) == AIR_STEP_NONE) {
+    if (common_air_knockback_step(m, landAction, ACT_HARD_FORWARD_GROUND_KB, MARIO_ANIM_AIR_FORWARD_KB,
+                                  m->forwardVel)
+        == AIR_STEP_NONE) {
         pitch = atan2s(m->forwardVel, -m->vel[1]);
         if (pitch > 0x1800) {
             pitch = 0x1800;
@@ -2143,7 +2303,8 @@ s32 act_soft_bonk(struct MarioState *m) {
 
     play_knockback_sound(m);
 
-    common_air_knockback_step(m, ACT_FREEFALL_LAND, ACT_HARD_BACKWARD_GROUND_KB, MARIO_ANIM_GENERAL_FALL, m->forwardVel);
+    common_air_knockback_step(m, ACT_FREEFALL_LAND, ACT_HARD_BACKWARD_GROUND_KB,
+                              MARIO_ANIM_GENERAL_FALL, m->forwardVel);
     return FALSE;
 }
 
@@ -2228,7 +2389,8 @@ s32 act_air_hit_wall(struct MarioState *m) {
     }
     u32 ledgeGrabArg = m->vel[1] <= -LEDGE_GRAB_VOICE_MIN_FALL_SPEED ? 0 : ACT_ARG_LEDGE_GRAB_GENTLE;
     // Destination movement belongs to the next update once this step has been spent.
-    stepResult = perform_air_step(m, AIR_STEP_CHECK_LEDGE_GRAB);
+    s32 allowLedge = expired && m->actionArg != ACT_ARG_FREEFALL_FROM_SLIDE_KICK;
+    stepResult = perform_air_step(m, allowLedge ? AIR_STEP_CHECK_LEDGE_GRAB : AIR_STEP_CHECK_NONE);
     // Display preparation only while this step leaves a live kick window.
     s32 canStillKick =
         !expired && m->wall != NULL && (stepResult == AIR_STEP_NONE || stepResult == AIR_STEP_HIT_WALL);
@@ -2252,7 +2414,7 @@ s32 act_air_hit_wall(struct MarioState *m) {
     if (m->wall == NULL) {
         // Walking past a wall edge ends contact without a recoil or bonk.
         m->wallKickTimer = 0;
-        set_mario_action(m, ACT_FREEFALL, 0);
+        set_mario_action(m, ACT_FREEFALL, m->actionArg);
         return FALSE;
     }
     if (expired) {
@@ -2276,8 +2438,22 @@ s32 act_air_hit_wall(struct MarioState *m) {
     return FALSE;
 }
 
-static void finish_rollout_landing(struct MarioState *m, s32 starting, u32 actionArg) {
+static void finish_rollout_landing(struct MarioState *m, s32 starting, u32 actionArg, f32 remaining) {
     set_mario_action(m, ACT_FREEFALL_LAND_STOP, actionArg);
+    m->vel[1] = 0.0f;
+    play_mario_landing_sound(m, SOUND_ACTION_TERRAIN_LANDING);
+    // Spend the unused collision time at the incoming speed, before a new
+    // attack or jump can change it. Do not run another action or apply drag.
+    struct Surface *contactFloor = m->floor;
+    f32 contactHeight = m->floorHeight;
+    s32 leftGround =
+        remaining > 0.0f && perform_ground_step_with_fraction(m, remaining) == GROUND_STEP_LEFT_GROUND;
+    struct Surface *endFloor = m->floor;
+    f32 endHeight = m->floorHeight;
+    if (leftGround) {
+        // A floor below the edge cannot change the jump or attack chosen at contact.
+        set_mario_floor(m, contactFloor, contactHeight);
+    }
     // These geometry flags were sampled before the air step reached this floor.
     m->input &= ~(INPUT_OFF_FLOOR | INPUT_ABOVE_SLIDE);
     if (m->pos[1] > m->waterLevel - 40 && mario_floor_is_slippery(m)) {
@@ -2288,13 +2464,20 @@ static void finish_rollout_landing(struct MarioState *m, s32 starting, u32 actio
         m->input &= ~(INPUT_A_PRESSED | INPUT_B_PRESSED);
         m->zBPressed = FALSE;
     }
-    m->vel[1] = 0.0f;
-    play_mario_landing_sound(m, SOUND_ACTION_TERRAIN_LANDING);
     if (!check_common_stationary_cancels(m)) {
         act_freefall_land_stop(m);
     }
+    if (leftGround) {
+        set_mario_floor(m, endFloor, endHeight);
+    }
+    if (leftGround && !(m->action & ACT_FLAG_AIR)
+        && ((m->action & ACT_GROUP_MASK) == ACT_GROUP_STATIONARY
+            || (m->action & ACT_GROUP_MASK) == ACT_GROUP_MOVING)) {
+        set_mario_action(m, ACT_FREEFALL, 0);
+        set_mario_animation(m, MARIO_ANIM_GENERAL_FALL);
+    }
     if (m->action == ACT_WALKING || m->action == ACT_DECELERATING) {
-        // Keep the rollout's neutral-stick drag when the stick is released
+        // Keep the rollout's coasting drag when the stick is released
         // after touchdown as well as when it was already neutral.
         m->actionArg = ACT_ARG_GROUND_SPEED_FROM_ROLLOUT;
     }
@@ -2305,9 +2488,10 @@ static void finish_rollout_landing(struct MarioState *m, s32 starting, u32 actio
 }
 
 s32 act_forward_rollout(struct MarioState *m) {
+    f32 remaining;
     s32 starting = m->actionState == 0;
-    if (m->actionState == 0) {
-        if (!(m->actionArg & ACT_ARG_FORWARD_ROLLOUT_HE_THICC_BOUNCE)) {
+    if (starting || m->actionState == 3) {
+        if (!(m->actionArg & ACT_ARG_FORWARD_ROLLOUT_NEW_BROTHER_BOUNCE)) {
             m->vel[1] = 30.0f;
         }
         m->actionState = 1;
@@ -2323,14 +2507,14 @@ s32 act_forward_rollout(struct MarioState *m) {
     // The press that began the rollout cannot queue the next slide kick.
     if (!starting && (m->actionArg & ACT_ARG_FORWARD_ROLLOUT_FROM_SLIDE_KICK) && m->zBPressed
         && m->controller->stickMag >= MARIO_STRONG_STICK_THRESHOLD) {
-        m->actionTimer = 6;
+        m->actionTimer = FORWARD_ROLLOUT_SLIDE_KICK_BUFFER_FRAMES;
     }
 
     play_mario_sound(m, SOUND_ACTION_TERRAIN_JUMP, 0);
 
     update_air_without_turn(m);
 
-    switch (perform_air_step(m, 0)) {
+    switch (perform_air_step_with_remainder(m, 0, &remaining)) {
         case AIR_STEP_NONE:
             if (m->actionState == 1) {
                 if (set_mario_animation(m, MARIO_ANIM_FORWARD_SPINNING) == 4) {
@@ -2346,7 +2530,8 @@ s32 act_forward_rollout(struct MarioState *m) {
                                    (m->actionArg & ACT_ARG_FORWARD_ROLLOUT_FROM_SLIDE_KICK)
                                            && m->actionTimer > 0
                                        ? ACT_ARG_FORWARD_ROLLOUT_QUEUED_SLIDE_KICK
-                                       : 0);
+                                       : 0,
+                                   remaining);
             return FALSE;
 
         case AIR_STEP_HIT_WALL:
@@ -2388,8 +2573,9 @@ s32 act_forward_rollout(struct MarioState *m) {
 }
 
 s32 act_backward_rollout(struct MarioState *m) {
+    f32 remaining;
     s32 starting = m->actionState == 0;
-    if (m->actionState == 0) {
+    if (starting || m->actionState == 3) {
         m->vel[1] = 30.0f;
         m->actionState = 1;
     }
@@ -2398,7 +2584,7 @@ s32 act_backward_rollout(struct MarioState *m) {
 
     update_air_without_turn(m);
 
-    switch (perform_air_step(m, 0)) {
+    switch (perform_air_step_with_remainder(m, 0, &remaining)) {
         case AIR_STEP_NONE:
             if (m->actionState == 1) {
                 if (set_mario_animation(m, MARIO_ANIM_BACKWARD_SPINNING) == 4) {
@@ -2410,7 +2596,7 @@ s32 act_backward_rollout(struct MarioState *m) {
             break;
 
         case AIR_STEP_LANDED:
-            finish_rollout_landing(m, starting, 0);
+            finish_rollout_landing(m, starting, 0, remaining);
             return FALSE;
 
         case AIR_STEP_HIT_WALL:
@@ -2440,9 +2626,10 @@ s32 act_butt_slide_air(struct MarioState *m) {
 
     switch (perform_air_step(m, AIR_STEP_CHECK_NONE)) {
         case AIR_STEP_LANDED:
-            if (m->actionState == 0 && m->vel[1] < 0.0f && m->floor->normal.y >= COS10) {
+            if (m->actionState == ACT_STATE_BUTT_SLIDE_AIR_SMALL_BOUNCE && m->vel[1] < 0.0f
+                && m->floor->normal.y >= COS10) {
                 m->vel[1] = -m->vel[1] / 2.0f;
-                m->actionState = 1;
+                m->actionState = ACT_STATE_BUTT_SLIDE_AIR_START_SLIDING;
             } else {
                 set_mario_action(m, ACT_BUTT_SLIDE, 0);
             }
@@ -2480,9 +2667,10 @@ s32 act_hold_butt_slide_air(struct MarioState *m) {
 
     switch (perform_air_step(m, AIR_STEP_CHECK_NONE)) {
         case AIR_STEP_LANDED:
-            if (m->actionState == ACT_STATE_BUTT_SLIDE_AIR_SMALL_BOUNCE && m->vel[1] < 0.0f && m->floor->normal.y >= COS10) {
+            if (m->actionState == ACT_STATE_BUTT_SLIDE_AIR_SMALL_BOUNCE && m->vel[1] < 0.0f
+                && m->floor->normal.y >= COS10) {
                 m->vel[1] = -m->vel[1] / 2.0f;
-                m->actionState = 1;
+                m->actionState = ACT_STATE_BUTT_SLIDE_AIR_START_SLIDING;
             } else {
                 set_mario_action(m, ACT_HOLD_BUTT_SLIDE, 0);
             }
@@ -2532,7 +2720,7 @@ s32 act_lava_boost(struct MarioState *m) {
                 && (!mario_has_current_metal_cap(m) || (m->input & INPUT_A_DOWN))) {
                 m->actionState = ACT_STATE_LAVA_BOOST_HIT_LAVA;
                 if (!(m->flags & MARIO_METAL_CAP) && !soaked) {
-                    m->hurtCounter += mario_has_cap_for_damage(m) ? 12 : 24;
+                    m->hurtCounter += mario_has_equipped_cap(m) ? 12 : 24;
                 }
                 m->vel[1] = 84.0f;
                 play_sound(SOUND_MARIO_ON_FIRE, m->marioObj->header.gfx.cameraToObject);
@@ -2568,7 +2756,7 @@ s32 act_lava_boost(struct MarioState *m) {
         }
     }
 
-    if (m->health < 0x100) {
+    if (m->health == 0) {
         level_trigger_warp(m, WARP_OP_DEATH);
     }
 
@@ -2577,9 +2765,14 @@ s32 act_lava_boost(struct MarioState *m) {
     return FALSE;
 }
 
-static void slide_kick_handle_wall(struct MarioState *m, s32 stepResult) {
+static void slide_kick_handle_wall(struct MarioState *m, s32 stepResult, s16 pitch) {
     if (stepResult == AIR_STEP_HIT_WALL) {
         mario_attack_breakable_box_wall(m);
+        if (m->wall != NULL && m->forwardVel > 10.0f && mario_has_wall_kick_slide_input(m)) {
+            m->marioObj->header.gfx.angle[0] = pitch;
+            begin_wall_kick_window(m);
+            return;
+        }
         if (m->slideKickStartupFrames <= SLIDE_KICK_WALL_BONK_GRACE_FRAMES) {
             return;
         }
@@ -2595,11 +2788,12 @@ static void slide_kick_handle_wall(struct MarioState *m, s32 stepResult) {
 }
 
 static void slide_kick_continue_bounce(struct MarioState *m, f32 remaining) {
-    s32 stepResult = perform_air_step_with_fraction(m, 0, remaining);
+    s32 stepResult = perform_air_step_with_fraction(m, 0, remaining, &remaining);
     if (stepResult == AIR_STEP_LANDED) {
         set_mario_action(m, ACT_SLIDE_KICK_SLIDE, m->actionArg);
+        finish_slide_travel(m, remaining);
     }
-    slide_kick_handle_wall(m, stepResult);
+    slide_kick_handle_wall(m, stepResult, 0);
 }
 
 s32 act_slide_kick(struct MarioState *m) {
@@ -2607,12 +2801,13 @@ s32 act_slide_kick(struct MarioState *m) {
     f32 remaining;
     f32 incomingVelY;
     s32 stepResult;
+    s16 incomingPitch = m->marioObj->header.gfx.angle[0];
     if (m->actionState == ACT_STATE_SLIDE_KICK_SLIDING && m->actionTimer == 0) {
         m->slideKickStartupFrames = 0;
         play_mario_sound(m, SOUND_ACTION_TERRAIN_JUMP, SOUND_MARIO_HOOHOO);
         set_mario_animation(m, MARIO_ANIM_SLIDE_KICK);
     } else if (m->input & (INPUT_A_PRESSED | INPUT_B_PRESSED)) {
-        m->actionArg = 6;
+        m->actionArg = SLIDE_KICK_ROLLOUT_BUFFER_FRAMES;
     } else if (m->actionArg > 0) {
         m->actionArg--;
     }
@@ -2628,8 +2823,9 @@ s32 act_slide_kick(struct MarioState *m) {
     update_air_without_turn(m);
     incomingVelY = m->vel[1];
 
+    // The initial kick can rebound from one surface, including water.
     s32 checkWater =
-        m->actionState != ACT_STATE_SLIDE_KICK_WATER_SKIPPED && !mario_has_land_movement_underwater(m);
+        m->actionState == ACT_STATE_SLIDE_KICK_SLIDING && !mario_has_land_movement_underwater(m);
     stepResult = perform_slide_kick_air_step(m, &remaining, checkWater, &waterLevel);
     if (waterLevel != FLOOR_LOWER_LIMIT) {
         m->pos[1] = waterLevel;
@@ -2648,7 +2844,7 @@ s32 act_slide_kick(struct MarioState *m) {
         } else {
             m->particleFlags |= PARTICLE_WATER_SPLASH;
         }
-        mario_he_thicc_slide_kick_bounce(m);
+        mario_new_brother_slide_kick_bounce(m);
         play_sound(SOUND_ACTION_WATER_JUMP, m->marioObj->header.gfx.cameraToObject);
         slide_kick_continue_bounce(m, remaining);
         return FALSE;
@@ -2684,7 +2880,7 @@ s32 act_slide_kick(struct MarioState *m) {
                 m->actionTimer = 0;
                 bounced = TRUE;
                 lavaBounce = m->floor != NULL && m->floor->type == SURFACE_BURNING;
-                mario_he_thicc_slide_kick_bounce(m);
+                mario_new_brother_slide_kick_bounce(m);
             } else {
                 set_mario_action(m, ACT_SLIDE_KICK_SLIDE, m->actionArg);
             }
@@ -2697,12 +2893,14 @@ s32 act_slide_kick(struct MarioState *m) {
             }
             if (bounced) {
                 slide_kick_continue_bounce(m, remaining);
+            } else {
+                finish_slide_travel(m, remaining);
             }
             break;
         }
     }
 
-    slide_kick_handle_wall(m, stepResult);
+    slide_kick_handle_wall(m, stepResult, incomingPitch);
     return FALSE;
 }
 
@@ -2718,9 +2916,14 @@ s32 act_jump_kick(struct MarioState *m) {
     // A fresh B expires after three updates; releasing it preserves the request.
     if (m->actionState != ACT_STATE_JUMP_KICK_PLAY_SOUND_AND_ANIM && (m->input & INPUT_B_PRESSED)) {
         m->actionArg |= ACT_ARG_JUMP_KICK_FOLLOWUP_QUEUED;
+        if (MARIO_ALLOWS_BACKWARD_MOVE(m)) {
+            m->actionArg &= ~ACT_ARG_JUMP_KICK_FOLLOWUP_DIVE_ONLY;
+        } else {
+            m->actionArg |= ACT_ARG_JUMP_KICK_FOLLOWUP_DIVE_ONLY;
+        }
     }
     if (m->framesSinceB >= JUMP_KICK_BUFFER_FRAMES || (m->input & INPUT_Z_PRESSED)) {
-        m->actionArg &= ~ACT_ARG_JUMP_KICK_FOLLOWUP_QUEUED;
+        m->actionArg &= ~(ACT_ARG_JUMP_KICK_FOLLOWUP_QUEUED | ACT_ARG_JUMP_KICK_FOLLOWUP_DIVE_ONLY);
     }
 
     if (m->actionState == ACT_STATE_JUMP_KICK_PLAY_SOUND_AND_ANIM) {
@@ -2759,6 +2962,7 @@ s32 act_jump_kick(struct MarioState *m) {
                 return set_mario_action(m, ACT_DIVE, 0);
             }
             if (m->actionState == ACT_STATE_JUMP_KICK_RECOVERY
+                && !(m->actionArg & ACT_ARG_JUMP_KICK_FOLLOWUP_DIVE_ONLY)
                 && m->actionTimer >= JUMP_KICK_FOLLOWUP_FRAMES) {
                 return set_mario_action(m, ACT_JUMP_KICK,
                                         m->actionArg
@@ -2773,9 +2977,8 @@ s32 act_jump_kick(struct MarioState *m) {
     switch (perform_air_step(m, 0)) {
         case AIR_STEP_LANDED:
             if (!check_fall_damage_or_get_stuck(m, ACT_HARD_BACKWARD_GROUND_KB)) {
-                set_mario_action(m, ACT_FREEFALL_LAND, 0);
-                // A jump can cancel the recovery on the next update. Show the
-                // grounded pose now, before a chained double jump replaces it.
+                set_mario_action(m, ACT_FREEFALL_LAND, m->landingJumpInputFrames);
+                // Show the grounded pose before a buffered jump can cancel it.
                 set_mario_animation(m, MARIO_ANIM_GENERAL_LAND);
             }
             break;
@@ -2789,10 +2992,6 @@ s32 act_jump_kick(struct MarioState *m) {
 }
 
 s32 act_shot_from_cannon(struct MarioState *m) {
-    if (m->area->camera->mode != CAMERA_MODE_BEHIND_MARIO) {
-        m->statusForCamera->cameraEvent = CAM_EVENT_SHOT_FROM_CANNON;
-    }
-
     mario_set_forward_vel(m, m->forwardVel);
 
     play_sound_if_no_flag(m, SOUND_MARIO_YAHOO, MARIO_MARIO_SOUND_PLAYED);
@@ -2863,8 +3062,9 @@ static s32 cancel_wing_cap_flight(struct MarioState *m) {
     m->forwardVel = sqrtf(sqr(m->vel[0]) + sqr(m->vel[2]));
     m->faceAngle[0] = 0;
     m->faceAngle[2] = 0;
-    // The same-frame freefall dispatch must not reuse this press for a pound.
+    // Consume the press for both same-frame dispatch and later buffered updates.
     m->input &= ~INPUT_Z_PRESSED;
+    m->groundPoundInputFrames = 0;
     return set_mario_action(m, ACT_FREEFALL, 0);
 }
 
@@ -2935,6 +3135,7 @@ s32 act_flying(struct MarioState *m) {
                 break;
             }
             if (m->wall != NULL) {
+                mario_attack_breakable_box_wall(m);
                 m->faceAngle[0] = 0;
 
                 if (m->vel[1] > 0.0f) {
@@ -2979,7 +3180,7 @@ s32 act_flying(struct MarioState *m) {
         play_sound(SOUND_ACTION_FLYING_FAST, m->marioObj->header.gfx.cameraToObject);
         play_sound(SOUND_MARIO_YAHOO_WAHA_YIPPEE + ((gAudioRandom % 5) << 16),
                    m->marioObj->header.gfx.cameraToObject);
-        if (mario_character_palette() != MARIO_PALETTE_HE_THICC) {
+        if (mario_character_palette() != MARIO_PALETTE_NEW_BROTHER) {
             queue_rumble_data(50, 40);
         }
     }
@@ -2993,7 +3194,8 @@ s32 act_flying(struct MarioState *m) {
 }
 
 s32 act_riding_hoot(struct MarioState *m) {
-    if (!(m->input & INPUT_A_DOWN) || (m->marioObj->oInteractStatus & INT_STATUS_MARIO_DROP_FROM_HOOT)) {
+    if (!(m->input & INPUT_A_DOWN)
+        || (m->marioObj->oInteractStatus & INT_STATUS_MARIO_DROP_FROM_HOOT)) {
         m->usedObj->oInteractStatus = 0;
         m->usedObj->oHootMarioReleaseTime = gGlobalTimer;
 
@@ -3056,7 +3258,8 @@ s32 act_flying_triple_jump(struct MarioState *m) {
         }
     }
 
-    if (m->actionState == ACT_STATE_FLYING_TRIPLE_JUMP_SPIN && m->marioObj->header.gfx.animInfo.animFrame == 1) {
+    if (m->actionState == ACT_STATE_FLYING_TRIPLE_JUMP_SPIN
+        && m->marioObj->header.gfx.animInfo.animFrame == 1) {
         play_sound(SOUND_ACTION_SPIN, m->marioObj->header.gfx.cameraToObject);
     }
 
@@ -3069,7 +3272,7 @@ s32 act_flying_triple_jump(struct MarioState *m) {
             mario_set_forward_vel(m, 32.0f);
         }
 
-        set_mario_action(m, ACT_FLYING, 1);
+        set_mario_action(m, ACT_FLYING, ACT_ARG_FLYING_DEFAULT);
     }
 
     if (m->actionTimer++ == 10 && m->area->camera->mode != FLYING_CAMERA_MODE) {
@@ -3154,8 +3357,8 @@ s32 act_vertical_wind(struct MarioState *m) {
             break;
     }
 
-    m->marioObj->header.gfx.angle[0] = (s16)(6144.0f * intendedMag * coss(intendedDYaw));
-    m->marioObj->header.gfx.angle[2] = (s16)(-4096.0f * intendedMag * sins(intendedDYaw));
+    m->marioObj->header.gfx.angle[0] = (s16) (6144.0f * intendedMag * coss(intendedDYaw));
+    m->marioObj->header.gfx.angle[2] = (s16) (-4096.0f * intendedMag * sins(intendedDYaw));
     return FALSE;
 }
 
@@ -3259,7 +3462,7 @@ static s32 act_putting_on_cap_air(struct MarioState *m) {
     }
     s32 animFrame = set_mario_animation(m, MARIO_ANIM_PUT_CAP_ON);
 
-    if (animFrame == 28 && (m->flags & MARIO_CAP_IN_HAND)) {
+    if (animFrame == CAP_PICKUP_AIR_PUT_ON_FRAME && (m->flags & MARIO_CAP_IN_HAND)) {
         cutscene_put_cap_on(m);
     }
 
@@ -3304,9 +3507,11 @@ s32 mario_execute_airborne_action(struct MarioState *m) {
         return TRUE;
     }
 
-    if (mario_he_thicc_try_wavedash(m)) {
+    if (mario_new_brother_try_wavedash(m)) {
         return TRUE;
     }
+
+    mario_try_butt_slide_jump_twirl(m);
 
 #ifndef NO_FALL_DAMAGE_SOUND
     play_far_fall_sound(m);
@@ -3315,8 +3520,8 @@ s32 mario_execute_airborne_action(struct MarioState *m) {
     /* clang-format off */
     switch (m->action) {
         case ACT_JUMP:                 cancel = act_jump(m);                 break;
-        case ACT_HE_THICC_WAVEDASH:
-            cancel = mario_he_thicc_wavedash(m);
+        case ACT_NEW_BROTHER_WAVEDASH:
+            cancel = mario_new_brother_wavedash(m);
             break;
         case ACT_PUTTING_ON_CAP_AIR:
             cancel = act_putting_on_cap_air(m);

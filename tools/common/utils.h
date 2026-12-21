@@ -2,7 +2,7 @@
 #define LIBDRAGON_TOOLS_UTILS_H
 
 #include "polyfill.h"
-#include <string.h>  // memcpy
+#include <string.h> // memcpy
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -13,83 +13,112 @@
  * Misc utilities functions and macros. Internal header.
  */
 
-#define SWAP(a, b) ({ typeof(a) t = a; a = b; b = t; })
+#define SWAP(a, b)                                                                                     \
+    ({                                                                                                 \
+        typeof(a) t = a;                                                                               \
+        a = b;                                                                                         \
+        b = t;                                                                                         \
+    })
 
-#define MAX(a,b)  ({ typeof(a) _a = a; typeof(b) _b = b; _a > _b ? _a : _b; })
-#define MIN(a,b)  ({ typeof(a) _a = a; typeof(b) _b = b; _a < _b ? _a : _b; })
+#define MAX(a, b)                                                                                      \
+    ({                                                                                                 \
+        typeof(a) _a = a;                                                                              \
+        typeof(b) _b = b;                                                                              \
+        _a > _b ? _a : _b;                                                                             \
+    })
+#define MIN(a, b)                                                                                      \
+    ({                                                                                                 \
+        typeof(a) _a = a;                                                                              \
+        typeof(b) _b = b;                                                                              \
+        _a < _b ? _a : _b;                                                                             \
+    })
 #define CLAMP(x, min, max) (MIN(MAX((x), (min)), (max)))
 
 /** @brief Round n up to the next multiple of d */
-#define ROUND_UP(n, d) ({ \
-    typeof(n) _n = n; typeof(d) _d = d; \
-    (((_n) + (_d) - 1) / (_d) * (_d)); \
-})
+#define ROUND_UP(n, d)                                                                                 \
+    ({                                                                                                 \
+        typeof(n) _n = n;                                                                              \
+        typeof(d) _d = d;                                                                              \
+        (((_n) + (_d) - 1) / (_d) * (_d));                                                             \
+    })
 
 /** @brief Round n down to the previous multiple of d */
-#define ROUND_DOWN(n, d) ({ \
-    typeof(n) _n = n; typeof(d) _d = d; \
-    ((_n >= 0) ? ((_n) / (_d) * (_d)) : -(((-_n + (_d) - 1) / (_d)) * (_d))); \
-})
+#define ROUND_DOWN(n, d)                                                                               \
+    ({                                                                                                 \
+        typeof(n) _n = n;                                                                              \
+        typeof(d) _d = d;                                                                              \
+        ((_n >= 0) ? ((_n) / (_d) * (_d)) : -(((-_n + (_d) - 1) / (_d)) * (_d)));                      \
+    })
 
 /** @brief Return the ceil of n/d */
-#define DIVIDE_CEIL(n, d) ({ \
-    typeof(n) _n = n; typeof(d) _d = d; \
-    ((_n) + (_d) - 1) / (_d); \
-})
+#define DIVIDE_CEIL(n, d)                                                                              \
+    ({                                                                                                 \
+        typeof(n) _n = n;                                                                              \
+        typeof(d) _d = d;                                                                              \
+        ((_n) + (_d) - 1) / (_d);                                                                      \
+    })
 
 /** @brief Absolute number */
-#define ABS(x) ({ \
-    typeof(x) _x = x; \
-    (_x < 0 ? -_x : _x); \
-})
+#define ABS(x)                                                                                         \
+    ({                                                                                                 \
+        typeof(x) _x = x;                                                                              \
+        (_x < 0 ? -_x : _x);                                                                           \
+    })
 
 /** @brief Type-safe bitcast from float to integer */
-#define F2I(f)   ({ uint32_t __i; memcpy(&__i, &(f), 4); __i; })
+#define F2I(f)                                                                                         \
+    ({                                                                                                 \
+        uint32_t __i;                                                                                  \
+        memcpy(&__i, &(f), 4);                                                                         \
+        __i;                                                                                           \
+    })
 
 /** @brief Type-safe bitcast from integer to float */
-#define I2F(i)   ({ float __f; memcpy(&__f, &(i), 4); __f; })
+#define I2F(i)                                                                                         \
+    ({                                                                                                 \
+        float __f;                                                                                     \
+        memcpy(&__f, &(i), 4);                                                                         \
+        __f;                                                                                           \
+    })
 
 /** @brief Hint for the compiler that the condition is likely to happen */
-#define LIKELY(cond)    __builtin_expect(!!(cond), 1)
+#define LIKELY(cond) __builtin_expect(!!(cond), 1)
 /** @brief Hint for the compiler that the condition is unlikely to happen */
-#define UNLIKELY(cond)  __builtin_expect(!!(cond), 0)
+#define UNLIKELY(cond) __builtin_expect(!!(cond), 0)
 
 /** @brief UTF-8 decoding */
 uint32_t __utf8_decode(const char **str);
 
-__attribute__((used))
-static char* path_remove_trailing_slash(char *path)
-{
+__attribute__((used)) static char *path_remove_trailing_slash(char *path) {
     path = strdup(path);
     int n = strlen(path);
-    if (path[n-1] == '/' || path[n-1] == '\\')
-        path[n-1] = 0;
+    if (path[n - 1] == '/' || path[n - 1] == '\\') {
+        path[n - 1] = 0;
+    }
     return path;
 }
 
-__attribute__((used))
-static char *change_ext(const char *fn, const char *ext)
-{
+__attribute__((used)) static char *change_ext(const char *fn, const char *ext) {
     char *out = strdup(fn);
     char *dot = strrchr(out, '.');
-    if (dot) *dot = 0;
+    if (dot) {
+        *dot = 0;
+    }
     strcat(out, ext);
     return out;
 }
 
-__attribute__((used))
-static bool file_exists(const char *filename)
-{
+__attribute__((used)) static bool file_exists(const char *filename) {
     FILE *f = fopen(filename, "r");
-    if (f) fclose(f);
+    if (f) {
+        fclose(f);
+    }
     return f != NULL;
 }
 
 // Find the directory where the libdragon toolchain is installed.
 // This is where you can find GCC, the linker, etc.
-__attribute__((used))
-static const char *n64_toolchain_dir(void)
-{
+__attribute__((used)) static const char *n64_toolchain_dir(void) {
     static char *n64_inst = NULL;
     if (n64_inst)
         return n64_inst;
@@ -114,9 +143,7 @@ static const char *n64_toolchain_dir(void)
 
 // Find the directory where the libdragon tools are installed.
 // This is where you can find mksprite, mkfont, etc.
-__attribute__((used))
-static const char *n64_tools_dir(void)
-{
+__attribute__((used)) static const char *n64_tools_dir(void) {
     static char *n64_inst = NULL;
     if (n64_inst)
         return n64_inst;
@@ -133,29 +160,30 @@ static const char *n64_tools_dir(void)
     return n64_inst;
 }
 
-__attribute__((used))
-static uint8_t* slurp(const char *fn, int *size)
-{
+__attribute__((used)) static uint8_t *slurp(const char *fn, int *size) {
     FILE *f = fopen(fn, "rb");
-    if (!f) return NULL;
+    if (!f) {
+        return NULL;
+    }
     fseek(f, 0, SEEK_END);
     int sz = ftell(f);
     fseek(f, 0, SEEK_SET);
-    uint8_t *buf = (uint8_t*)malloc(sz);
+    uint8_t *buf = (uint8_t *) malloc(sz);
     fread(buf, 1, sz, f);
     fclose(f);
-    if (size) *size = sz;
+    if (size) {
+        *size = sz;
+    }
     return buf;
 }
 
 #ifdef __cplusplus
 #include <vector>
-__attribute__((used))
-static std::vector<uint8_t> slurp(const char *fn)
-{
+__attribute__((used)) static std::vector<uint8_t> slurp(const char *fn) {
     std::vector<uint8_t> ret;
     FILE *f = fopen(fn, "rb");
-    if (!f) return ret;
+    if (!f)
+        return ret;
     fseek(f, 0, SEEK_END);
     ret.resize(ftell(f));
     fseek(f, 0, SEEK_SET);
@@ -165,10 +193,9 @@ static std::vector<uint8_t> slurp(const char *fn)
 }
 #endif
 
-__attribute__((used))
-static void forward_to_stderr(FILE *log, const char *prefix)
-{
-    char *line = 0; size_t linesize = 0;
+__attribute__((used)) static void forward_to_stderr(FILE *log, const char *prefix) {
+    char *line = 0;
+    size_t linesize = 0;
     while (getline(&line, &linesize, log) != -1) {
         fputs(prefix, stderr);
         fputs(line, stderr);

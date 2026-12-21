@@ -14,20 +14,24 @@
  * To avoid duplication, this file is included from sm64.ld. We make sure not
  * to cast the addresses to pointers in this file, since that would be invalid
  * linker script syntax.
-*/
+ */
 
 // Starting address of RAM
-#define RAM_START   0x80000000
+#define RAM_START 0x80000000
 
 // 1MB of RAM
-#define RAM_1MB     0x00100000
+#define RAM_1MB 0x00100000
+#define BASE_RDRAM_SIZE (4 * RAM_1MB)
+#define EXPANSION_RDRAM_SIZE (8 * RAM_1MB)
 
+#ifndef BASE_RDRAM_ONLY
 #define USE_EXT_RAM
+#endif
 // Calculate total amount of RAM
 #ifndef USE_EXT_RAM
-#define TOTAL_RAM_SIZE  (RAM_1MB * 4)
+#define TOTAL_RAM_SIZE BASE_RDRAM_SIZE
 #else
-#define TOTAL_RAM_SIZE  (RAM_1MB * 8)
+#define TOTAL_RAM_SIZE EXPANSION_RDRAM_SIZE
 #endif
 
 // Ending address of RAM
@@ -38,8 +42,8 @@
  * importing large custom content.
  */
 
-#define SEG_POOL_START   _framebuffersSegmentBssEnd // 0x0165000 in size
-#define POOL_SIZE        RAM_END - SEG_POOL_START
+#define SEG_POOL_START _framebuffersSegmentBssEnd // 0x0165000 in size
+#define POOL_SIZE RAM_END - SEG_POOL_START
 
 #define MAP_PARSER_ADDRESS 0x80345678
 

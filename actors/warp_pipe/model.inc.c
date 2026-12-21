@@ -92,14 +92,19 @@ static const Vtx warp_pipe_seg3_vertex_03007DC0[] = {
 
 // 0x03007E40
 ALIGNED8 static const Texture warp_pipe_seg3_texture_03007E40[] = {
-#include "actors/warp_pipe/warp_pipe_side.custom.rgba16.inc.c"
+#include "actors/warp_pipe/warp_pipe_side.custom.rgba16.lossless_ci8.inc.c"
+};
+
+ALIGNED8 static const Texture warp_pipe_seg3_texture_03007E40_tlut[] = {
+#include "actors/warp_pipe/warp_pipe_side.custom.rgba16.lossless_ci8.pal"
 };
 
 // 0x03008E40 - 0x03008F98
 const Gfx warp_pipe_seg3_dl_03008E40[] = {
-    gsDPSetTextureImage(G_IM_FMT_RGBA, G_IM_SIZ_16b, 1, warp_pipe_seg3_texture_03007E40),
-    gsDPLoadSync(),
-    gsDPLoadBlock(G_TX_LOADTILE, 0, 0, 32 * 64 - 1, CALC_DXT(32, G_IM_SIZ_16b_BYTES)),
+    gsDPPipeSync(),
+    gsDPLoadTLUT_pal256(warp_pipe_seg3_texture_03007E40_tlut),
+    gsDPSetTextureLUT(G_TT_RGBA16),
+    gsDPLoadTextureBlock(warp_pipe_seg3_texture_03007E40, G_IM_FMT_CI, G_IM_SIZ_8b, 32, 64, 0, G_TX_WRAP | G_TX_NOMIRROR, G_TX_WRAP | G_TX_NOMIRROR, 5, 6, G_TX_NOLOD, G_TX_NOLOD),
     gsSPLightColor(LIGHT_1, 0xffffffff),
     gsSPLightColor(LIGHT_2, 0x3f3f3fff),
     gsSPVertex(warp_pipe_seg3_vertex_03007A00, 15, 0),
@@ -125,6 +130,10 @@ const Gfx warp_pipe_seg3_dl_03008E40[] = {
     gsSPVertex(warp_pipe_seg3_vertex_03007DC0, 8, 0),
     gsSP2Triangles( 0,  1,  2, 0x0,  0,  2,  3, 0x0),
     gsSP2Triangles( 4,  5,  6, 0x0,  4,  6,  7, 0x0),
+    gsDPPipeSync(),
+    gsDPSetTextureLUT(G_TT_NONE),
+    gsDPSetTile(G_IM_FMT_RGBA, G_IM_SIZ_16b, 0, 0, G_TX_LOADTILE, 0, G_TX_WRAP | G_TX_NOMIRROR, G_TX_NOMASK, G_TX_NOLOD, G_TX_WRAP | G_TX_NOMIRROR, G_TX_NOMASK, G_TX_NOLOD),
+    gsDPSetTile(G_IM_FMT_RGBA, G_IM_SIZ_16b, 8, 0, G_TX_RENDERTILE, 0, G_TX_WRAP | G_TX_NOMIRROR, 6, G_TX_NOLOD, G_TX_WRAP | G_TX_NOMIRROR, 5, G_TX_NOLOD),
     gsSPEndDisplayList(),
 };
 
@@ -178,14 +187,19 @@ static const Vtx warp_pipe_seg3_vertex_03009128[] = {
 
 // 0x03009168
 ALIGNED8 static const Texture warp_pipe_seg3_texture_03009168[] = {
-#include "actors/warp_pipe/warp_pipe_top.rgba16.inc.c"
+#include "actors/warp_pipe/warp_pipe_top.rgba16.lossless_ci8.inc.c"
+};
+
+ALIGNED8 static const Texture warp_pipe_seg3_texture_03009168_tlut[] = {
+#include "actors/warp_pipe/warp_pipe_top.rgba16.lossless_ci8.pal"
 };
 
 // 0x03009968 - 0x03009A20
 const Gfx warp_pipe_seg3_dl_03009968[] = {
-    gsDPSetTextureImage(G_IM_FMT_RGBA, G_IM_SIZ_16b, 1, warp_pipe_seg3_texture_03009168),
-    gsDPLoadSync(),
-    gsDPLoadBlock(G_TX_LOADTILE, 0, 0, 32 * 32 - 1, CALC_DXT(32, G_IM_SIZ_16b_BYTES)),
+    gsDPPipeSync(),
+    gsDPLoadTLUT_pal256(warp_pipe_seg3_texture_03009168_tlut),
+    gsDPSetTextureLUT(G_TT_RGBA16),
+    gsDPLoadTextureBlock(warp_pipe_seg3_texture_03009168, G_IM_FMT_CI, G_IM_SIZ_8b, 32, 32, 0, G_TX_WRAP | G_TX_NOMIRROR, G_TX_WRAP | G_TX_NOMIRROR, 5, 5, G_TX_NOLOD, G_TX_NOLOD),
     gsSPLightColor(LIGHT_1, 0xffffffff),
     gsSPLightColor(LIGHT_2, 0x3f3f3fff),
     gsSPVertex(warp_pipe_seg3_vertex_03009028, 16, 0),
@@ -197,6 +211,10 @@ const Gfx warp_pipe_seg3_dl_03009968[] = {
     gsSP2Triangles( 1, 12,  2, 0x0, 13, 14,  9, 0x0),
     gsSP2Triangles( 0,  2, 15, 0x0, 13,  0, 15, 0x0),
     gsSP2Triangles(13, 15, 14, 0x0, 13,  9,  8, 0x0),
+    gsDPPipeSync(),
+    gsDPSetTextureLUT(G_TT_NONE),
+    gsDPSetTile(G_IM_FMT_RGBA, G_IM_SIZ_16b, 0, 0, G_TX_LOADTILE, 0, G_TX_WRAP | G_TX_NOMIRROR, G_TX_NOMASK, G_TX_NOLOD, G_TX_WRAP | G_TX_NOMIRROR, G_TX_NOMASK, G_TX_NOLOD),
+    gsDPSetTile(G_IM_FMT_RGBA, G_IM_SIZ_16b, 8, 0, G_TX_RENDERTILE, 0, G_TX_WRAP | G_TX_NOMIRROR, 5, G_TX_NOLOD, G_TX_WRAP | G_TX_NOMIRROR, 5, G_TX_NOLOD),
     gsSPEndDisplayList(),
 };
 

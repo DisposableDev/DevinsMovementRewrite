@@ -15,6 +15,7 @@
 #ifdef ENABLE_RUMBLE
 
 #define HEALTH_WARNING_RUMBLE_DELAY_VBLANKS 4
+#define RUMBLE_PREVIEW_VBLANKS 8
 #define SOUND_RUMBLE_ID_MASK (SOUNDARGS_MASK_BANK | SOUNDARGS_MASK_SOUNDID)
 
 OSThread gRumblePakThread;
@@ -35,7 +36,20 @@ s32 sRumblePakErrorCount = 0;
 s32 gRumblePakTimer = 0;
 static s32 sCharacterMovementRumbleVblanks;
 static s32 sCharacterMovementRumbleLevel;
+static s32 sRumblePreviewVblanks;
+static s32 sRumblePreviewPort;
 static s32 sRumblePakResetStopped;
+
+void preview_rumble_setting(void) {
+    OSIntMask mask = osSetIntMask(OS_IM_NONE);
+    if (gResetTimer == 0 && gPlayer1Controller->port >= 0 && game_options_get(GO_RUMBLE)) {
+        sRumblePreviewPort = gPlayer1Controller->port;
+        sRumblePreviewVblanks = RUMBLE_PREVIEW_VBLANKS;
+    } else {
+        sRumblePreviewVblanks = 0;
+    }
+    osSetIntMask(mask);
+}
 
 // Refreshed by gameplay, not queued: sustained moves cannot fill the effect queue.
 // Expiration also stops the motor if Mario stops updating during a transition.
@@ -66,6 +80,7 @@ s32 try_acquire_rumble_pak(void) {
 
 void stop_rumble_for_reset(void) {
     sCharacterMovementRumbleVblanks = 0;
+    sRumblePreviewVblanks = 0;
     if (sRumblePakResetStopped) {
         return;
     }
@@ -131,6 +146,19 @@ static void update_rumble_pak(void) {
         sRumblePakActive = FALSE;
     }
 
+    // Initialize the new motor before the first preview pulse advances its phase.
+    s32 port = gPlayer1Controller->port;
+    if (!sRumblePakActive && port >= 0
+        && (gNumVblanks % 60 == 0 || gRumblePakPfs.channel != port
+            || (sRumblePreviewPort == port && sRumblePreviewVblanks == RUMBLE_PREVIEW_VBLANKS))) {
+        block_until_rumble_pak_free();
+        if (gResetTimer == 0 && port == gPlayer1Controller->port) {
+            sRumblePakActive = osMotorInitEx(&gSIEventMesgQueue, &gRumblePakPfs, port) < 1;
+            sRumblePakErrorCount = 0;
+        }
+        release_rumble_pak_control();
+    }
+
     if (gCurrRumbleSettings.delay > 0) {
         gCurrRumbleSettings.delay--;
     } else if (gCurrRumbleSettings.start > 0) {
@@ -151,7 +179,9 @@ static void update_rumble_pak(void) {
             motorOn = TRUE;
         } else {
             gCurrRumbleSettings.count +=
-                ((gCurrRumbleSettings.level * gCurrRumbleSettings.level * gCurrRumbleSettings.level) / (1 << 9)) + 4;
+                ((gCurrRumbleSettings.level * gCurrRumbleSettings.level * gCurrRumbleSettings.level)
+                 / (1 << 9))
+                + 4;
         }
     } else {
         gCurrRumbleSettings.timer = 0;
@@ -160,7 +190,8 @@ static void update_rumble_pak(void) {
 
         if (gCurrRumbleSettings.slip >= 5) {
             motorOn = TRUE;
-        } else if ((gCurrRumbleSettings.slip >= 2) && (gNumVblanks % gCurrRumbleSettings.vibrate == 0)) {
+        } else if ((gCurrRumbleSettings.slip >= 2)
+                   && (gNumVblanks % gCurrRumbleSettings.vibrate == 0)) {
             motorOn = TRUE;
         }
     }
@@ -174,6 +205,13 @@ static void update_rumble_pak(void) {
         if ((s32) (gNumVblanks % 8) < sCharacterMovementRumbleLevel) {
             motorOn = TRUE;
         }
+    }
+    if (sRumblePreviewPort != gPlayer1Controller->port) {
+        sRumblePreviewVblanks = 0;
+    }
+    if (sRumblePreviewVblanks > 0) {
+        sRumblePreviewVblanks--;
+        motorOn = TRUE;
     }
     if (game_options_rumble_motor(motorOn)) {
         start_rumble();
@@ -210,7 +248,7 @@ static void update_rumble_data_queue(void) {
                                             == (SOUND_HEALTH_WARNING_PULSE & SOUND_RUMBLE_ID_MASK)
                                         ? HEALTH_WARNING_RUMBLE_DELAY_VBLANKS
                                         : 0;
-        gCurrRumbleSettings.event  = gRumbleDataQueue[0].comm;
+        gCurrRumbleSettings.event = gRumbleDataQueue[0].comm;
         gCurrRumbleSettings.timer = gRumbleDataQueue[0].time;
         gCurrRumbleSettings.level = gRumbleDataQueue[0].level;
         gCurrRumbleSettings.decay = gRumbleDataQueue[0].decay;
@@ -283,9 +321,15 @@ u32 is_rumble_finished_and_queue_empty(void) {
         return FALSE;
     }
 
-    if (gRumbleDataQueue[0].comm != 0) return FALSE;
-    if (gRumbleDataQueue[1].comm != 0) return FALSE;
-    if (gRumbleDataQueue[2].comm != 0) return FALSE;
+    if (gRumbleDataQueue[0].comm != 0) {
+        return FALSE;
+    }
+    if (gRumbleDataQueue[1].comm != 0) {
+        return FALSE;
+    }
+    if (gRumbleDataQueue[2].comm != 0) {
+        return FALSE;
+    }
 
     return TRUE;
 }
@@ -320,11 +364,21 @@ void reset_rumble_timers_vibrate(s32 level) {
     }
 
     switch (level) {
-        case 0: gCurrRumbleSettings.vibrate = 5; break;
-        case 1: gCurrRumbleSettings.vibrate = 4; break;
-        case 2: gCurrRumbleSettings.vibrate = 3; break;
-        case 3: gCurrRumbleSettings.vibrate = 2; break;
-        case 4: gCurrRumbleSettings.vibrate = 1; break;
+        case 0:
+            gCurrRumbleSettings.vibrate = 5;
+            break;
+        case 1:
+            gCurrRumbleSettings.vibrate = 4;
+            break;
+        case 2:
+            gCurrRumbleSettings.vibrate = 3;
+            break;
+        case 3:
+            gCurrRumbleSettings.vibrate = 2;
+            break;
+        case 4:
+            gCurrRumbleSettings.vibrate = 1;
+            break;
     }
 }
 
@@ -340,11 +394,11 @@ void queue_rumble_submerged(void) {
 static void thread6_rumble_loop(UNUSED void *arg) {
     OSMesg msg;
 
-	osSyncPrintf("start motor thread\n");
+    osSyncPrintf("start motor thread\n");
     cancel_rumble();
 
     sRumblePakThreadActive = TRUE;
-	osSyncPrintf("go motor thread\n");
+    osSyncPrintf("go motor thread\n");
 
     while (TRUE) {
         // Block until VI
@@ -360,21 +414,8 @@ static void thread6_rumble_loop(UNUSED void *arg) {
         update_rumble_data_queue();
         update_rumble_pak();
 
-        if (sRumblePakActive) {
-            if (sRumblePakErrorCount >= 30) {
-                sRumblePakActive = FALSE;
-            }
-        } else if (gPlayer1Controller->port >= 0
-                   && (gNumVblanks % 60 == 0 || gRumblePakPfs.channel != gPlayer1Controller->port)) {
-            block_until_rumble_pak_free();
-
-            if (gResetTimer == 0) {
-                sRumblePakActive =
-                    osMotorInitEx(&gSIEventMesgQueue, &gRumblePakPfs, gPlayer1Controller->port) < 1;
-                sRumblePakErrorCount = 0;
-            }
-
-            release_rumble_pak_control();
+        if (sRumblePakActive && sRumblePakErrorCount >= 30) {
+            sRumblePakActive = FALSE;
         }
 
         if (gRumblePakTimer > 0) {
@@ -391,6 +432,7 @@ void cancel_rumble(void) {
         return;
     }
     sCharacterMovementRumbleVblanks = 0;
+    sRumblePreviewVblanks = 0;
 
     if (sRumblePakActive && gRumblePakPfs.channel != gPlayer1Controller->port) {
         osMotorStop(&gRumblePakPfs);
@@ -410,7 +452,7 @@ void cancel_rumble(void) {
     gCurrRumbleSettings.start = 0;
     gCurrRumbleSettings.delay = 0;
     gCurrRumbleSettings.timer = 0;
-    gCurrRumbleSettings.slip  = 0;
+    gCurrRumbleSettings.slip = 0;
     gCurrRumbleSettings.soundSource = NULL;
     gCurrRumbleSettings.soundBits = NO_SOUND;
 
@@ -421,7 +463,8 @@ void cancel_rumble(void) {
 
 void create_thread_6(void) {
     osCreateMesgQueue(&gRumbleThreadVIMesgQueue, gRumbleThreadVIMesgBuf, 1);
-    osCreateThread(&gRumblePakThread, THREAD_6_RUMBLE, thread6_rumble_loop, NULL, gThread6Stack + THREAD6_STACK, 30);
+    osCreateThread(&gRumblePakThread, THREAD_6_RUMBLE, thread6_rumble_loop, NULL,
+                   gThread6Stack + THREAD6_STACK, 30);
     osStartThread(&gRumblePakThread);
 }
 

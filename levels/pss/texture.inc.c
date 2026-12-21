@@ -10,5 +10,9 @@ ALIGNED8 static const Texture pss_seg7_texture_07000800[] = {
 
 // 0x07001000 - 0x07001002
 ALIGNED8 static const Texture pss_seg7_texture_07001000[] = {
-#include "levels/pss/2.rgba16.inc.c"
+#include "levels/pss/2.rgba16.lossless_ci8.inc.c"
+};
+
+ALIGNED8 static const Texture pss_seg7_texture_07001000_tlut[] = {
+#include "levels/pss/2.rgba16.lossless_ci8.pal"
 };

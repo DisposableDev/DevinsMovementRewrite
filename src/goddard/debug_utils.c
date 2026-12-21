@@ -15,15 +15,8 @@ struct UnkBufThing {
 
 // data
 static s32 sNumRoutinesInStack = 0; // @ 801A8280
-static s32 sTimerGadgetColours[7] = {
-    COLOUR_RED,
-    COLOUR_WHITE,
-    COLOUR_GREEN,
-    COLOUR_BLUE,
-    COLOUR_GRAY,
-    COLOUR_YELLOW,
-    COLOUR_PINK
-};
+static s32 sTimerGadgetColours[7] = { COLOUR_RED,  COLOUR_WHITE,  COLOUR_GREEN, COLOUR_BLUE,
+                                      COLOUR_GRAY, COLOUR_YELLOW, COLOUR_PINK };
 static s32 sNumActiveMemTrackers = 0;   // @ 801A82A0
 static u32 sPrimarySeed = 0x12345678;   // @ 801A82A4
 static u32 sSecondarySeed = 0x58374895; // @ 801A82A8
@@ -171,7 +164,7 @@ void print_all_memtrackers(void) {
 
     for (i = 0; i < ARRAY_COUNT(sMemTrackers); i++) {
         if (sMemTrackers[i].name != NULL) {
-            gd_printf("'%s' = %dk\n", sMemTrackers[i].name, (s32)(sMemTrackers[i].total / 1024.0f));
+            gd_printf("'%s' = %dk\n", sMemTrackers[i].name, (s32) (sMemTrackers[i].total / 1024.0f));
         }
     }
 }
@@ -281,8 +274,9 @@ static struct GdTimer *get_timer_checked(const char *timerName) {
  * Returns a timer by index rather than name
  */
 struct GdTimer *get_timernum(s32 index) {
-    if (index >= ARRAY_COUNT(sTimers)) {
-        fatal_printf("get_timernum(): Timer number %d out of range (MAX %d)", index, ARRAY_COUNT(sTimers));
+    if (index < 0 || index >= ARRAY_COUNT(sTimers)) {
+        fatal_printf("get_timernum(): Timer number %d out of range (MAX %d)", index,
+                     ARRAY_COUNT(sTimers));
     }
 
     return &sTimers[index];
@@ -410,11 +404,9 @@ f32 get_scaled_timer_total(const char *name) {
     return timer->scaledTotal;
 }
 
-
 /*
  * Miscellaneous debug functions
  */
-
 
 /**
  * Prints the given string, prints the stack trace, and exits the program
@@ -446,6 +438,10 @@ void fatal_printf(const char *fmt, ...) {
     while ((cur = *fmt++)) {
         switch (cur) {
             case '%':
+                if (*fmt == '\0') {
+                    gd_printf("%c", '%');
+                    break;
+                }
                 switch (cur = *fmt++) {
                     case 'd':
                         gd_printf("%d", va_arg(vl, s32));
@@ -457,7 +453,7 @@ void fatal_printf(const char *fmt, ...) {
                         gd_printf("%s", va_arg(vl, char *));
                         break;
                     case 'c':
-                        gd_printf("%c", (char)va_arg(vl, int));
+                        gd_printf("%c", (char) va_arg(vl, int));
                         break;
                     case 'x':
                         gd_printf("%x", va_arg(vl, s32));
@@ -489,12 +485,11 @@ void fatal_printf(const char *fmt, ...) {
  * Adds the function name to the stack trace
  */
 void imin(const char *routine) {
-    sRoutineNames[sNumRoutinesInStack++] = routine;
-    sRoutineNames[sNumRoutinesInStack] = NULL;  //! array bounds is checked after writing this.
-
-    if (sNumRoutinesInStack >= ARRAY_COUNT(sRoutineNames)) {
+    if (sNumRoutinesInStack >= ARRAY_COUNT(sRoutineNames) - 1) {
         fatal_printf("You're in too many routines");
     }
+    sRoutineNames[sNumRoutinesInStack++] = routine;
+    sRoutineNames[sNumRoutinesInStack] = NULL;
 }
 
 /**
@@ -561,8 +556,9 @@ s32 gd_atoi(const char *str) {
         cur = *str++;
 
         // Each character must be either a digit or a minus sign
-        if ((cur < '0' || cur > '9') && (cur != '-'))
+        if ((cur < '0' || cur > '9') && (cur != '-')) {
             fatal_printf("gd_atoi() bad number '%s'", origstr);
+        }
 
         if (cur == '-') {
             isNegative = TRUE;
@@ -592,10 +588,10 @@ f64 gd_lazy_atof(const char *str, UNUSED u32 *unk) {
     return gd_atoi(str);
 }
 
-static char sHexNumerals[] = {"0123456789ABCDEF"};
+static char sHexNumerals[] = { "0123456789ABCDEF" };
 
 /* 23C018 -> 23C078; orig name: func_8018D848 */
-char *format_number_hex(char *str, s32 val) {
+char *format_number_hex(char *str, u32 val) {
     s32 shift;
 
     for (shift = 28; shift > -4; shift -= 4) {
@@ -607,11 +603,9 @@ char *format_number_hex(char *str, s32 val) {
     return str;
 }
 
-static s32 sPadNumPrint = 0; // @ 801A82C0
-
 /* 23C078 -> 23C174; orig name: func_8018D8A8 */
 /* padnum = a decimal number with the max desired output width */
-char *format_number_decimal(char *str, s32 val, s32 padnum) {
+char *format_number_decimal(char *str, s32 val, u32 padnum, s32 pad) {
     s32 i;
 
     if (val == 0) {
@@ -620,26 +614,26 @@ char *format_number_decimal(char *str, s32 val, s32 padnum) {
         return str;
     }
 
+    u32 magnitude = val;
     if (val < 0) {
-        val = -val;
+        magnitude = 0u - magnitude;
         *str++ = '-';
     }
 
     while (padnum > 0) {
-        if (padnum <= val) {
-            sPadNumPrint = TRUE;
+        if (padnum <= magnitude) {
+            pad = TRUE;
 
             for (i = 0; i < 9; i++) {
-                val -= padnum;
-                if (val < 0) {
-                    val += padnum;
+                if (magnitude < padnum) {
                     break;
                 }
+                magnitude -= padnum;
             }
 
             *str++ = i + '0';
         } else {
-            if (sPadNumPrint) {
+            if (pad) {
                 *str++ = '0';
             }
         }
@@ -663,46 +657,19 @@ static s32 int_sci_notation(s32 base, s32 significand) {
     return base;
 }
 
-/* 23C1C8 -> 23C468; orig name: func_8018D9F8 */
-char *sprint_val_withspecifiers(char *str, union PrintVal val, char *specifiers) {
-    s32 fracPart; // sp3C
-    s32 intPart;  // sp38
-    s32 intPrec;  // sp34
-    s32 fracPrec; // sp30
-    UNUSED u8 filler[4];
-    char cur; // sp2B
-
-    fracPrec = 6;
-    intPrec = 6;
-
-    while ((cur = *specifiers++)) {
-        if (cur == 'd') {
-            sPadNumPrint = FALSE;
-            str = format_number_decimal(str, val.i, 1000000000);
-        } else if (cur == 'x') {
-            sPadNumPrint = TRUE; /* doesn't affect hex printing, though... */
-            str = format_number_hex(str, val.i);
-        } else if (cur == 'f') {
-            intPart = (s32) val.f;
-            fracPart = (s32)((val.f - (f32) intPart) * (f32) int_sci_notation(10, fracPrec));
-            sPadNumPrint = FALSE;
-            str = format_number_decimal(str, intPart, int_sci_notation(10, intPrec));
-            *str++ = '.';
-            sPadNumPrint = TRUE;
-            str = format_number_decimal(str, fracPart, int_sci_notation(10, fracPrec - 1));
-        } else if (cur >= '0' && cur <= '9') {
-            cur = cur - '0';
-            intPrec = cur;
-            if (*specifiers++) {
-                fracPrec = (*specifiers++) - '0';
-            }
-        } else {
-            gd_strcpy(str, "<BAD TYPE>");
-            str += 10;
-        }
+// Only %f reaches this conversion. Small integer counts interpreted as floats
+// are subnormal and can trap on the VR4300 before the format is checked.
+char *format_number_float(char *str, f32 value, s32 intPrec, s32 fracPrec) {
+    if (!(value >= -2147483648.0f && value < 2147483648.0f)) {
+        gd_strcpy(str, "<BAD VALUE>");
+        return str + sizeof("<BAD VALUE>") - 1;
     }
 
-    return str;
+    s32 intPart = (s32) value;
+    s32 fracPart = (s32) ((value - (f32) intPart) * (f32) int_sci_notation(10, fracPrec));
+    str = format_number_decimal(str, intPart, int_sci_notation(10, intPrec), FALSE);
+    *str++ = '.';
+    return format_number_decimal(str, fracPart, int_sci_notation(10, fracPrec - 1), TRUE);
 }
 
 /* 23C468 -> 23C4AC; orig name: func_8018DC98 */
@@ -892,29 +859,26 @@ s32 is_newline(char c) {
     return c == '\r' || c == '\n';
 }
 
-/* 23CBA8 -> 23CCF0; orig name: func_8018E3D8 */
+// Read a line after skipping leading CR and LF. Size includes the terminator.
+// Discard bytes beyond the output capacity before returning the bytes stored.
 s32 gd_fread_line(char *buf, u32 size, struct GdFile *f) {
-    signed char c;
+    s8 c;
+    s32 read;
     u32 pos = 0;
-    UNUSED u8 filler[4];
+
+    if (size == 0) {
+        return 0;
+    }
 
     do {
-        if (gd_fread(&c, 1, 1, f) == -1) {
-            break;
-        }
-    } while (is_newline(c));
+        read = gd_fread(&c, 1, 1, f);
+    } while (read != -1 && is_newline(c));
 
-    while (!is_newline(c)) {
-        if (c == -1) {
-            break;
+    while (read != -1 && !is_newline(c) && c != -1) {
+        if (pos < size - 1) {
+            buf[pos++] = c;
         }
-        if (pos > size) {
-            break;
-        }
-        buf[pos++] = c;
-        if (gd_fread(&c, 1, 1, f) == -1) {
-            break;
-        }
+        read = gd_fread(&c, 1, 1, f);
     }
     buf[pos++] = '\0';
 

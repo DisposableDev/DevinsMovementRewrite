@@ -1,12 +1,27 @@
 // flamethrower.inc.c
 
+static void flame_set_sprite_hitbox(void) {
+    f32 scale = o->header.gfx.scale[1];
+    // Measure the bounds from the rendered center, including its vertical offset.
+    f32 reachBelowCenter = 18.0f * scale;
+    o->hitboxRadius = 12.0f * o->header.gfx.scale[0];
+    o->hitboxHeight = reachBelowCenter + 12.0f;
+    o->hitboxDownOffset = reachBelowCenter - o->oGraphYOffset;
+}
+
 void bhv_flamethrower_flame_loop(void) {
+    if (o->activeFlags == ACTIVE_FLAG_DEACTIVATED) {
+        return;
+    }
+
     f32 scale;
     s32 remainingTime;
 
     if (o->oTimer == 0) {
-        o->oAnimState = (s32)(random_float() * 10.0f);
-        obj_translate_xyz_random(o, 10.0f);
+        o->oAnimState = (s32) (random_float() * 10.0f);
+        o->oPosX += rng_centered(RNG_GAMEPLAY, 10.0f);
+        o->oPosY += rng_centered(RNG_GAMEPLAY, 10.0f);
+        o->oPosZ += rng_centered(RNG_GAMEPLAY, 10.0f);
     }
 
     if (o->oBehParams2ndByte == FLAMETHROWER_BP_SLOW) {
@@ -16,8 +31,6 @@ void bhv_flamethrower_flame_loop(void) {
     }
 
     if (o->oBehParams2ndByte == FLAMETHROWER_BP_TALL_HITBOX) {
-        o->hitboxHeight = 200.0f;
-        o->hitboxDownOffset = 150.0f;
         o->oVelY = -28.0f;
 
         cur_obj_update_floor_height();
@@ -33,6 +46,7 @@ void bhv_flamethrower_flame_loop(void) {
     }
 
     cur_obj_scale(scale);
+    flame_set_sprite_hitbox();
 
     if (o->oBehParams2ndByte == FLAMETHROWER_BP_UPWARDS) {
         o->oPosY += o->oForwardVel; // weird?
@@ -81,7 +95,8 @@ void bhv_flamethrower_loop(void) {
 
         o->oFlameThowerTimeRemaining = flameTimeRemaining;
 
-        struct Object *flame = spawn_object_relative(o->oBehParams2ndByte, 0, 0, 0, o, model, bhvFlamethrowerFlame);
+        struct Object *flame =
+            spawn_object_relative(o->oBehParams2ndByte, 0, 0, 0, o, model, bhvFlamethrowerFlame);
         flame->oForwardVel = flameVel;
 
         cur_obj_play_sound_1(SOUND_AIR_BLOW_FIRE);

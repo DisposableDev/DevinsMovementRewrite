@@ -36,8 +36,7 @@ void verbose(const char *fmt, ...) {
     }
 }
 
-void usage(const char *progname)
-{
+void usage(const char *progname) {
     fprintf(stderr, "%s - Prepare symbol table for N64 ROMs\n", progname);
     fprintf(stderr, "\n");
     fprintf(stderr, "Usage: %s [flags] <program.elf> [<program.sym>]\n", progname);
@@ -47,19 +46,26 @@ void usage(const char *progname)
     fprintf(stderr, "   -c/--addr2line <Path> Path to the addr2line exe\n");
     fprintf(stderr, "   -v/--verbose          Verbose output\n");
     fprintf(stderr, "   -m/--max-len <N>      Maximum symbol length (default: 64)\n");
-    fprintf(stderr, "   -a/--all-lines        Generate full address->line info (Can take seconds on its own)\n");
+    fprintf(
+        stderr,
+        "   -a/--all-lines        Generate full address->line info (Can take seconds on its own)\n");
     fprintf(stderr, "   --no-inlines          Do not export inlined symbols\n");
     fprintf(stderr, "\n");
     // fprintf(stderr, "This program requires a libdragon toolchain installed in $N64_INST.\n");
 }
 
 char *stringtable = NULL;
-struct { char *key; int value; } *string_hash = NULL;
+struct {
+    char *key;
+    int value;
+} *string_hash = NULL;
 // For non-callsites, make sure only one entry per line gets in
-struct { char *key; int value; } *linedb = NULL;
+struct {
+    char *key;
+    int value;
+} *linedb = NULL;
 
-int stringtable_add(char *word)
-{
+int stringtable_add(char *word) {
     if (!string_hash) {
         stbds_sh_new_arena(string_hash);
         stbds_shdefault(string_hash, -1);
@@ -68,8 +74,9 @@ int stringtable_add(char *word)
     int word_len = strlen(word);
     if (stringtable) {
         int pos = stbds_shget(string_hash, word);
-        if (pos >= 0)
+        if (pos >= 0) {
             return pos;
+        }
     }
 
     // Append the word (without the trailing \0)
@@ -138,8 +145,7 @@ static char *source_file_label(char *file) {
     return file;
 }
 
-void symbol_add(const char *elf, uint32_t addr, bool is_func)
-{
+void symbol_add(const char *elf, uint32_t addr, bool is_func) {
     // We keep one addr2line process open for the last ELF file we processed.
     // This allows to convert multiple symbols very fast, avoiding spawning a
     // new process for each symbol.
@@ -157,21 +163,30 @@ void symbol_add(const char *elf, uint32_t addr, bool is_func)
     if (!cur_elf || strcmp(cur_elf, elf)) {
         if (cur_elf) {
             subprocess_terminate(&subp);
-            cur_elf = NULL; addr2line_r = addr2line_w = NULL;
+            cur_elf = NULL;
+            addr2line_r = addr2line_w = NULL;
         }
-        if (!addrbin)
+        if (!addrbin) {
             asprintf(&addrbin, "%s", addr2line_exe);
+        }
 
-        const char *cmd_addr[16] = {0}; int i = 0;
+        const char *cmd_addr[16] = { 0 };
+        int i = 0;
         cmd_addr[i++] = addrbin;
         cmd_addr[i++] = "--addresses";
         cmd_addr[i++] = "--functions";
         cmd_addr[i++] = "--demangle";
-        if (flag_inlines) cmd_addr[i++] = "--inlines";
+        if (flag_inlines) {
+            cmd_addr[i++] = "--inlines";
+        }
         cmd_addr[i++] = "--exe";
         cmd_addr[i++] = elf;
 
-        if (subprocess_create(cmd_addr, subprocess_option_search_user_path | subprocess_option_inherit_environment | subprocess_option_no_window, &subp) != 0) {
+        if (subprocess_create(cmd_addr,
+                              subprocess_option_search_user_path | subprocess_option_inherit_environment
+                                  | subprocess_option_no_window,
+                              &subp)
+            != 0) {
             fprintf(stderr, "[symbol_add] Error: cannot run: %s\n", addrbin);
             exit(1);
         }
@@ -199,15 +214,21 @@ void symbol_add(const char *elf, uint32_t addr, bool is_func)
         // First line is the function name. If instead it's the dummy 0x0 address,
         // it means that we're done.
         int n = getline(&line_buf, &line_buf_size, addr2line_r);
-        if (strncmp(line_buf, "0xffffffff", 10) == 0) break;
+        if (strncmp(line_buf, "0xffffffff", 10) == 0) {
+            break;
+        }
         n--;
-        if (line_buf[n-1] == '\r') n--; // Remove trailing \r (Windows)
+        if (line_buf[n - 1] == '\r') {
+            n--; // Remove trailing \r (Windows)
+        }
 
         // If the function of name is longer than 64 bytes, truncate it. This also
         // avoid paradoxically long function names like in C++ that can even be
         // several thousands of characters long.
         char *func = strndup(line_buf, MIN(n, flag_max_sym_len));
-        if (n > flag_max_sym_len) strcpy(&func[flag_max_sym_len-3], "...");
+        if (n > flag_max_sym_len) {
+            strcpy(&func[flag_max_sym_len - 3], "...");
+        }
 
         // Second line is the file name and line number
         int ret = getline(&line_buf, &line_buf_size, addr2line_r);
@@ -217,19 +238,19 @@ void symbol_add(const char *elf, uint32_t addr, bool is_func)
         int line = atoi(colon + 1);
 
         // Add the callsite to the list
-        stbds_arrput(symtable, ((struct symtable_s) {
-            .uuid = stbds_arrlen(symtable),
-            .addr = addr,
-            .func = func,
-            .file = file,
-            .line = line,
-            .is_func = is_func,
-            .is_inline = true,
-        }));
+        stbds_arrput(symtable, ((struct symtable_s){
+                                   .uuid = stbds_arrlen(symtable),
+                                   .addr = addr,
+                                   .func = func,
+                                   .file = file,
+                                   .line = line,
+                                   .is_func = is_func,
+                                   .is_inline = true,
+                               }));
         at_least_one = true;
     }
     assert(at_least_one);
-    symtable[stbds_arrlen(symtable)-1].is_inline = false;
+    symtable[stbds_arrlen(symtable) - 1].is_inline = false;
 
     // Read and skip the two remaining lines (function and file position)
     // that refers to the dummy 0x0 address
@@ -255,21 +276,30 @@ void address_add(const char *elf, uint32_t addr) {
     if (!cur_elf || strcmp(cur_elf, elf)) {
         if (cur_elf) {
             subprocess_terminate(&subp);
-            cur_elf = NULL; addr2line_r = addr2line_w = NULL;
+            cur_elf = NULL;
+            addr2line_r = addr2line_w = NULL;
         }
-        if (!addrbin)
+        if (!addrbin) {
             asprintf(&addrbin, "%s", addr2line_exe);
+        }
 
-        const char *cmd_addr[16] = {0}; int i = 0;
+        const char *cmd_addr[16] = { 0 };
+        int i = 0;
         cmd_addr[i++] = addrbin;
         cmd_addr[i++] = "--addresses";
         cmd_addr[i++] = "--functions";
         cmd_addr[i++] = "--demangle";
-        if (flag_inlines) cmd_addr[i++] = "--inlines";
+        if (flag_inlines) {
+            cmd_addr[i++] = "--inlines";
+        }
         cmd_addr[i++] = "--exe";
         cmd_addr[i++] = elf;
 
-        if (subprocess_create(cmd_addr, subprocess_option_search_user_path | subprocess_option_inherit_environment | subprocess_option_no_window, &subp) != 0) {
+        if (subprocess_create(cmd_addr,
+                              subprocess_option_search_user_path | subprocess_option_inherit_environment
+                                  | subprocess_option_no_window,
+                              &subp)
+            != 0) {
             fprintf(stderr, "[address_add] Error: cannot run: %s\n", addrbin);
             exit(1);
         }
@@ -297,15 +327,21 @@ void address_add(const char *elf, uint32_t addr) {
         // First line is the function name. If instead it's the dummy 0x0 address,
         // it means that we're done.
         int n = getline(&line_buf, &line_buf_size, addr2line_r);
-        if (strncmp(line_buf, "0xffffffff", 10) == 0) break;
+        if (strncmp(line_buf, "0xffffffff", 10) == 0) {
+            break;
+        }
         n--;
-        if (line_buf[n-1] == '\r') n--; // Remove trailing \r (Windows)
+        if (line_buf[n - 1] == '\r') {
+            n--; // Remove trailing \r (Windows)
+        }
 
         // If the function of name is longer than 64 bytes, truncate it. This also
         // avoid paradoxically long function names like in C++ that can even be
         // several thousands of characters long.
         char *func = strndup(line_buf, MIN(n, flag_max_sym_len));
-        if (n > flag_max_sym_len) strcpy(&func[flag_max_sym_len-3], "...");
+        if (n > flag_max_sym_len) {
+            strcpy(&func[flag_max_sym_len - 3], "...");
+        }
 
         // Second line is the file name and line number
         int ret = getline(&line_buf, &line_buf_size, addr2line_r);
@@ -319,22 +355,22 @@ void address_add(const char *elf, uint32_t addr) {
 
         // Add the addr to the list, only if that line entry doesn't already exist
         if (stbds_shgetp_null(linedb, fileline_key) == NULL) {
-            stbds_arrput(symtable, ((struct symtable_s) {
-                .uuid = stbds_arrlen(symtable),
-                .addr = addr,
-                .func = func,
-                .file = file,
-                .line = line,
-                .is_func = false,
-                .is_inline = true,
-            }));
+            stbds_arrput(symtable, ((struct symtable_s){
+                                       .uuid = stbds_arrlen(symtable),
+                                       .addr = addr,
+                                       .func = func,
+                                       .file = file,
+                                       .line = line,
+                                       .is_func = false,
+                                       .is_inline = true,
+                                   }));
 
             stbds_shput(linedb, fileline_key, line);
         }
         at_least_one = true;
     }
     assert(at_least_one);
-    symtable[stbds_arrlen(symtable)-1].is_inline = false;
+    symtable[stbds_arrlen(symtable) - 1].is_inline = false;
 
     // Read and skip the two remaining lines (function and file position)
     // that refers to the dummy 0x0 address
@@ -342,8 +378,7 @@ void address_add(const char *elf, uint32_t addr) {
     getline(&line_buf, &line_buf_size, addr2line_r);
 }
 
-bool elf_find_callsites(const char *elf)
-{
+bool elf_find_callsites(const char *elf) {
     // Start objdump to parse the disassembly of the ELF file
     char *cmd = NULL;
     asprintf(&cmd, "%s -d %s", objdump_exe, elf);
@@ -355,7 +390,8 @@ bool elf_find_callsites(const char *elf)
     }
 
     // Parse the disassembly
-    char *line = NULL; size_t line_size = 0;
+    char *line = NULL;
+    size_t line_size = 0;
     while (getline(&line, &line_size, disasm) != -1) {
         // Find the functions
         // format:
@@ -396,10 +432,9 @@ bool elf_find_callsites(const char *elf)
 #endif
 }
 
-void compute_function_offsets(void)
-{
+void compute_function_offsets(void) {
     uint32_t func_addr = 0;
-    for (int i=0; i<stbds_arrlen(symtable); i++) {
+    for (int i = 0; i < stbds_arrlen(symtable); i++) {
         struct symtable_s *s = &symtable[i];
         if (s->is_func) {
             func_addr = s->addr;
@@ -410,20 +445,19 @@ void compute_function_offsets(void)
     }
 }
 
-int symtable_sort_by_addr(const void *a, const void *b)
-{
+int symtable_sort_by_addr(const void *a, const void *b) {
     const struct symtable_s *sa = a;
     const struct symtable_s *sb = b;
     // In case the address match, it means that there are multiple
     // inlines at this address. Sort by insertion order (aka stable sort)
     // so that we preserve the inline order.
-    if (sa->addr != sb->addr)
+    if (sa->addr != sb->addr) {
         return sa->addr - sb->addr;
+    }
     return sa->uuid - sb->uuid;
 }
 
-int symtable_sort_by_func(const void *a, const void *b)
-{
+int symtable_sort_by_func(const void *a, const void *b) {
     const struct symtable_s *sa = a;
     const struct symtable_s *sb = b;
     int sa_len = sa->func ? strlen(sa->func) : 0;
@@ -431,8 +465,7 @@ int symtable_sort_by_func(const void *a, const void *b)
     return sb_len - sa_len;
 }
 
-void process(const char *infn, const char *outfn)
-{
+void process(const char *infn, const char *outfn) {
     verbose("Processing: %s -> %s\n", infn, outfn);
 
     // First, find all functions and call sites. We do this by disassembling
@@ -452,18 +485,21 @@ void process(const char *infn, const char *outfn)
 
     // Go through the symbol table and build the string table
     verbose("Creating string table...\n");
-    for (int i=0; i < stbds_arrlen(symtable); i++) {
-        if (i % 5000 == 0)
+    for (int i = 0; i < stbds_arrlen(symtable); i++) {
+        if (i % 5000 == 0) {
             verbose("  %d/%d\n", i, stbds_arrlen(symtable));
+        }
         struct symtable_s *sym = &symtable[i];
-        if (sym->func)
+        if (sym->func) {
             sym->func_sidx = stringtable_add(sym->func);
-        else
+        } else {
             sym->func_sidx = -1;
-        if (sym->file)
+        }
+        if (sym->file) {
             sym->file_sidx = stringtable_add(sym->file);
-        else
+        } else {
             sym->file_sidx = -1;
+        }
     }
 
     // Sort the symbol table by address
@@ -494,7 +530,7 @@ void process(const char *infn, const char *outfn)
     // Write address table. This is a sequence of 32-bit addresses.
     walign(out, 16);
     w32_at(out, addrtable_off, ftell(out));
-    for (int i=0; i < stbds_arrlen(symtable); i++) {
+    for (int i = 0; i < stbds_arrlen(symtable); i++) {
         struct symtable_s *sym = &symtable[i];
         w32(out, sym->addr | (sym->is_func ? 0x1 : 0) | (sym->is_inline ? 0x2 : 0));
     }
@@ -502,14 +538,14 @@ void process(const char *infn, const char *outfn)
     // Write symbol table. See symtable_entry_t in backtrace.c for the layout.
     walign(out, 16);
     w32_at(out, symtable_off, ftell(out));
-    for (int i=0; i < stbds_arrlen(symtable); i++) {
+    for (int i = 0; i < stbds_arrlen(symtable); i++) {
         struct symtable_s *sym = &symtable[i];
         w32(out, sym->func_sidx);
         w32(out, sym->file_sidx);
         w16(out, strlen(sym->func));
         w16(out, strlen(sym->file));
-        w16(out, (uint16_t)(sym->line < 65536 ? sym->line : 0));
-        w16(out, (uint16_t)(sym->func_offset < 0x10000 ? sym->func_offset : 0));
+        w16(out, (uint16_t) (sym->line < 65536 ? sym->line : 0));
+        w16(out, (uint16_t) (sym->func_offset < 0x10000 ? sym->func_offset : 0));
     }
 
     walign(out, 16);
@@ -518,8 +554,7 @@ void process(const char *infn, const char *outfn)
     fclose(out);
 }
 
-int main(int argc, char *argv[])
-{
+int main(int argc, char *argv[]) {
     const char *outfn = NULL;
 
     int i;
@@ -535,25 +570,25 @@ int main(int argc, char *argv[])
             flag_all_lines = true;
         } else if (!strcmp(argv[i], "-o") || !strcmp(argv[i], "--output")) {
             if (++i == argc) {
-                fprintf(stderr, "missing argument for %s\n", argv[i-1]);
+                fprintf(stderr, "missing argument for %s\n", argv[i - 1]);
                 return 1;
             }
             outfn = argv[i];
         } else if (!strcmp(argv[i], "-m") || !strcmp(argv[i], "--max-len")) {
             if (++i == argc) {
-                fprintf(stderr, "missing argument for %s\n", argv[i-1]);
+                fprintf(stderr, "missing argument for %s\n", argv[i - 1]);
                 return 1;
             }
             flag_max_sym_len = atoi(argv[i]);
         } else if (!strcmp(argv[i], "-c") || !strcmp(argv[i], "--addr2line")) {
             if (++i == argc) {
-                fprintf(stderr, "missing argument for %s\n", argv[i-1]);
+                fprintf(stderr, "missing argument for %s\n", argv[i - 1]);
                 return 1;
             }
             addr2line_exe = argv[i];
         } else if (!strcmp(argv[i], "-j") || !strcmp(argv[i], "--objdump")) {
             if (++i == argc) {
-                fprintf(stderr, "missing argument for %s\n", argv[i-1]);
+                fprintf(stderr, "missing argument for %s\n", argv[i - 1]);
                 return 1;
             }
             objdump_exe = argv[i];
@@ -569,10 +604,11 @@ int main(int argc, char *argv[])
     }
 
     const char *infn = argv[i];
-    if (i < argc-1)
-        outfn = argv[i+1];
-    else
+    if (i < argc - 1) {
+        outfn = argv[i + 1];
+    } else {
         outfn = change_ext(infn, ".sym");
+    }
 
     // Check that infn exists and is readable
     FILE *in = fopen(infn, "rb");
@@ -585,4 +621,3 @@ int main(int argc, char *argv[])
     process(infn, outfn);
     return 0;
 }
-

@@ -120,7 +120,7 @@ void mario_transition_pose_begin(struct MarioState *m, s32 targetAnimID) {
     sTransitionPose.straightenFlipBody = straightenFlipBody;
     // A settled wall pose should turn promptly into the actual launch, rather
     // than spinning sideways while already traveling away. Carry that turn
-    // through the same-update replacement with HE THICC's seated kick pose.
+    // through the same-update replacement with new brother's seated kick pose.
     sTransitionPose.quickKickTurn = quickKickTurn;
     sTransitionPose.startUpdate = gAreaUpdateCounter;
 }

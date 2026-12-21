@@ -57,8 +57,7 @@ void bhv_boo_cage_loop(void) {
             o->oFaceAngleRoll = 0;
 
             // Apply standard physics to the cage.
-            cur_obj_update_floor_and_walls();
-            cur_obj_move_standard(-78);
+            cur_obj_update_floor_and_move_standard(-78);
 
             // Spawn sparkles while the cage falls.
             try_spawn_particle(o, MODEL_NONE, bhvSparkleSpawn, PARTICLE_PRIORITY_FEEDBACK);
@@ -72,7 +71,8 @@ void bhv_boo_cage_loop(void) {
             // set the action to BOO_CAGE_ACT_ON_GROUND.
             // This is the only use of the OBJ_MOVE_AT_WATER_SURFACE flag in the game.
             // It seems to serve no purpose here.
-            if (o->oMoveFlags & (OBJ_MOVE_UNDERWATER_ON_GROUND | OBJ_MOVE_AT_WATER_SURFACE | OBJ_MOVE_ON_GROUND)) {
+            if (o->oMoveFlags
+                & (OBJ_MOVE_UNDERWATER_ON_GROUND | OBJ_MOVE_AT_WATER_SURFACE | OBJ_MOVE_ON_GROUND)) {
                 o->oAction = BOO_CAGE_ACT_ON_GROUND;
             }
 

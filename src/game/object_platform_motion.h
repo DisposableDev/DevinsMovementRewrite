@@ -16,6 +16,8 @@ void object_platform_motion_reset(struct Object *obj);
 // Track pool membership only; allocation initializes history separately via reset.
 void object_platform_motion_allocated(struct Object *obj);
 void object_platform_motion_freed(struct Object *obj);
+// Upper bound includes every allocated slot, even a pending deletion.
+s32 object_platform_motion_slot_limit(void);
 // Clear all history and tracked slots when clearing the object lists.
 void object_platform_motion_init(void);
 // Once per object-list update, before clearing and republishing dynamic terrain.

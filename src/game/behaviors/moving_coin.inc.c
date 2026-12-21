@@ -31,8 +31,7 @@ static s32 moving_coin_step_and_report_bounce(s16 *collisionFlagsPtr) {
 
     obj_check_floor_death(*collisionFlagsPtr, sObjFloor);
 
-    if ((*collisionFlagsPtr & OBJ_COL_FLAG_GROUNDED)
-        && !(*collisionFlagsPtr & OBJ_COL_FLAG_NO_Y_VEL)) {
+    if ((*collisionFlagsPtr & OBJ_COL_FLAG_GROUNDED) && !(*collisionFlagsPtr & OBJ_COL_FLAG_NO_Y_VEL)) {
         cur_obj_play_sound_2(SOUND_GENERAL_COIN_DROP);
         return TRUE;
     }
@@ -48,7 +47,11 @@ static void moving_coin_step_and_flicker(void) {
 }
 
 void coin_collected(void) {
-    spawn_object(o, MODEL_SPARKLES, bhvCoinSparklesSpawnerShort);
+    struct Object *sparkles =
+        try_spawn_particle(o, MODEL_SPARKLES, bhvCoinSparklesSpawnerShort, PARTICLE_PRIORITY_FEEDBACK);
+    if (sparkles != NULL) {
+        sparkles->bowserArenaOwner = o->bowserArenaOwner;
+    }
     o->activeFlags = ACTIVE_FLAG_DEACTIVATED;
 }
 

@@ -18,7 +18,7 @@ void audio_options_output_begin(s32 index) {
     sProcessed[index] = 0;
 }
 
-void audio_options_output_submit(s32 index) {
+void audio_options_output_prepare(s32 index) {
     if (sProcessed[index]) {
         return;
     }

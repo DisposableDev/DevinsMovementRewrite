@@ -17,12 +17,20 @@ ALIGNED8 static const Texture lakitu_seg6_texture_06001800[] = {
 
 // 0x06002800
 ALIGNED8 static const Texture lakitu_seg6_texture_06002800[] = {
-#include "actors/lakitu_cameraman/lakitu_cameraman_shell.rgba16.inc.c"
+#include "actors/lakitu_cameraman/lakitu_cameraman_shell.rgba16.lossless_ci8.inc.c"
+};
+
+ALIGNED8 static const Texture lakitu_seg6_texture_06002800_tlut[] = {
+#include "actors/lakitu_cameraman/lakitu_cameraman_shell.rgba16.lossless_ci8.pal"
 };
 
 // 0x06003000
 ALIGNED8 static const Texture lakitu_seg6_texture_06003000[] = {
-#include "actors/lakitu_cameraman/lakitu_cameraman_frown.rgba16.inc.c"
+#include "actors/lakitu_cameraman/lakitu_cameraman_frown.rgba16.lossless_ci8.inc.c"
+};
+
+ALIGNED8 static const Texture lakitu_seg6_texture_06003000_tlut[] = {
+#include "actors/lakitu_cameraman/lakitu_cameraman_frown.rgba16.lossless_ci8.pal"
 };
 
 // 0x06003800
@@ -85,9 +93,10 @@ static const Vtx lakitu_seg6_vertex_06003BD0[] = {
 
 // 0x06003C80 - 0x06003DB0
 const Gfx lakitu_seg6_dl_06003C80[] = {
-    gsDPSetTextureImage(G_IM_FMT_RGBA, G_IM_SIZ_16b, 1, lakitu_seg6_texture_06002800),
-    gsDPLoadSync(),
-    gsDPLoadBlock(G_TX_LOADTILE, 0, 0, 32 * 32 - 1, CALC_DXT(32, G_IM_SIZ_16b_BYTES)),
+    gsDPPipeSync(),
+    gsDPLoadTLUT_pal256(lakitu_seg6_texture_06002800_tlut),
+    gsDPSetTextureLUT(G_TT_RGBA16),
+    gsDPLoadTextureBlock(lakitu_seg6_texture_06002800, G_IM_FMT_CI, G_IM_SIZ_8b, 32, 32, 0, G_TX_WRAP | G_TX_NOMIRROR, G_TX_WRAP | G_TX_NOMIRROR, 5, 5, G_TX_NOLOD, G_TX_NOLOD),
     gsSPLightColor(LIGHT_1, 0xffffffff),
     gsSPLightColor(LIGHT_2, 0x7f7f7fff),
     gsSPVertex(lakitu_seg6_vertex_06003A30, 16, 0),
@@ -107,6 +116,10 @@ const Gfx lakitu_seg6_dl_06003C80[] = {
     gsSP2Triangles( 1,  5,  2, 0x0,  1,  6,  5, 0x0),
     gsSP2Triangles( 4,  5,  7, 0x0,  7,  5,  8, 0x0),
     gsSP2Triangles( 8,  5,  6, 0x0,  8,  6,  9, 0x0),
+    gsDPPipeSync(),
+    gsDPSetTextureLUT(G_TT_NONE),
+    gsDPSetTile(G_IM_FMT_RGBA, G_IM_SIZ_16b, 0, 0, G_TX_LOADTILE, 0, G_TX_WRAP | G_TX_NOMIRROR, G_TX_NOMASK, G_TX_NOLOD, G_TX_WRAP | G_TX_NOMIRROR, G_TX_NOMASK, G_TX_NOLOD),
+    gsDPSetTile(G_IM_FMT_RGBA, G_IM_SIZ_16b, 8, 0, G_TX_RENDERTILE, 0, G_TX_WRAP | G_TX_NOMIRROR, 5, G_TX_NOLOD, G_TX_WRAP | G_TX_NOMIRROR, 5, G_TX_NOLOD),
     gsSPEndDisplayList(),
 };
 
@@ -255,9 +268,10 @@ static const Vtx lakitu_seg6_vertex_06004390[] = {
 
 // 0x06004410 - 0x06004680
 const Gfx lakitu_seg6_dl_06004410[] = {
-    gsDPSetTextureImage(G_IM_FMT_RGBA, G_IM_SIZ_16b, 1, lakitu_seg6_texture_06003000),
-    gsDPLoadSync(),
-    gsDPLoadBlock(G_TX_LOADTILE, 0, 0, 32 * 32 - 1, CALC_DXT(32, G_IM_SIZ_16b_BYTES)),
+    gsDPPipeSync(),
+    gsDPLoadTLUT_pal256(lakitu_seg6_texture_06003000_tlut),
+    gsDPSetTextureLUT(G_TT_RGBA16),
+    gsDPLoadTextureBlock(lakitu_seg6_texture_06003000, G_IM_FMT_CI, G_IM_SIZ_8b, 32, 32, 0, G_TX_CLAMP, G_TX_CLAMP, 5, 5, G_TX_NOLOD, G_TX_NOLOD),
     gsSPLightColor(LIGHT_1, 0xffffffff),
     gsSPLightColor(LIGHT_2, 0x7f7f7fff),
     gsSPVertex(lakitu_seg6_vertex_06003EB0, 16, 0),
@@ -301,6 +315,10 @@ const Gfx lakitu_seg6_dl_06004410[] = {
     gsSPVertex(lakitu_seg6_vertex_06004390, 8, 0),
     gsSP2Triangles( 0,  1,  2, 0x0,  0,  3,  1, 0x0),
     gsSP2Triangles( 4,  5,  6, 0x0,  4,  7,  5, 0x0),
+    gsDPPipeSync(),
+    gsDPSetTextureLUT(G_TT_NONE),
+    gsDPSetTile(G_IM_FMT_RGBA, G_IM_SIZ_16b, 0, 0, G_TX_LOADTILE, 0, G_TX_WRAP | G_TX_NOMIRROR, G_TX_NOMASK, G_TX_NOLOD, G_TX_WRAP | G_TX_NOMIRROR, G_TX_NOMASK, G_TX_NOLOD),
+    gsDPSetTile(G_IM_FMT_RGBA, G_IM_SIZ_16b, 8, 0, G_TX_RENDERTILE, 0, G_TX_CLAMP, 5, G_TX_NOLOD, G_TX_CLAMP, 5, G_TX_NOLOD),
     gsSPEndDisplayList(),
 };
 

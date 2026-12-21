@@ -8,8 +8,7 @@
 
 void bhv_unused_particle_spawn_loop(void) {
     s32 i;
-    cur_obj_update_floor_and_walls();
-    cur_obj_move_standard(78);
+    cur_obj_update_floor_and_move_standard(78);
 
     if (o->oMoveFlags & OBJ_MOVE_ON_GROUND) {
         obj_mark_for_deletion(o);

@@ -27,12 +27,16 @@ static const s16 sCoinArrowOffsets[][2] = {
     { -50, 100 }, { -100, 50 }, { 50, 100 }, { 100, 50 },
 };
 
-// Awarding belongs to interact_coin. TRUE emits pickup sparkles and marks deletion, retaining status.
+// Awarding belongs to interact_coin. TRUE requests sparkles and marks deletion, retaining status.
 // FALSE clears status, including Bob-omb touches excluded from this pickup path.
 static s32 coin_handle_collection(void) {
     if (o->oInteractStatus & INT_STATUS_INTERACTED
         && !(o->oInteractStatus & INT_STATUS_TOUCHED_BOB_OMB)) {
-        spawn_object(o, MODEL_SPARKLES, bhvCoinSparklesSpawnerShort);
+        struct Object *sparkles = try_spawn_particle(o, MODEL_SPARKLES, bhvCoinSparklesSpawnerShort,
+                                                     PARTICLE_PRIORITY_FEEDBACK);
+        if (sparkles != NULL) {
+            sparkles->bowserArenaOwner = o->bowserArenaOwner;
+        }
         obj_mark_for_deletion(o);
         return TRUE;
     }
@@ -73,6 +77,22 @@ void bhv_yellow_coin_loop(void) {
 }
 
 void bhv_temp_coin_loop(void) {
+    if (gCurrLevelNum == LEVEL_BOWSER_3) {
+        // Flames can expire in midair, and a resting reward can lose its platform.
+        o->oFloor = cur_obj_update_floor_height_and_get_floor();
+        o->oFloorType = o->oFloor != NULL ? o->oFloor->type : SURFACE_DEFAULT;
+        cur_obj_move_y(-3.0f, 0.0f, 0.0f);
+        if (o->oPosY <= FLOOR_LOWER_LIMIT_MISC
+            || (o->oFloorType == SURFACE_DEATH_PLANE && o->oPosY <= o->oFloorHeight)) {
+            obj_mark_for_deletion(o);
+            return;
+        }
+        // High flame drops start without a shadow. Restore it at the normal coin cutoff.
+        if (o->oFloor != NULL && o->oFloorType != SURFACE_DEATH_PLANE
+            && o->oPosY - o->oFloorHeight <= 500.0f && cur_obj_has_model(MODEL_YELLOW_COIN_NO_SHADOW)) {
+            cur_obj_set_model(MODEL_YELLOW_COIN);
+        }
+    }
     o->oAnimState++;
 
     // Expiration precedes pickup handling; keep that handling on the final update too.
@@ -90,7 +110,7 @@ void bhv_coin_spawn_ring(void) {
 void bhv_coin_init(void) {
     // Ring drops and Yoshi gifts already supply velocity and yaw; keep their launch setup.
     if (!o->oCoinSpawnConfigured) {
-        o->oVelY = random_float() * 10.0f + 30 + o->oCoinBaseYVel;
+        o->oVelY = rng_float(RNG_GAMEPLAY) * 10.0f + 30 + o->oCoinBaseYVel;
         o->oForwardVel = 10.0f;
         o->oMoveAngleYaw = obj_angle_to_object(o, gMarioObject);
     }
@@ -101,9 +121,7 @@ void bhv_coin_init(void) {
 }
 
 void bhv_coin_loop(void) {
-    cur_obj_update_floor_and_walls();
-    cur_obj_if_hit_wall_bounce_away();
-    cur_obj_move_standard(-62);
+    cur_obj_move_bouncing_coin();
 
     struct Surface *floor = o->oFloor;
 
@@ -168,7 +186,8 @@ void bhv_coin_formation_spawned_coin_loop(void) {
             o->oPosY += 300.0f;
             cur_obj_update_floor_height();
 
-            if (o->oPosY + FIND_FLOOR_BUFFER < o->oFloorHeight || o->oFloorHeight < FLOOR_LOWER_LIMIT_MISC) {
+            if (o->oPosY + FIND_FLOOR_BUFFER < o->oFloorHeight
+                || o->oFloorHeight < FLOOR_LOWER_LIMIT_MISC) {
                 obj_mark_for_deletion(o);
             } else {
                 o->oPosY = o->oFloorHeight;
@@ -194,9 +213,9 @@ void bhv_coin_formation_spawned_coin_loop(void) {
 
 // Slots 0..7 are stable collection-bit positions; line shapes use only slots 0..4.
 // The shape and flying flag share one parameter byte. Offsets follow the parent transform.
-static void coin_formation_spawn_coin(s32 coinIndex, s32 formationParams) {
+static s32 coin_formation_spawn_coin(s32 coinIndex, s32 formationParams) {
     Vec3i relativePos = { 0, 0, 0 };
-    s32 spawnCoin    = TRUE;
+    s32 spawnCoin = TRUE;
     s32 snapToGround = TRUE;
 
     switch (formationParams & COIN_FORMATION_BP_SHAPE_MASK) {
@@ -233,11 +252,13 @@ static void coin_formation_spawn_coin(s32 coinIndex, s32 formationParams) {
     }
 
     if (spawnCoin) {
-        struct Object *coin =
-            spawn_object_relative(coinIndex, relativePos[0], relativePos[1], relativePos[2], o,
-                                  MODEL_YELLOW_COIN, bhvCoinFormationSpawnedCoin);
+        struct Object *coin = try_spawn_coin_formation_member(coinIndex, relativePos, o);
+        if (coin == NULL) {
+            return FALSE;
+        }
         coin->oCoinSnapToGround = snapToGround;
     }
+    return TRUE;
 }
 
 void bhv_coin_formation_init(void) {
@@ -246,22 +267,32 @@ void bhv_coin_formation_init(void) {
 }
 
 void bhv_coin_formation_loop(void) {
-    s32 coinIndex;
+    // Ground-snapped coins can land on a different elevation from the spawner.
+    f32 dx = o->oPosX - gMarioObject->oPosX;
+    f32 dz = o->oPosZ - gMarioObject->oPosZ;
+    f32 distanceSquared = dx * dx + dz * dz;
+    s32 inSpawnRange = distanceSquared <= sqr(COIN_FORMATION_DISTANCE);
 
     switch (o->oAction) {
         case COIN_FORMATION_ACT_INACTIVE:
-            if (o->oDistanceToMario < COIN_FORMATION_DISTANCE) {
-                for (coinIndex = 0; coinIndex < 8; coinIndex++) {
-                    if (!(o->oCoinRespawnBits & (1 << coinIndex))) {
-                        coin_formation_spawn_coin(coinIndex, o->oBehParams2ndByte);
-                    }
-                }
-                o->oAction = COIN_FORMATION_ACT_ACTIVE;
+            if (!inSpawnRange) {
+                break;
             }
-            break;
+            o->oCoinFormationNextSlot = 0;
+            o->oAction = COIN_FORMATION_ACT_ACTIVE;
+            // fall through
         case COIN_FORMATION_ACT_ACTIVE:
-            if (o->oDistanceToMario > (COIN_FORMATION_DISTANCE + 100.0f)) {
+            if (distanceSquared > sqr(COIN_FORMATION_DISTANCE + 100.0f)) {
                 o->oAction = COIN_FORMATION_ACT_DEACTIVATE;
+            } else if (inSpawnRange) {
+                while (o->oCoinFormationNextSlot < 8) {
+                    s32 slot = o->oCoinFormationNextSlot;
+                    if (!(o->oCoinRespawnBits & (1 << slot))
+                        && !coin_formation_spawn_coin(slot, o->oBehParams2ndByte)) {
+                        break;
+                    }
+                    o->oCoinFormationNextSlot++;
+                }
             }
             break;
         case COIN_FORMATION_ACT_DEACTIVATE:
@@ -314,6 +345,9 @@ static void coin_inside_boo_act_carried(void) {
         o->oAction = COIN_INSIDE_BOO_ACT_DROPPED;
         // Released rewards outlive the encounter cleanup; carried coins do not.
         o->bowserArenaOwner = NULL;
+        // Released coins must keep updating after their behavior identity changes.
+        o->oFlags &=
+            ~(OBJ_FLAG_ALLOW_ENEMY_SLEEP | OBJ_FLAG_HIDE_WHEN_SLEEPING | OBJ_FLAG_LAB_ENEMY_VISIBLE);
         o->oMoveAngleYaw = obj_angle_to_object(o, gMarioObject);
         o->oForwardVel = 10.0f;
         o->oVelY = 35.0f;
@@ -348,7 +382,11 @@ void bhv_short_coin_sparkles_loop(void) {
 void bhv_golden_coin_sparkles_loop(void) {
     const BehaviorScript *behavior =
         obj_has_behavior(o, bhvCoinSparklesSpawnerShort) ? bhvCoinSparklesShort : bhvCoinSparkles;
-    struct Object *sparkleObj = spawn_object(o, MODEL_SPARKLES, behavior);
-    sparkleObj->oPosX += random_float() * 30.0f - 15.0f;
-    sparkleObj->oPosZ += random_float() * 30.0f - 15.0f;
+    struct Object *sparkleObj =
+        try_spawn_particle(o, MODEL_SPARKLES, behavior, PARTICLE_PRIORITY_FEEDBACK);
+    if (sparkleObj != NULL) {
+        sparkleObj->bowserArenaOwner = o->bowserArenaOwner;
+        sparkleObj->oPosX += random_float() * 30.0f - 15.0f;
+        sparkleObj->oPosZ += random_float() * 30.0f - 15.0f;
+    }
 }

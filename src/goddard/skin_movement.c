@@ -11,8 +11,8 @@
 
 /* bss */
 struct ObjWeight *sResetCurWeight;
-static Mat4f D_801B9EA8; // HACKERSM64_DO: rename to sHead2Mtx?
-static struct ObjJoint *D_801B9EE8;  // set but not used
+static Mat4f D_801B9EA8;            // HACKERSM64_DO: rename to sHead2Mtx?
+static struct ObjJoint *D_801B9EE8; // set but not used
 
 /* @ 22FDB0 for 0x180 */
 void func_801815E0(Mat4f *mtx) {
@@ -75,33 +75,28 @@ void move_skin(struct ObjNet *net) {
 
 /* @ 230064 for 0x13C*/
 void func_80181894(struct ObjJoint *joint) {
-    register struct ObjGroup *weightGroup; // baseGroup? weights Only?
-    struct GdVec3f stackVec;
-    register struct ObjWeight *curWeight;
-    register struct ObjVertex *connectedVtx;
-    register struct ListNode *link;
-    register f32 scaleFactor;
-    struct GdObj *linkedObj;
+    const struct ObjGroup *weights = joint->weightGrp;
+    if (weights == NULL) {
+        return;
+    }
 
-    weightGroup = joint->weightGrp;
-    if (weightGroup != NULL) {
-        for (link = weightGroup->firstMember; link != NULL; link = link->next) {
-            linkedObj = link->obj;
-            curWeight = (struct ObjWeight *) linkedObj;
-
-            if (curWeight->weightVal > 0.0) { //? 0.0f
-                stackVec.x = curWeight->vec20.x;
-                stackVec.y = curWeight->vec20.y;
-                stackVec.z = curWeight->vec20.z;
-                gd_rotate_and_translate_vec3f(&stackVec, &joint->matE8);
-
-                connectedVtx = curWeight->vtx;
-                scaleFactor = curWeight->weightVal;
-
-                connectedVtx->pos.x += stackVec.x * scaleFactor;
-                connectedVtx->pos.y += stackVec.y * scaleFactor;
-                connectedVtx->pos.z += stackVec.z * scaleFactor;
-            }
+    // Every weight uses the same joint matrix. Keep its coefficients local and
+    // preserve the transform and accumulation order used by the shared helper.
+    const f32 m00 = joint->matE8[0][0], m01 = joint->matE8[0][1], m02 = joint->matE8[0][2];
+    const f32 m10 = joint->matE8[1][0], m11 = joint->matE8[1][1], m12 = joint->matE8[1][2];
+    const f32 m20 = joint->matE8[2][0], m21 = joint->matE8[2][1], m22 = joint->matE8[2][2];
+    const f32 tx = joint->matE8[3][0], ty = joint->matE8[3][1], tz = joint->matE8[3][2];
+    for (const struct ListNode *link = weights->firstMember; link != NULL; link = link->next) {
+        const struct ObjWeight *weight = (const struct ObjWeight *) link->obj;
+        if (weight->weightVal > 0.0f) {
+            f32 x = weight->vec20.x, y = weight->vec20.y, z = weight->vec20.z;
+            f32 vx = m00 * x + m10 * y + m20 * z;
+            f32 vy = m01 * x + m11 * y + m21 * z;
+            f32 vz = m02 * x + m12 * y + m22 * z;
+            struct ObjVertex *vertex = weight->vtx;
+            vertex->pos.x += (vx + tx) * weight->weightVal;
+            vertex->pos.y += (vy + ty) * weight->weightVal;
+            vertex->pos.z += (vz + tz) * weight->weightVal;
         }
     }
 }
@@ -111,7 +106,7 @@ void reset_weight_vtx(struct ObjVertex *vtx) {
     struct GdVec3f localVec;
     UNUSED u8 filler[16];
 
-    if (sResetWeightVtxNum++ == sResetCurWeight->vtxId) {  // found matching vertex
+    if (sResetWeightVtxNum++ == sResetCurWeight->vtxId) { // found matching vertex
         sResetCurWeight->vtx = vtx;
         localVec.x = vtx->pos.x;
         localVec.y = vtx->pos.y;
@@ -134,7 +129,8 @@ void reset_weight(struct ObjWeight *weight) {
     sResetCurWeight = weight;
     sResetWeightVtxNum = 0;
     if ((skinGroup = gGdSkinNet->skinGrp) != NULL) {
-        // Go through every vertex in the skin group, and reset the weight if the vertex is managed by the weight
+        // Go through every vertex in the skin group, and reset the weight if the vertex is managed by
+        // the weight
         vtxCount =
             apply_to_obj_types_in_group(OBJ_TYPE_VERTICES, (applyproc_t) reset_weight_vtx, skinGroup);
     } else {

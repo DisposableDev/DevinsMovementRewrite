@@ -55,7 +55,7 @@ void bhv_water_bomb_spawner_update(void) {
                 spawn_object(waterBomb, MODEL_WATER_BOMB_SHADOW, bhvWaterBombShadow);
 
                 o->oWaterBombSpawnerBombActive = TRUE;
-                o->oWaterBombSpawnerTimeToSpawn = random_linear_offset(0, 50);
+                o->oWaterBombSpawnerTimeToSpawn = rng_bounded(RNG_GAMEPLAY, 50);
             }
         }
     }

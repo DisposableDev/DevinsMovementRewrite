@@ -86,8 +86,9 @@ static void platform_on_track_update_pos_or_spawn_ball(s32 ballIndex, Vec3f pos)
         pos[2] += d[2] * distToNextWaypoint;
 
         if (ballIndex != 0) {
-            struct Object *trackBall = spawn_object_relative((o->oPlatformOnTrackBaseBallIndex + ballIndex), 0, 0, 0, o,
-                                              MODEL_TRAJECTORY_MARKER_BALL, bhvTrackBall);
+            struct Object *trackBall =
+                spawn_object_relative((o->oPlatformOnTrackBaseBallIndex + ballIndex), 0, 0, 0, o,
+                                      MODEL_TRAJECTORY_MARKER_BALL, bhvTrackBall);
             if (trackBall != NULL) {
                 vec3f_copy(&trackBall->oPosVec, pos);
             }
@@ -137,8 +138,8 @@ static void platform_on_track_mario_not_on_platform(void) {
  */
 void bhv_platform_on_track_init(void) {
     if (!(o->activeFlags & ACTIVE_FLAG_IN_DIFFERENT_ROOM)) {
-        s16 pathIndex = (u16)(o->oBehParams >> 16) & PLATFORM_ON_TRACK_BP_MASK_PATH;
-        o->oPlatformOnTrackType = ((u16)(o->oBehParams >> 16) & PLATFORM_ON_TRACK_BP_MASK_TYPE) >> 4;
+        s16 pathIndex = (u16) (o->oBehParams >> 16) & PLATFORM_ON_TRACK_BP_MASK_PATH;
+        o->oPlatformOnTrackType = ((u16) (o->oBehParams >> 16) & PLATFORM_ON_TRACK_BP_MASK_TYPE) >> 4;
 
         o->oPlatformOnTrackIsNotSkiLift = o->oPlatformOnTrackType - PLATFORM_ON_TRACK_TYPE_SKI_LIFT;
 
@@ -222,13 +223,14 @@ static void platform_on_track_act_move_along_track(void) {
 
     // Fall after reaching the last waypoint if desired
     if (o->oPlatformOnTrackPrevWaypointFlags == WAYPOINT_FLAGS_END
-     && !(GET_BPARAM1(o->oBehParams) & PLATFORM_ON_TRACK_BP_RETURN_TO_START)) {
+        && !(GET_BPARAM1(o->oBehParams) & PLATFORM_ON_TRACK_BP_RETURN_TO_START)) {
         o->oAction = PLATFORM_ON_TRACK_ACT_FALL;
     } else {
         // The ski lift should pause or stop after reaching a special waypoint
-        if (o->oPlatformOnTrackPrevWaypointFlags != WAYPOINT_FLAGS_NONE && !o->oPlatformOnTrackIsNotSkiLift) {
+        if (o->oPlatformOnTrackPrevWaypointFlags != WAYPOINT_FLAGS_NONE
+            && !o->oPlatformOnTrackIsNotSkiLift) {
             if (o->oPlatformOnTrackPrevWaypointFlags == WAYPOINT_FLAGS_END
-             || o->oPlatformOnTrackPrevWaypointFlags == WAYPOINT_FLAGS_PLATFORM_ON_TRACK_PAUSE) {
+                || o->oPlatformOnTrackPrevWaypointFlags == WAYPOINT_FLAGS_PLATFORM_ON_TRACK_PAUSE) {
                 cur_obj_play_sound_2(SOUND_GENERAL_ELEVATOR_WOBBLE_LOWPRIO);
 
                 o->oForwardVel = 0.0f;
@@ -244,9 +246,10 @@ static void platform_on_track_act_move_along_track(void) {
                 obj_forward_vel_approach(10.0, 0.1f);
             } else {
 #ifdef CONTROLLABLE_PLATFORM_SPEED
-                f32 targetVel = gMarioObject->platform == o
-                    ? (o->oDistanceToMario * coss(o->oAngleToMario - o->oMoveAngleYaw)) - 10.0f
-                    : 10.0f;
+                f32 targetVel =
+                    gMarioObject->platform == o
+                        ? (o->oDistanceToMario * coss(o->oAngleToMario - o->oMoveAngleYaw)) - 10.0f
+                        : 10.0f;
                 if (targetVel < 10.0f) {
                     targetVel = 10.0f;
                 } else if (targetVel > 16.0f) {
@@ -263,7 +266,7 @@ static void platform_on_track_act_move_along_track(void) {
                 o->oPlatformOnTrackDistMovedSinceLastBall -= 300.0f;
 
                 vec3f_copy(&o->oHomeVec, &o->oPosVec);
-                o->oPlatformOnTrackBaseBallIndex = (u16)(o->oPlatformOnTrackBaseBallIndex + 1);
+                o->oPlatformOnTrackBaseBallIndex = (u16) (o->oPlatformOnTrackBaseBallIndex + 1);
 
                 platform_on_track_update_pos_or_spawn_ball(5, &o->oHomeVec);
             }
@@ -345,7 +348,7 @@ static void platform_on_track_rock_ski_lift(void) {
     // Tilt away from the moving direction and toward mario
     if (gMarioObject->platform == o) {
         targetRoll = o->oForwardVel * sins(o->oMoveAngleYaw) * -50.0f
-                     + (s32)(o->oDistanceToMario * sins(o->oAngleToMario - o->oFaceAngleYaw) * -4.0f);
+                     + (s32) (o->oDistanceToMario * sins(o->oAngleToMario - o->oFaceAngleYaw) * -4.0f);
     }
 
     oscillate_toward(
@@ -384,10 +387,11 @@ void bhv_platform_on_track_update(void) {
         platform_on_track_rock_ski_lift();
     } else if (o->oPlatformOnTrackType == PLATFORM_ON_TRACK_TYPE_CARPET) {
 #ifdef CONTROLLABLE_PLATFORM_SPEED
-        s16 targetRoll; // Visually, this is the platform's pitch, since these platforms technically move sideways
+        s16 targetRoll; // Visually, this is the platform's pitch, since these platforms technically
+                        // move sideways
         if (gMarioObject->platform == o) {
             if (!o->oPlatformOnTrackWasStoodOn) {
-                o->oPlatformOnTrackOffsetY    = -8.0f;
+                o->oPlatformOnTrackOffsetY = -8.0f;
                 o->oPlatformOnTrackWasStoodOn = TRUE;
             }
             targetRoll = o->oDistanceToMario * coss(o->oAngleToMario - o->oMoveAngleYaw) * 0x4;

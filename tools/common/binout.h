@@ -12,19 +12,27 @@
 #include <stdarg.h>
 #include <math.h>
 
-#define BITCAST_F2I(f)   ({ uint32_t __i; float __f = (f); memcpy(&__i, &(__f), 4); __i; })
+#define BITCAST_F2I(f)                                                                                 \
+    ({                                                                                                 \
+        uint32_t __i;                                                                                  \
+        float __f = (f);                                                                               \
+        memcpy(&__i, &(__f), 4);                                                                       \
+        __i;                                                                                           \
+    })
 
-#define _wconv(type, v) ({ \
-    typeof(v) _v = (v); \
-    if (sizeof(type) < sizeof(_v)) { \
-        int64_t ext = (int64_t)_v >> (sizeof(type) * 8 - 1) >> 1; \
-        if (ext != 0 && ext != -1) { \
-            fprintf(stderr, "fatal: truncating value %lld to %s (ext=%lld)\n", (long long)_v, #type, (long long)ext); \
-            assert(ext == 0 || ext == -1); \
-        } \
-    } \
-    (type)_v; \
-})
+#define _wconv(type, v)                                                                                \
+    ({                                                                                                 \
+        typeof(v) _v = (v);                                                                            \
+        if (sizeof(type) < sizeof(_v)) {                                                               \
+            int64_t ext = (int64_t) _v >> (sizeof(type) * 8 - 1) >> 1;                                 \
+            if (ext != 0 && ext != -1) {                                                               \
+                fprintf(stderr, "fatal: truncating value %lld to %s (ext=%lld)\n", (long long) _v,     \
+                        #type, (long long) ext);                                                       \
+                assert(ext == 0 || ext == -1);                                                         \
+            }                                                                                          \
+        }                                                                                              \
+        (type) _v;                                                                                     \
+    })
 
 #ifdef __cplusplus
 extern "C" {
@@ -45,7 +53,7 @@ void _w64(FILE *f, uint64_t v);
 #define w32(f, v) _w32(f, _wconv(uint32_t, v))
 #define w64(f, v) _w64(f, _wconv(uint64_t, v))
 #define wf32(f, v) _w32(f, BITCAST_F2I(v))
-#define wf32approx(f, v, prec) wf32(f, roundf((v)/(prec))*(prec))
+#define wf32approx(f, v, prec) wf32(f, roundf((v) / (prec)) * (prec))
 #define wa(f, v, s) fwrite(v, s, 1, f)
 
 int w64_placeholder(FILE *f);

@@ -6,10 +6,9 @@ struct OpenableGrill {
     const Collision *collision;
 };
 
-struct OpenableGrill gOpenableGrills[] = {
-    { 320, MODEL_BOB_BARS_GRILLS, bob_seg7_collision_gate },
-    { 410, MODEL_HMC_RED_GRILLS,  hmc_seg7_collision_grill_door }
-};
+struct OpenableGrill gOpenableGrills[] = { { 320, MODEL_BOB_BARS_GRILLS, bob_seg7_collision_gate },
+                                           { 410, MODEL_HMC_RED_GRILLS,
+                                             hmc_seg7_collision_grill_door } };
 
 void bhv_openable_cage_door_loop(void) {
     if (o->oAction == OPENABLE_GRILL_DOOR_ACT_CLOSED) {
@@ -46,7 +45,9 @@ void bhv_openable_grill_loop(void) {
             break;
 
         case OEPNABLE_GRILL_IDLE_CLOSED:
-            if ((o->oOpenableGrillFloorSwitchObj = cur_obj_nearest_object_with_behavior(bhvFloorSwitchGrills)) != NULL) {
+            if ((o->oOpenableGrillFloorSwitchObj =
+                     cur_obj_nearest_object_with_behavior(bhvFloorSwitchGrills))
+                != NULL) {
                 o->oAction++;
             }
             break;

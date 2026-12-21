@@ -36,7 +36,10 @@ void bhv_water_air_bubble_loop(void) {
         cur_obj_play_sound_2(SOUND_GENERAL_QUIET_BUBBLE);
         obj_mark_for_deletion(o);
         for (i = 0; i < 30; i++) {
-            spawn_object(o, MODEL_BUBBLE, bhvBubbleMaybe);
+            if (try_spawn_particle(o, MODEL_BUBBLE, bhvBubbleMaybe, PARTICLE_PRIORITY_FEEDBACK)
+                == NULL) {
+                break;
+            }
         }
     }
 
@@ -56,6 +59,9 @@ void bhv_spawn_mario_breath_bubble(void) {
     if (isVanishBreathBubble) {
         obj_copy_pos(o, gMarioObject);
     }
+    if (compact_wdw_breath_spawn(o, isVanishBreathBubble)) {
+        return;
+    }
     struct Object *bubble =
         try_spawn_particle(o, MODEL_BUBBLE, bhvSmallWaterWave, PARTICLE_PRIORITY_FEEDBACK);
     if (bubble != NULL) {
@@ -65,8 +71,8 @@ void bhv_spawn_mario_breath_bubble(void) {
 }
 
 void bhv_bubble_wave_init(void) {
-    o->oWaterObjScaleXAngleVel = 0x800 + (s32)(random_float() * 2048.0f);
-    o->oWaterObjScaleYAngleVel = 0x800 + (s32)(random_float() * 2048.0f);
+    o->oWaterObjScaleXAngleVel = 0x800 + (s32) (random_float() * 2048.0f);
+    o->oWaterObjScaleYAngleVel = 0x800 + (s32) (random_float() * 2048.0f);
     cur_obj_play_sound_2(SOUND_GENERAL_QUIET_BUBBLE);
 }
 
@@ -116,8 +122,8 @@ void scale_bubble_sin(void) {
 
 void bhv_particle_init(void) {
     obj_scale_xyz(o, 2.0f, 2.0f, 1.0f);
-    o->oWaterObjScaleXAngleVel = 0x800 + (s32)(random_float() * 2048.0f);
-    o->oWaterObjScaleYAngleVel = 0x800 + (s32)(random_float() * 2048.0f);
+    o->oWaterObjScaleXAngleVel = 0x800 + (s32) (random_float() * 2048.0f);
+    o->oWaterObjScaleYAngleVel = 0x800 + (s32) (random_float() * 2048.0f);
     obj_translate_xyz_random(o, 100.0f);
 }
 
@@ -132,13 +138,17 @@ void bhv_particle_loop() {
 }
 
 void bhv_small_bubbles_loop(void) {
+    if (!CASTLE_AQUARIUM_VISIBLE(gMarioCurrentRoom)) {
+        obj_mark_for_deletion(o);
+        return;
+    }
     o->oPosY += 5.0f;
     obj_translate_xz_random(o, 4.0f);
     scale_bubble_sin();
 }
 
 void bhv_fish_group_loop(void) {
-    if ((gMarioCurrentRoom == 15 || gMarioCurrentRoom == 7) && (gGlobalTimer & 1)) {
+    if (CASTLE_AQUARIUM_VISIBLE(gMarioCurrentRoom) && (gGlobalTimer & 1)) {
         try_spawn_particle(o, MODEL_WHITE_PARTICLE_SMALL, bhvSmallParticleBubbles,
                            PARTICLE_PRIORITY_AMBIENT);
     }
@@ -146,8 +156,11 @@ void bhv_fish_group_loop(void) {
 
 void bhv_water_waves_init(void) {
     s32 i;
-    s32 requested = o->oBehParams2ndByte == 2 ? 2 : 3;
-    s32 count = particle_budget_burst_count(PARTICLE_PRIORITY_AMBIENT, requested);
+    if (o->oBehParams2ndByte == 2) {
+        compact_plunge_bubble_spawn(o);
+        return;
+    }
+    s32 count = particle_budget_burst_count(PARTICLE_PRIORITY_AMBIENT, 3);
     for (i = 0; i < count; i++) {
         if (try_spawn_particle(o, MODEL_WHITE_PARTICLE_SMALL, bhvSmallParticle,
                                PARTICLE_PRIORITY_AMBIENT)

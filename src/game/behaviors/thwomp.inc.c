@@ -2,7 +2,7 @@
 
 void grindel_thwomp_act_on_ground(void) {
     if (o->oTimer == 0) {
-        o->oThwompRandomTimer = random_float() * 10.0f + 20.0f;
+        o->oThwompRandomTimer = 20 + rng_bounded(RNG_ENEMY, 10);
     }
     if (o->oTimer > o->oThwompRandomTimer) {
         o->oAction = GRINDEL_THWOMP_ACT_RISING;
@@ -31,7 +31,7 @@ void grindel_thwomp_act_land(void) {
 
 void grindel_thwomp_act_floating(void) {
     if (o->oTimer == 0) {
-        o->oThwompRandomTimer = random_float() * 30.0f + 10.0f;
+        o->oThwompRandomTimer = 10 + rng_bounded(RNG_ENEMY, 30);
     }
     if (o->oTimer > o->oThwompRandomTimer) {
         o->oAction = GRINDEL_THWOMP_ACT_FALLING;
@@ -47,13 +47,9 @@ void grindel_thwomp_act_rising(void) {
     }
 }
 
-ObjActionFunc sGrindelThwompActions[] = {
-    grindel_thwomp_act_rising,
-    grindel_thwomp_act_floating,
-    grindel_thwomp_act_falling,
-    grindel_thwomp_act_land,
-    grindel_thwomp_act_on_ground
-};
+ObjActionFunc sGrindelThwompActions[] = { grindel_thwomp_act_rising, grindel_thwomp_act_floating,
+                                          grindel_thwomp_act_falling, grindel_thwomp_act_land,
+                                          grindel_thwomp_act_on_ground };
 
 void bhv_grindel_thwomp_loop(void) {
     cur_obj_call_action_function(sGrindelThwompActions);

@@ -42,7 +42,7 @@ static void fly_guy_act_idle(void) {
         } else {
             // Randomly enter the approach mario action - but this doesn't
             // really do anything since we come right back to idle
-            if (o->oFlyGuyIdleTimer >= 3 || o->oFlyGuyIdleTimer == ((u16)random_u16() & 1) + 2) {
+            if (o->oFlyGuyIdleTimer >= 3 || o->oFlyGuyIdleTimer == ((u16) rng_u16(RNG_ENEMY) & 1) + 2) {
                 o->oFlyGuyIdleTimer = 0;
                 o->oAction = FLY_GUY_ACT_APPROACH_MARIO;
             } else {
@@ -71,7 +71,7 @@ static void fly_guy_act_approach_mario(void) {
         if (abs_angle_diff(o->oAngleToMario, o->oFaceAngleYaw) < 0x2000
             && (o->oPosY - gMarioObject->oPosY > 400.0f || o->oDistanceToMario < 400.0f)) {
             // Either shoot fire or lunge
-            if (o->oBehParams2ndByte != FLY_GUY_BP_LUNGES && random_u16() % 2) {
+            if (o->oBehParams2ndByte != FLY_GUY_BP_LUNGES && rng_bounded(RNG_ENEMY, 2)) {
                 o->oAction = FLY_GUY_ACT_SHOOT_FIRE;
                 o->oFlyGuyScaleVel = 0.06f;
             } else {
@@ -102,7 +102,7 @@ static void fly_guy_act_lunge(void) {
         obj_face_pitch_approach(o->oFlyGuyLungeTargetPitch, 0x400);
 
         // Possible values: {-0x1000, 0x0000, 0x1000}
-        o->oFlyGuyTargetRoll = 0x1000 * (s16)(random_float() * 3.0f) - 0x1000;
+        o->oFlyGuyTargetRoll = 0x1000 * (s16) rng_bounded(RNG_ENEMY, 3) - 0x1000;
         o->oTimer = 0;
     } else {
         // Twirl back upward
@@ -161,7 +161,8 @@ static void fly_guy_act_shoot_fire(void) {
                     /*model      */ MODEL_RED_FLAME_SHADOW,
                     /*startSpeed */ 25.0f,
                     /*endSpeed   */ 20.0f,
-                    /*movePitch  */ fireMovePitch);
+                    /*movePitch  */ fireMovePitch,
+                    /*flameType  */ MOVING_FLAME_BP_MOVE);
             }
         }
     } else {

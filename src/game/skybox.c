@@ -61,30 +61,23 @@ struct Skybox {
 
 struct Skybox sSkyBoxInfo[2];
 
-typedef const Texture *const SkyboxTexture[80 * SKYBOX_SIZE * SKYBOX_SIZE];
+typedef const Gfx *const SkyboxMaterial[80 * SKYBOX_SIZE * SKYBOX_SIZE];
 
-extern SkyboxTexture bbh_skybox_ptrlist;
-extern SkyboxTexture bidw_skybox_ptrlist;
-extern SkyboxTexture bitfs_skybox_ptrlist;
-extern SkyboxTexture bits_skybox_ptrlist;
-extern SkyboxTexture ccm_skybox_ptrlist;
-extern SkyboxTexture cloud_floor_skybox_ptrlist;
-extern SkyboxTexture clouds_skybox_ptrlist;
-extern SkyboxTexture ssl_skybox_ptrlist;
-extern SkyboxTexture water_skybox_ptrlist;
-extern SkyboxTexture wdw_skybox_ptrlist;
+extern SkyboxMaterial bbh_skybox_ptrlist;
+extern SkyboxMaterial bidw_skybox_ptrlist;
+extern SkyboxMaterial bitfs_skybox_ptrlist;
+extern SkyboxMaterial bits_skybox_ptrlist;
+extern SkyboxMaterial ccm_skybox_ptrlist;
+extern SkyboxMaterial cloud_floor_skybox_ptrlist;
+extern SkyboxMaterial clouds_skybox_ptrlist;
+extern SkyboxMaterial ssl_skybox_ptrlist;
+extern SkyboxMaterial water_skybox_ptrlist;
+extern SkyboxMaterial wdw_skybox_ptrlist;
 
-SkyboxTexture *sSkyboxTextures[10] = {
-    &water_skybox_ptrlist,
-    &bitfs_skybox_ptrlist,
-    &wdw_skybox_ptrlist,
-    &cloud_floor_skybox_ptrlist,
-    &ccm_skybox_ptrlist,
-    &ssl_skybox_ptrlist,
-    &bbh_skybox_ptrlist,
-    &bidw_skybox_ptrlist,
-    &clouds_skybox_ptrlist,
-    &bits_skybox_ptrlist,
+SkyboxMaterial *sSkyboxTextures[10] = {
+    &water_skybox_ptrlist,  &bitfs_skybox_ptrlist, &wdw_skybox_ptrlist, &cloud_floor_skybox_ptrlist,
+    &ccm_skybox_ptrlist,    &ssl_skybox_ptrlist,   &bbh_skybox_ptrlist, &bidw_skybox_ptrlist,
+    &clouds_skybox_ptrlist, &bits_skybox_ptrlist,
 };
 
 /**
@@ -125,6 +118,32 @@ ColorRGB sSkyboxColors[] = {
  */
 #define SKYBOX_ROWS (8 * SKYBOX_SIZE)
 
+#if SKYBOX_SIZE == 1
+// The white tiles share the same vertices across all backgrounds and camera positions.
+#define SKY_CORNER(col, row, s, t)                                                                     \
+    {                                                                                                  \
+        {                                                                                              \
+            { (col) * SKYBOX_TILE_WIDTH, SKYBOX_HEIGHT - (row) * SKYBOX_TILE_HEIGHT, -1 }, 0,          \
+                { (s) << 5, (t) << 5 }, {                                                              \
+                255, 255, 255, 255                                                                     \
+            }                                                                                          \
+        }                                                                                              \
+    }
+#define SKY_TILE(x, y)                                                                                 \
+    {                                                                                                  \
+        SKY_CORNER(x, y, 0, 0), SKY_CORNER(x, y + 1, 0, 31), SKY_CORNER(x + 1, y + 1, 31, 31),         \
+            SKY_CORNER(x + 1, y, 31, 0)                                                                \
+    }
+#define SKY_ROW(y)                                                                                     \
+    SKY_TILE(0, y), SKY_TILE(1, y), SKY_TILE(2, y), SKY_TILE(3, y), SKY_TILE(4, y), SKY_TILE(5, y),    \
+        SKY_TILE(6, y), SKY_TILE(7, y), SKY_TILE(8, y), SKY_TILE(9, y)
+static const Vtx sWhiteSkyTiles[SKYBOX_ROWS * SKYBOX_COLS][4] = {
+    SKY_ROW(0), SKY_ROW(1), SKY_ROW(2), SKY_ROW(3), SKY_ROW(4), SKY_ROW(5), SKY_ROW(6), SKY_ROW(7),
+};
+#undef SKY_ROW
+#undef SKY_TILE
+#undef SKY_CORNER
+#endif
 
 /**
  * Convert the camera's yaw into an x position into the scaled skybox image.
@@ -193,14 +212,15 @@ Vtx *make_skybox_rect(s32 tileIndex, s8 colorIndex) {
     s16 y = SKYBOX_HEIGHT - tileIndex / SKYBOX_COLS * SKYBOX_TILE_HEIGHT;
 
     if (verts != NULL) {
-        make_vertex(verts, 0, x, y, -1, 0, 0, sSkyboxColors[colorIndex][0], sSkyboxColors[colorIndex][1],
-                    sSkyboxColors[colorIndex][2], 255);
-        make_vertex(verts, 1, x, y - SKYBOX_TILE_HEIGHT, -1, 0, 31 << 5, sSkyboxColors[colorIndex][0], sSkyboxColors[colorIndex][1],
-                    sSkyboxColors[colorIndex][2], 255);
-        make_vertex(verts, 2, x + SKYBOX_TILE_WIDTH, y - SKYBOX_TILE_HEIGHT, -1, 31 << 5, 31 << 5, sSkyboxColors[colorIndex][0],
+        make_vertex(verts, 0, x, y, -1, 0, 0, sSkyboxColors[colorIndex][0],
                     sSkyboxColors[colorIndex][1], sSkyboxColors[colorIndex][2], 255);
-        make_vertex(verts, 3, x + SKYBOX_TILE_WIDTH, y, -1, 31 << 5, 0, sSkyboxColors[colorIndex][0], sSkyboxColors[colorIndex][1],
+        make_vertex(verts, 1, x, y - SKYBOX_TILE_HEIGHT, -1, 0, 31 << 5, sSkyboxColors[colorIndex][0],
+                    sSkyboxColors[colorIndex][1], sSkyboxColors[colorIndex][2], 255);
+        make_vertex(verts, 2, x + SKYBOX_TILE_WIDTH, y - SKYBOX_TILE_HEIGHT, -1, 31 << 5, 31 << 5,
+                    sSkyboxColors[colorIndex][0], sSkyboxColors[colorIndex][1],
                     sSkyboxColors[colorIndex][2], 255);
+        make_vertex(verts, 3, x + SKYBOX_TILE_WIDTH, y, -1, 31 << 5, 0, sSkyboxColors[colorIndex][0],
+                    sSkyboxColors[colorIndex][1], sSkyboxColors[colorIndex][2], 255);
     }
     return verts;
 }
@@ -221,23 +241,33 @@ void draw_skybox_tile_grid(Gfx **dlist, s8 background, s8 player, s8 colorIndex)
                 continue;
             }
 
-            const Texture *const texture =
-                (*(SkyboxTexture *) segmented_to_virtual(sSkyboxTextures[background]))[tileIndex];
-            Vtx *vertices = make_skybox_rect(tileIndex, colorIndex);
+            const Gfx *const material =
+                (*(SkyboxMaterial *) segmented_to_virtual(sSkyboxTextures[background]))[tileIndex];
+            const Vtx *vertices;
+#if SKYBOX_SIZE == 1
+            if (colorIndex == 1) {
+                vertices = sWhiteSkyTiles[tileIndex];
+            } else
+#endif
+            {
+                vertices = make_skybox_rect(tileIndex, colorIndex);
+                if (vertices == NULL) {
+                    continue;
+                }
+            }
 
-            gLoadBlockTexture((*dlist)++, 32, 32, G_IM_FMT_RGBA, texture);
+            gSPDisplayList((*dlist)++, material);
             gSPVertex((*dlist)++, VIRTUAL_TO_PHYSICAL(vertices), 4, 0);
             gSPDisplayList((*dlist)++, dl_draw_quad_verts_0123);
         }
     }
 }
 
-void *create_skybox_ortho_matrix(s8 player) {
+static void create_skybox_ortho_matrix(s8 player, Mtx *mtx) {
     f32 left = sSkyBoxInfo[player].scaledX;
     f32 right = sSkyBoxInfo[player].scaledX + SCREEN_WIDTH;
     f32 bottom = sSkyBoxInfo[player].scaledY - SCREEN_HEIGHT;
     f32 top = sSkyBoxInfo[player].scaledY;
-    Mtx *mtx = alloc_display_list(sizeof(*mtx));
 
 #ifdef WIDESCREEN
     f32 half_width = (4.0f / 3.0f) / GFX_DIMENSIONS_ASPECT_RATIO * SCREEN_CENTER_X;
@@ -249,33 +279,43 @@ void *create_skybox_ortho_matrix(s8 player) {
     }
 #endif
 
-    if (mtx != NULL) {
-        guOrtho(mtx, left, right, bottom, top, 0.0f, 3.0f, 1.0f);
+    static struct SkyProjection {
+        f32 left, right, bottom, top;
+        Mtx matrix;
+    } cache[ARRAY_COUNT(sSkyBoxInfo)];
+    struct SkyProjection *entry = &cache[player];
+    if (entry->left != left || entry->right != right || entry->bottom != bottom || entry->top != top) {
+        guOrtho(&entry->matrix, left, right, bottom, top, 0.0f, 3.0f, 1.0f);
+        entry->left = left;
+        entry->right = right;
+        entry->bottom = bottom;
+        entry->top = top;
     }
-
-    return mtx;
+    // Submitted display lists must remain valid when the next view changes the cache.
+    *mtx = entry->matrix;
 }
 
 /**
  * Creates the skybox's display list, then draws the 3x3 grid of tiles.
  */
 Gfx *init_skybox_display_list(s8 player, s8 background, s8 colorIndex) {
-    s32 dlCommandCount = 5 + (3 * 3) * 7; // 5 for the start and end, plus 9 skybox tiles
-    void *skybox = alloc_display_list(dlCommandCount * sizeof(Gfx) * sqr(SKYBOX_SIZE));
-    Gfx *dlist = skybox;
-
+    // Each tile calls its material, sets its vertices, and draws its quad.
+    s32 dlCommandCount = 5 + 9 * sqr(SKYBOX_SIZE) * 3;
+    // Reserve the matrix and list together so a failed skybox leaves the pool intact.
+    Gfx *skybox = alloc_display_list(dlCommandCount * sizeof(Gfx) + sizeof(Mtx));
     if (skybox == NULL) {
         return NULL;
-    } else {
-        Mtx *ortho = create_skybox_ortho_matrix(player);
-
-        gSPDisplayList(dlist++, dl_skybox_begin);
-        gSPMatrix(dlist++, VIRTUAL_TO_PHYSICAL(ortho), G_MTX_PROJECTION | G_MTX_MUL | G_MTX_NOPUSH);
-        gSPDisplayList(dlist++, dl_skybox_tile_tex_settings);
-        draw_skybox_tile_grid(&dlist, background, player, colorIndex);
-        gSPDisplayList(dlist++, dl_skybox_end);
-        gSPEndDisplayList(dlist);
     }
+    Gfx *dlist = skybox;
+    Mtx *ortho = (Mtx *) (skybox + dlCommandCount);
+    create_skybox_ortho_matrix(player, ortho);
+
+    gSPDisplayList(dlist++, dl_skybox_begin);
+    gSPMatrix(dlist++, VIRTUAL_TO_PHYSICAL(ortho), G_MTX_PROJECTION | G_MTX_MUL | G_MTX_NOPUSH);
+    gSPDisplayList(dlist++, dl_skybox_tile_tex_settings);
+    draw_skybox_tile_grid(&dlist, background, player, colorIndex);
+    gSPDisplayList(dlist++, dl_skybox_end);
+    gSPEndDisplayList(dlist);
     return skybox;
 }
 

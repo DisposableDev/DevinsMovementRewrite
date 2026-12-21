@@ -20,9 +20,10 @@
 #include "mario.h"
 #include "player_stats.h"
 #include "mario_character.h"
-#include "mario_he_thicc.h"
+#include "mario_new_brother.h"
 #include "mario_step.h"
 #include "mario_water_collision.h"
+#include "object_list_processor.h"
 #include "camera.h"
 #include "audio/external.h"
 #include "behavior_data.h"
@@ -34,8 +35,9 @@
 #define MAX_SWIM_STRENGTH ((s16) (SWIM_SOFT_SPEED_LIMIT * 10.0f))
 #define BREASTSTROKE_DURATION 14
 #define BREASTSTROKE_RECOVERY_MIN 7
-#define HE_THICC_WATER_SINK_SPEED 3.0f
+#define NEW_BROTHER_WATER_SINK_SPEED 3.0f
 #define SWIMMING_ROLL_FRAMES 16
+#define SWIMMING_ROLL_INPUT_BUFFER_FRAMES 6
 #define SWIMMING_ROLL_BOUNCE_BOOST 8.0f
 #define SWIMMING_ROLL_EARLY_BOOST 9.0f
 #define SWIMMING_ROLL_EARLY_FRAMES 3
@@ -43,6 +45,7 @@
 #define SWIMMING_ROLL_SPEED_CAP 64.0f
 #define SWIMMING_ROLL_BOUNCE_SPEED_LOSS 0.06f
 #define SWIMMING_ROLL_ZERO_SPEED_COUNT 18
+#define WATER_JUMP_BACK_LAUNCH_SPEED 62.0f
 
 // Persistent swimming controls and particle timing live here.
 // Individual actions keep their phase and duration in actionState/actionTimer.
@@ -69,9 +72,12 @@ static struct {
     f32 waterDownBubbleDistance;
     u8 rollFrame;
     u8 rollCooldown;
+    u8 rollCooldownResetByCoin;
+    u8 rollInputFrames;
     s32 rollStartAngle;
     Vec3f rollFloorNormal;
     u8 rollFloorContact;
+    u8 rollFlatFloorBounced;
     s16 rollWallYaw;
     u8 rollWallContact;
     u8 rollBounceCount;
@@ -79,7 +85,6 @@ static struct {
 
 static s16 sWasAtSurface = FALSE;
 static s16 sSwimStrength = MIN_SWIM_STRENGTH;
-static s16 sWaterCurrentSpeeds[] = { 28, 12, 8, 4 };
 
 static s16 sBobTimer;
 static s16 sBobIncrement;
@@ -98,6 +103,11 @@ s32 mario_swimming_roll_is_active(void) {
     return game_options_get(GO_TWIRLS) && sSwimming.rollFrame != 0;
 }
 
+void mario_swimming_roll_reset_on_coin(void) {
+    sSwimming.rollCooldown = 0;
+    sSwimming.rollCooldownResetByCoin = sSwimming.rollFrame != 0;
+}
+
 static s32 is_normal_swimming_action(struct MarioState *m) {
     switch (m->action) {
         case ACT_WATER_IDLE:
@@ -110,10 +120,26 @@ static s32 is_normal_swimming_action(struct MarioState *m) {
     return FALSE;
 }
 
+static s32 can_perform_swimming_roll(struct MarioState *m) {
+    return is_normal_swimming_action(m) && m->floor != NULL && m->heldObj == NULL
+           && !(m->flags & MARIO_METAL_CAP) && m->health != 0;
+}
+
+s32 mario_swimming_roll_defends(struct MarioState *m) {
+    if (!game_options_get(GO_TWIRLS) || !can_perform_swimming_roll(m) || (m->input & INPUT_Z_PRESSED)) {
+        return FALSE;
+    }
+    // Interactions precede the single cooldown and input-buffer tick in update_swimming_roll.
+    return sSwimming.rollFrame != 0
+           || (sSwimming.rollCooldown <= 1
+               && ((m->controller->buttonPressed & L_TRIG) || sSwimming.rollInputFrames > 1));
+}
+
 static void cancel_swimming_roll(struct MarioState *m) {
     if (sSwimming.rollFrame != 0) {
         sSwimming.rollFrame = 0;
-        sSwimming.rollCooldown = MARIO_TWIRL_COOLDOWN_FRAMES;
+        sSwimming.rollCooldown = sSwimming.rollCooldownResetByCoin ? 0 : MARIO_TWIRL_COOLDOWN_FRAMES;
+        sSwimming.rollCooldownResetByCoin = FALSE;
         m->marioObj->header.gfx.angle[2] = m->faceAngle[2];
     }
 }
@@ -122,18 +148,27 @@ static void update_swimming_roll(struct MarioState *m) {
     if (!game_options_get(GO_TWIRLS)) {
         cancel_swimming_roll(m);
         sSwimming.rollCooldown = 0;
+        sSwimming.rollInputFrames = 0;
         sSwimming.rollWallContact = FALSE;
         sSwimming.rollFloorContact = FALSE;
+        sSwimming.rollFlatFloorBounced = FALSE;
         sSwimming.rollBounceCount = 0;
         return;
     }
     if (sSwimming.rollCooldown > 0) {
         sSwimming.rollCooldown--;
     }
-    if (!is_normal_swimming_action(m) || m->floor == NULL || m->heldObj != NULL
-        || (m->flags & MARIO_METAL_CAP) || m->health < 0x100) {
+    if (!can_perform_swimming_roll(m)) {
         cancel_swimming_roll(m);
+        sSwimming.rollInputFrames = 0;
         return;
+    }
+    if (m->input & INPUT_Z_PRESSED) {
+        sSwimming.rollInputFrames = 0;
+    } else if (m->controller->buttonPressed & L_TRIG) {
+        sSwimming.rollInputFrames = SWIMMING_ROLL_INPUT_BUFFER_FRAMES;
+    } else if (sSwimming.rollInputFrames > 0) {
+        sSwimming.rollInputFrames--;
     }
     if (sSwimming.rollFrame != 0) {
         if (++sSwimming.rollFrame > SWIMMING_ROLL_FRAMES) {
@@ -141,12 +176,14 @@ static void update_swimming_roll(struct MarioState *m) {
         }
         return;
     }
-    if (sSwimming.rollCooldown == 0 && (m->controller->buttonPressed & L_TRIG)
-        && !(m->input & INPUT_Z_PRESSED)) {
+    if (sSwimming.rollCooldown == 0 && sSwimming.rollInputFrames != 0) {
+        sSwimming.rollInputFrames = 0;
         sSwimming.rollFrame = 1;
+        mario_twirl_begin_contacts();
         sSwimming.rollStartAngle = 0;
         sSwimming.rollWallContact = FALSE;
         sSwimming.rollFloorContact = FALSE;
+        sSwimming.rollFlatFloorBounced = FALSE;
         sSwimming.rollBounceCount = 0;
         mario_play_air_twirl_sound(m);
     }
@@ -183,14 +220,14 @@ static void center_swimming_roll(struct MarioState *m, s16 bank) {
 // Apply after swimming has produced its ordinary pitch and bank, once dispatch settles.
 static void apply_swimming_roll(struct MarioState *m) {
     if (sSwimming.rollFrame != 0) {
+        mario_twirl_push_enemies(m);
         s32 roll = sSwimming.rollStartAngle
                    + (0x10000 - sSwimming.rollStartAngle) * sSwimming.rollFrame / SWIMMING_ROLL_FRAMES;
         s16 bank = m->faceAngle[2] + roll;
         center_swimming_roll(m, bank);
         m->marioObj->header.gfx.angle[2] = bank;
         if (sSwimming.rollFrame == SWIMMING_ROLL_FRAMES) {
-            sSwimming.rollFrame = 0;
-            sSwimming.rollCooldown = MARIO_TWIRL_COOLDOWN_FRAMES;
+            cancel_swimming_roll(m);
         }
     }
 }
@@ -347,6 +384,7 @@ static s32 clear_interrupted_swimming_controls(struct MarioState *m) {
     }
     if (!normalSwimming) {
         cancel_swimming_roll(m);
+        sSwimming.rollInputFrames = 0;
         sSwimming.strokeBuffered = FALSE;
         sSwimming.burstRecovering = FALSE;
     }
@@ -416,7 +454,7 @@ void mario_swimming_update(struct MarioState *m) {
         // Choosing B cancels a pending stroke, but cannot shorten its cooldown.
         sSwimming.strokeBuffered = FALSE;
     }
-    if (sSwimming.waterDownImpactCooldown > 0) {
+    if (sSwimming.waterDownImpactCooldown > 0 && !(gTimeStopState & TIME_STOP_ACTIVE)) {
         sSwimming.waterDownImpactCooldown--;
     }
     if (sSwimming.punchCooldown > 0) {
@@ -470,12 +508,14 @@ static f32 get_buoyancy(struct MarioState *m) {
         buoyancy = -2.0f;
     }
 
-    if (mario_character_palette() == MARIO_PALETTE_HE_THICC && !swimming_near_surface(m)
+    if (mario_character_palette() == MARIO_PALETTE_NEW_BROTHER && !swimming_near_surface(m)
         && !(m->action & ACT_FLAG_INVULNERABLE)) {
-        buoyancy -= HE_THICC_WATER_SINK_SPEED;
+        buoyancy -= NEW_BROTHER_WATER_SINK_SPEED;
     }
     return buoyancy;
 }
+
+static const s16 sWaterCurrentSpeeds[] = { 28, 12, 8, 4 };
 
 static void apply_water_current(struct MarioState *m, Vec3f step) {
     if (game_options_cheat_active(GO_IGNORE_CURRENTS)) {
@@ -487,11 +527,15 @@ static void apply_water_current(struct MarioState *m, Vec3f step) {
     s16 pitchToWhirlpool, yawToWhirlpool;
 
     if (m->floor->type == SURFACE_FLOWING_WATER) {
-        s16 currentAngle = m->floor->force << 8;
-        f32 currentSpeed = sWaterCurrentSpeeds[m->floor->force >> 8];
-
-        step[0] += currentSpeed * sins(currentAngle);
-        step[2] += currentSpeed * coss(currentAngle);
+        // An invalid floor speed must not cancel independent whirlpool forces.
+        u16 force = m->floor->force;
+        s32 speedIndex = force >> 8;
+        if (speedIndex < ARRAY_COUNT(sWaterCurrentSpeeds)) {
+            s16 currentAngle = force << 8;
+            f32 currentSpeed = sWaterCurrentSpeeds[speedIndex];
+            step[0] += currentSpeed * sins(currentAngle);
+            step[2] += currentSpeed * coss(currentAngle);
+        }
     }
 
     for (i = 0; i < ARRAY_COUNT(gCurrentArea->whirlpools); i++) {
@@ -499,9 +543,10 @@ static void apply_water_current(struct MarioState *m, Vec3f step) {
         if (whirlpool != NULL) {
             strength = 0.0f;
 
-            vec3_get_dist_and_angle(m->pos, whirlpool->pos, &distance, &pitchToWhirlpool, &yawToWhirlpool);
+            vec3_get_dist_and_angle(m->pos, whirlpool->pos, &distance, &pitchToWhirlpool,
+                                    &yawToWhirlpool);
 
-            yawToWhirlpool -= (s16)(0x2000 * 1000.0f / (distance + 1000.0f));
+            yawToWhirlpool -= (s16) (0x2000 * 1000.0f / (distance + 1000.0f));
 
             if (whirlpool->strength >= 0) {
 #ifdef ENABLE_VANILLA_LEVEL_SPECIFIC_CHECKS
@@ -531,6 +576,12 @@ static void bounce_swimming_roll(struct MarioState *m, Vec3f incoming, u32 stepR
         return;
     }
     s32 hitFloor = stepResult == WATER_STEP_HIT_FLOOR && floorNormal[1] > 0.0f;
+    s32 flatFloor = hitFloor && floorNormal[1] >= COS5;
+    // Steering can repeatedly skim off a level floor and touch down again.
+    // One rebound per roll prevents those contacts from restarting it forever.
+    if (flatFloor && sSwimming.rollFlatFloorBounced) {
+        hitFloor = FALSE;
+    }
     Vec3f direction;
     if (hitFloor) {
         vec3f_copy(direction, incoming);
@@ -579,12 +630,16 @@ static void bounce_swimming_roll(struct MarioState *m, Vec3f incoming, u32 stepR
         f32 facingApproach =
             sins(m->faceAngle[1]) * m->wall->normal.x + coss(m->faceAngle[1]) * m->wall->normal.z;
         // A blocked swimmer can have no incoming momentum but still face into the wall.
-        if (approach < 0.0f || (approach == 0.0f && facingApproach < 0.0f)) {
+        if (approach < 0.0f) {
+            // Currents can make contact direction differ from the swimmer's facing.
+            s16 incomingYaw = atan2s(incoming[2], incoming[0]);
+            m->faceAngle[1] = 2 * m->wallYaw - incomingYaw + 0x8000;
+        } else if (approach == 0.0f && facingApproach < 0.0f) {
             m->faceAngle[1] = 2 * m->wallYaw - m->faceAngle[1] + 0x8000;
         }
     }
     mario_play_wall_bonk_sound(m);
-    m->particleFlags |= PARTICLE_VERTICAL_STAR;
+    m->particleFlags |= PARTICLE_VERTICAL_STAR | PARTICLE_THREE_VERTICAL_STARS;
     if (sSwimming.rollBounceCount < SWIMMING_ROLL_ZERO_SPEED_COUNT) {
         sSwimming.rollBounceCount++;
     }
@@ -606,6 +661,7 @@ static void bounce_swimming_roll(struct MarioState *m, Vec3f incoming, u32 stepR
         }
         vec3f_set(sSwimming.rollFloorNormal, floorNormal[0], floorNormal[1], floorNormal[2]);
         sSwimming.rollFloorContact = TRUE;
+        sSwimming.rollFlatFloorBounced |= flatFloor;
         sSwimming.rollWallContact = FALSE;
     } else {
         f32 horizontal = m->forwardVel * coss(m->faceAngle[0]);
@@ -620,12 +676,23 @@ static void bounce_swimming_roll(struct MarioState *m, Vec3f incoming, u32 stepR
     sSwimming.rollFrame = 1;
 }
 
-static u32 perform_water_step(struct MarioState *m) {
-    Vec3f step, velocity, floorNormal;
+static u32 perform_water_step_with_stroke(struct MarioState *m, const f32 *speedWithoutStroke) {
+    Vec3f step, velocity, floorNormal, stroke;
+    f32 strokeGain;
     s32 surfaceClamped;
     u32 stepResult;
 
     mario_limit_velocity(m);
+    strokeGain = speedWithoutStroke == NULL
+                     ? 0.0f
+                     : MAX(0.0f, m->forwardVel
+                                     - CLAMP(*speedWithoutStroke, -MARIO_ACTIVE_SPEED_CAP,
+                                             MARIO_ACTIVE_SPEED_CAP));
+    if (strokeGain > 0.0f) {
+        vec3f_set(stroke, strokeGain * coss(m->faceAngle[0]) * sins(m->faceAngle[1]),
+                  strokeGain * sins(m->faceAngle[0]),
+                  strokeGain * coss(m->faceAngle[0]) * coss(m->faceAngle[1]));
+    }
     vec3f_copy(velocity, m->vel);
     vec3f_copy(step, velocity);
     if (m->action & ACT_FLAG_SWIMMING) {
@@ -635,7 +702,8 @@ static u32 perform_water_step(struct MarioState *m) {
     surfaceClamped = m->pos[1] + step[1] > m->waterLevel - 80;
 
     // Clip actual movement against solids without consuming stored swim speed.
-    stepResult = mario_water_collision_step_with_floor(m, step, velocity, floorNormal);
+    stepResult = mario_water_collision_step_with_stroke(m, step, velocity, floorNormal,
+                                                        strokeGain > 0.0f ? stroke : NULL);
     vec3f_copy(m->vel, velocity);
     if (surfaceClamped) {
         // The water surface itself preserves launch speed; a solid above it
@@ -644,12 +712,20 @@ static u32 perform_water_step(struct MarioState *m) {
         m->vel[1] = 0.0f;
     }
 
+    if (strokeGain > 0.0f && stepResult != WATER_STEP_NONE) {
+        // Only new gain pays for solid contact; stored momentum and currents do not.
+        m->forwardVel -= strokeGain - MIN(strokeGain, sqrtf(vec3f_dot(stroke, stroke)));
+    }
     if (stepResult != WATER_STEP_CANCELLED) {
         bounce_swimming_roll(m, step, stepResult, floorNormal);
     }
     vec3f_copy(m->marioObj->header.gfx.pos, m->pos);
     vec3s_set(m->marioObj->header.gfx.angle, -m->faceAngle[0], m->faceAngle[1], m->faceAngle[2]);
     return stepResult;
+}
+
+static u32 perform_water_step(struct MarioState *m) {
+    return perform_water_step_with_stroke(m, NULL);
 }
 
 // Apply pose-only pitch/height adjustments after water movement.
@@ -714,16 +790,22 @@ static void update_swimming_vertical_velocity(struct MarioState *m, f32 targetVe
 }
 
 // Actions supply their own drag. Held-button swimming passes zero after applying its target.
+static f32 swimming_speed_after_drag(f32 speed, f32 decelThreshold, f32 drag) {
+    if (speed < 0.0f) {
+        speed = 0.0f;
+    }
+    if (speed > MAX_SWIM_SPEED && !game_options_cheat_active(GO_NO_SPEED_LIMIT)) {
+        speed = MAX_SWIM_SPEED;
+    }
+    if (speed > MIN(decelThreshold, SWIM_SOFT_SPEED_LIMIT)) {
+        speed -= drag;
+    }
+
+    return speed;
+}
+
 static void update_swimming_speed(struct MarioState *m, f32 decelThreshold, f32 drag) {
-    if (m->forwardVel < 0.0f) {
-        m->forwardVel = 0.0f;
-    }
-    if (m->forwardVel > MAX_SWIM_SPEED && !game_options_cheat_active(GO_NO_SPEED_LIMIT)) {
-        m->forwardVel = MAX_SWIM_SPEED;
-    }
-    if (m->forwardVel > MIN(decelThreshold, SWIM_SOFT_SPEED_LIMIT)) {
-        m->forwardVel -= drag;
-    }
+    m->forwardVel = swimming_speed_after_drag(m->forwardVel, decelThreshold, drag);
 
     m->vel[0] = m->forwardVel * coss(m->faceAngle[0]) * sins(m->faceAngle[1]);
     m->vel[2] = m->forwardVel * coss(m->faceAngle[0]) * coss(m->faceAngle[1]);
@@ -987,14 +1069,15 @@ static void surface_swim_bob(struct MarioState *m) {
     sBobIncrement = 0;
 }
 
-static void common_swimming_step(struct MarioState *m, s16 swimStrength, f32 drag) {
+static void common_swimming_step_with_stroke(struct MarioState *m, s16 swimStrength, f32 drag,
+                                             const f32 *speedWithoutStroke) {
     s16 previousPitch = m->faceAngle[0];
 
     update_swimming_yaw(m);
     update_swimming_pitch(m);
     update_swimming_speed(m, swimStrength / 10.0f, drag);
 
-    switch (perform_water_step(m)) {
+    switch (perform_water_step_with_stroke(m, speedWithoutStroke)) {
         case WATER_STEP_HIT_FLOOR:
             // Follow the bottom automatically unless the player deliberately
             // holds downward input. Keep swept collision and speed handling.
@@ -1030,6 +1113,32 @@ static void common_swimming_step(struct MarioState *m, s16 swimStrength, f32 dra
     set_swimming_at_surface_particles(m, PARTICLE_WAVE_TRAIL);
 }
 
+static void common_swimming_step(struct MarioState *m, s16 swimStrength, f32 drag) {
+    common_swimming_step_with_stroke(m, swimStrength, drag, NULL);
+}
+
+// Compare ordinary no-stroke drag/cap; only this synchronous move borrows the baseline.
+static void common_swimming_stroke_step(struct MarioState *m, s16 swimStrength, f32 speedBeforeStroke,
+                                        f32 drag, f32 aboveSoftDrag) {
+    f32 speedWithoutStroke =
+        swimming_speed_after_drag(speedBeforeStroke, swimStrength / 10.0f,
+                                  speedBeforeStroke > SWIM_SOFT_SPEED_LIMIT ? aboveSoftDrag : drag);
+    if (m->forwardVel > SWIM_SOFT_SPEED_LIMIT) {
+        drag = aboveSoftDrag;
+    }
+    if (m->forwardVel >= SWIM_SOFT_SPEED_LIMIT && !sSwimming.rollFrame
+        && !game_options_cheat_active(GO_NO_SPEED_LIMIT)) {
+        if (speedBeforeStroke >= SWIM_SOFT_SPEED_LIMIT) {
+            // Sustain momentum between pulls. The common step still enforces the hard cap.
+            m->forwardVel = speedBeforeStroke;
+            drag = 0.0f;
+        } else {
+            m->forwardVel = MIN(m->forwardVel, SWIM_SOFT_SPEED_LIMIT + drag);
+        }
+    }
+    common_swimming_step_with_stroke(m, swimStrength, drag, &speedWithoutStroke);
+}
+
 static void play_swimming_noise(struct MarioState *m) {
     s16 animFrame = m->marioObj->header.gfx.animInfo.animFrame;
 
@@ -1039,24 +1148,27 @@ static void play_swimming_noise(struct MarioState *m) {
 }
 
 static s32 check_water_jump(struct MarioState *m) {
-    s32 probe = (s32)(m->pos[1] + 1.5f);
+    s32 probe = (s32) (m->pos[1] + 1.5f);
+    if (!(m->input & INPUT_A_PRESSED) || probe < m->waterLevel - 80 || m->faceAngle[0] < 0
+        || m->controller->stickY >= -60.0f) {
+        return FALSE;
+    }
 
-    if (m->input & INPUT_A_PRESSED) {
-        if (probe >= m->waterLevel - 80 && m->faceAngle[0] >= 0 && m->controller->stickY < -60.0f) {
-            mario_stop_underwater_shell(m);
-            vec3_zero(m->angleVel);
-
-            m->vel[1] = 62.0f;
-
-            if (m->heldObj == NULL) {
-                return set_mario_action(m, ACT_WATER_JUMP, 0);
-            } else {
-                return set_mario_action(m, ACT_HOLD_WATER_JUMP, 0);
-            }
+    if (m->action == ACT_WATER_SHELL_SWIMMING) {
+        // Keep the shell if Mario cannot fit through the first rising air step.
+        struct Surface *ceil;
+        f32 firstStepHeight = WATER_JUMP_BACK_LAUNCH_SPEED / MARIO_GROUND_AIR_COLLISION_MIN_STEPS;
+        if (m->pos[1] + 160.0f + firstStepHeight > find_mario_ceil(m->pos, m->floorHeight, &ceil)) {
+            return FALSE;
         }
     }
 
-    return FALSE;
+    mario_stop_underwater_shell(m);
+    vec3_zero(m->angleVel);
+    set_mario_action(m, m->heldObj == NULL ? ACT_WATER_JUMP : ACT_HOLD_WATER_JUMP, 0);
+    // The generic action initializer supplies a default impulse before this input override.
+    set_mario_y_vel_based_on_fspeed(m, WATER_JUMP_BACK_LAUNCH_SPEED, 0.0f);
+    return TRUE;
 }
 
 static s32 act_breaststroke(struct MarioState *m) {
@@ -1109,10 +1221,11 @@ static s32 act_breaststroke(struct MarioState *m) {
     if (m->actionTimer >= 9) {
         strokeGain = BREASTSTROKE_FINISH_ACCEL;
     }
+    f32 speedBeforeStroke = m->forwardVel;
     m->forwardVel += strokeGain;
 
     if (m->actionTimer == 1) {
-        mario_he_thicc_breaststroke(m);
+        mario_new_brother_breaststroke(m);
         play_sound_if_no_flag(
             m, sSwimStrength == MIN_SWIM_STRENGTH ? SOUND_ACTION_SWIM : SOUND_ACTION_SWIM_FAST,
             MARIO_ACTION_SOUND_PLAYED);
@@ -1124,9 +1237,8 @@ static s32 act_breaststroke(struct MarioState *m) {
     }
 
     set_mario_animation(m, MARIO_ANIM_SWIM_PART1);
-    common_swimming_step(m, sSwimStrength,
-                         m->forwardVel > SWIM_SOFT_SPEED_LIMIT ? BREASTSTROKE_ABOVE_SOFT_DRAG
-                                                               : BREASTSTROKE_DRAG);
+    common_swimming_stroke_step(m, sSwimStrength, speedBeforeStroke, BREASTSTROKE_DRAG,
+                                BREASTSTROKE_ABOVE_SOFT_DRAG);
 
     return FALSE;
 }
@@ -1253,6 +1365,7 @@ static s32 act_hold_breaststroke(struct MarioState *m) {
     if (m->actionTimer >= 9) {
         strokeGain = 1.5f;
     }
+    f32 speedBeforeStroke = m->forwardVel;
     m->forwardVel += strokeGain;
 
     if (m->actionTimer >= 2) {
@@ -1269,13 +1382,13 @@ static s32 act_hold_breaststroke(struct MarioState *m) {
     }
 
     if (m->actionTimer == 1) {
-        mario_he_thicc_breaststroke(m);
+        mario_new_brother_breaststroke(m);
         play_sound(SOUND_ACTION_SWIM, m->marioObj->header.gfx.cameraToObject);
         reset_bob_variables(m);
     }
 
     set_mario_animation(m, MARIO_ANIM_SWIM_WITH_OBJ_PART1);
-    common_swimming_step(m, 160, SWIM_DRAG);
+    common_swimming_stroke_step(m, 160, speedBeforeStroke, SWIM_DRAG, SWIM_DRAG);
     return FALSE;
 }
 
@@ -1465,7 +1578,8 @@ static s32 act_water_punch(struct MarioState *m) {
     return FALSE;
 }
 
-static void common_water_knockback_step(struct MarioState *m, s32 animation, u32 endAction, s32 actionArg) {
+static void common_water_knockback_step(struct MarioState *m, s32 animation, u32 endAction,
+                                        s32 actionArg) {
     stationary_slow_down(m, 1.0f, 2.0f, 1.0f);
     perform_water_step(m);
     set_mario_animation(m, animation);
@@ -1477,7 +1591,7 @@ static void common_water_knockback_step(struct MarioState *m, s32 animation, u32
             m->invincTimer = 30;
         }
 
-        if (m->health < 0x100) {
+        if (m->health == 0) {
             set_mario_action(m, ACT_WATER_DEATH, 0);
         } else if (!(m->flags & MARIO_METAL_CAP) && m->heldObj == NULL
                    && (m->bullyKnockbackBuffer & INPUT_A_PRESSED)) {
@@ -1512,7 +1626,7 @@ static s32 act_water_shocked(struct MarioState *m) {
 
     if (m->actionTimer >= 6) {
         m->invincTimer = 30;
-        set_mario_action(m, m->health < 0x100 ? ACT_WATER_DEATH : ACT_WATER_IDLE, 0);
+        set_mario_action(m, m->health == 0 ? ACT_WATER_DEATH : ACT_WATER_IDLE, 0);
     }
 
     stationary_slow_down(m, 1.0f, 2.0f, 1.0f);
@@ -1691,7 +1805,7 @@ static s32 act_caught_in_whirlpool(struct MarioState *m) {
         angleChange = 0x1800;
     } else if (distance < 256.0f) {
         newDistance = distance - (12.0f - distance / 32.0f);
-        angleChange = (s16)(0x1C00 - distance * 20.0f);
+        angleChange = (s16) (0x1C00 - distance * 20.0f);
     } else {
         newDistance = distance - 4.0f;
         angleChange = 0x800;
@@ -1788,7 +1902,8 @@ static s32 update_metal_water_jump_speed(struct MarioState *m) {
     if (m->input & INPUT_NONZERO_ANALOG) {
         s16 intendedDYaw = m->intendedYaw - m->faceAngle[1];
         m->forwardVel += 0.8f * coss(intendedDYaw);
-        m->faceAngle[1] += 0x200 * sins(intendedDYaw);
+        f32 turn = 0x200 * sins(intendedDYaw);
+        m->faceAngle[1] = (s32) (m->faceAngle[1] + turn);
     } else {
         m->forwardVel = approach_f32(m->forwardVel, 0.0f, 0.25f, 0.25f);
     }
@@ -1809,7 +1924,8 @@ static s32 update_metal_water_jump_speed(struct MarioState *m) {
 static void update_metal_water_falling_speed(struct MarioState *m) {
     if (game_options_get(GO_METAL_CAP) == 1) {
         if (m->input & INPUT_NONZERO_ANALOG) {
-            m->faceAngle[1] += 0x400 * sins(m->intendedYaw - m->faceAngle[1]);
+            f32 turn = 0x400 * sins(m->intendedYaw - m->faceAngle[1]);
+            m->faceAngle[1] = (s32) (m->faceAngle[1] + turn);
         }
         stationary_slow_down(m, 1.0f, 2.0f, 1.0f);
         return;
@@ -1900,7 +2016,7 @@ static s32 act_metal_water_walking(struct MarioState *m) {
         return set_mario_action(m, ACT_METAL_WATER_STANDING, 0);
     }
 
-    if ((animSpeed = (s32)(m->forwardVel / 4.0f * 0x10000)) < 0x1000) {
+    if ((animSpeed = (s32) (m->forwardVel / 4.0f * 0x10000)) < 0x1000) {
         animSpeed = 0x1000;
     }
 
@@ -1942,7 +2058,7 @@ static s32 act_hold_metal_water_walking(struct MarioState *m) {
 
     m->intendedMag *= 0.4f;
 
-    if ((animSpeed = (s32)(m->forwardVel / 2.0f * 0x10000)) < 0x1000) {
+    if ((animSpeed = (s32) (m->forwardVel / 2.0f * 0x10000)) < 0x1000) {
         animSpeed = 0x1000;
     }
 
@@ -2178,7 +2294,8 @@ static void finish_water_down_burst(struct MarioState *m, s32 hitFloor) {
 }
 
 // Update the delayed ring and distance-spaced trail after collision, before exit/repeat.
-static void update_water_down_burst_particles(struct MarioState *m, s32 burstStarted, u32 stepResult) {
+static void update_water_down_burst_particles(struct MarioState *m, s32 burstStarted, u32 stepResult,
+                                              f32 downwardTravel) {
     // Wait two updates after the impulse; landing during the wait cancels the ring.
     if (m->actionState == ACT_STATE_WATER_DOWN_BURST_SINK && m->actionTimer == 2
         && stepResult != WATER_STEP_HIT_FLOOR && m->floor != NULL
@@ -2191,10 +2308,10 @@ static void update_water_down_burst_particles(struct MarioState *m, s32 burstSta
     if (m->actionState == ACT_STATE_WATER_DOWN_BURST_SINK) {
         if (burstStarted || (m->actionTimer == 0 && m->vel[1] < 0.0f)) {
             m->particleFlags |= PARTICLE_PLUNGE_BUBBLE;
-        } else if (m->vel[1] < 0.0f) {
-            sSwimming.waterDownBubbleDistance -= m->vel[1];
+        } else if (downwardTravel > 0.0f) {
+            sSwimming.waterDownBubbleDistance += downwardTravel;
             if (sSwimming.waterDownBubbleDistance >= WATER_DOWN_BURST_SPEED * 4.0f) {
-                sSwimming.waterDownBubbleDistance = 0.0f;
+                sSwimming.waterDownBubbleDistance -= WATER_DOWN_BURST_SPEED * 4.0f;
                 m->particleFlags |= PARTICLE_PLUNGE_BUBBLE;
             }
         }
@@ -2207,6 +2324,7 @@ static s32 act_water_down_burst(struct MarioState *m) {
     u32 stepResult;
     s32 burstStarted = FALSE;
     f32 targetVerticalSpeed;
+    f32 previousY;
     s32 fromAir = (m->actionArg & ACT_ARG_WATER_DOWN_BURST_FROM_AIR) != 0;
     s32 weakBurst = !fromAir && !(m->input & INPUT_Z_DOWN);
     f32 burstStrength = weakBurst ? WATER_DOWN_WEAK_STRENGTH : 1.0f;
@@ -2308,9 +2426,11 @@ static s32 act_water_down_burst(struct MarioState *m) {
         }
     }
     m->marioBodyState->headAngle[0] = 0;
+    previousY = m->pos[1];
     stepResult = perform_water_step(m);
 
-    update_water_down_burst_particles(m, burstStarted, stepResult);
+    // Measure collision-resolved descent, including currents, rather than own speed.
+    update_water_down_burst_particles(m, burstStarted, stepResult, previousY - m->pos[1]);
 
     // Count the impulse or airborne-entry frame toward the shared minimum.
     // Airborne entry skips the delay, so it does not consume any of the hold cap.
@@ -2343,7 +2463,7 @@ static s32 check_common_submerged_cancels(struct MarioState *m) {
         }
     }
 
-    if (m->health < 0x100 && !(m->action & (ACT_FLAG_INTANGIBLE | ACT_FLAG_INVULNERABLE))) {
+    if (m->health == 0 && !(m->action & (ACT_FLAG_INTANGIBLE | ACT_FLAG_INVULNERABLE))) {
         // Current Vanish cannot drown; Original retains the native drowning action.
         set_mario_action(m, mario_has_current_vanish_cap(m) ? ACT_WATER_DEATH : ACT_DROWNING, 0);
     }
@@ -2352,7 +2472,7 @@ static s32 check_common_submerged_cancels(struct MarioState *m) {
 }
 
 static s32 transition_cap_swimming_to_land(struct MarioState *m) {
-    if (!mario_has_land_movement_underwater(m) || m->health < 0x100
+    if (!mario_has_land_movement_underwater(m) || m->health == 0
         || (!can_control_swimming(m) && !(m->action & ACT_FLAG_METAL_WATER)
             && m->action != ACT_WATER_PLUNGE && m->action != ACT_WATER_DOWN_BURST
             && m->action != ACT_WATER_SHELL_SWIMMING)) {
@@ -2402,7 +2522,7 @@ static s32 transition_cap_swimming_to_land(struct MarioState *m) {
 static s32 try_swimming_surface_launch(struct MarioState *m) {
     // Only launch after movement actually reaches the surface, not into a ceiling.
     if (sSwimming.surfaceExitVelocityY <= WATER_JUMP_MIN_UPWARD_SPEED || !(m->input & INPUT_A_DOWN)
-        || m->pos[1] < m->waterLevel - 80 || m->health < 0x100
+        || m->pos[1] < m->waterLevel - 80 || m->health == 0
         || (!can_control_swimming(m)
             && !(m->action == ACT_WATER_SHELL_SWIMMING && m->heldObj != NULL && m->floor != NULL))) {
         return FALSE;
@@ -2437,17 +2557,8 @@ s32 mario_execute_submerged_action(struct MarioState *m) {
 
     sSwimming.surfaceExitVelocityY = 0.0f;
 
-    if (mario_transition_underwater_shell_to_riding(m)) {
-        clear_interrupted_swimming_controls(m);
-        return TRUE;
-    }
-
-    if (transition_cap_swimming_to_land(m)) {
-        clear_interrupted_swimming_controls(m);
-        return TRUE;
-    }
-
-    if (check_common_submerged_cancels(m)) {
+    if (mario_transition_underwater_shell_to_riding(m) || transition_cap_swimming_to_land(m)
+        || check_common_submerged_cancels(m)) {
         clear_interrupted_swimming_controls(m);
         return TRUE;
     }

@@ -5,7 +5,11 @@
 
 // 0x09000000
 ALIGNED8 const Texture machine_09000000[] = {
-#include "textures/machine/ttc_textures.00000.rgba16.inc.c"
+#include "textures/machine/ttc_textures.00000.rgba16.lossless_ci8.inc.c"
+};
+
+ALIGNED8 const Texture machine_09000000_tlut[] = {
+#include "textures/machine/ttc_textures.00000.rgba16.lossless_ci8.pal"
 };
 
 // 0x09000800
@@ -20,7 +24,11 @@ ALIGNED8 const Texture machine_09001000[] = {
 
 // 0x09001800
 ALIGNED8 const Texture machine_09001800[] = {
-#include "textures/machine/ttc_textures.01800.rgba16.inc.c"
+#include "textures/machine/ttc_textures.01800.rgba16.lossless_ci8.inc.c"
+};
+
+ALIGNED8 const Texture machine_09001800_tlut[] = {
+#include "textures/machine/ttc_textures.01800.rgba16.lossless_ci8.pal"
 };
 
 // 0x09002000
@@ -45,12 +53,20 @@ ALIGNED8 const Texture machine_09003800[] = {
 
 // 0x09004000
 ALIGNED8 const Texture machine_09004000[] = {
-#include "textures/machine/ttc_textures.04000.rgba16.inc.c"
+#include "textures/machine/ttc_textures.04000.rgba16.lossless_ci8.inc.c"
+};
+
+ALIGNED8 const Texture machine_09004000_tlut[] = {
+#include "textures/machine/ttc_textures.04000.rgba16.lossless_ci8.pal"
 };
 
 // 0x09005000
 ALIGNED8 const Texture machine_09005000[] = {
-#include "textures/machine/ttc_textures.05000.rgba16.inc.c"
+#include "textures/machine/ttc_textures.05000.rgba16.lossless_ci4.inc.c"
+};
+
+ALIGNED8 const Texture machine_09005000_tlut[] = {
+#include "textures/machine/ttc_textures.05000.rgba16.lossless_ci4.pal"
 };
 
 // 0x09005800

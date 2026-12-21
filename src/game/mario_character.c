@@ -23,15 +23,15 @@ static const struct {
     enum MarioTextStyle text;
 } sPalettes[] = {
     { 0, MARIO_TEXT_STANDARD },
-    { 0, MARIO_TEXT_HE_THICC },
+    { 0, MARIO_TEXT_NEW_BROTHER },
 };
 
 // Order also defines the children of geo_switch_mario_character.
 static const struct MarioCharacterSelection sSelections[MARIO_CHARACTER_COUNT] = {
     { MARIO_APPEARANCE_NORMAL, MARIO_PALETTE_STANDARD },
-    { MARIO_APPEARANCE_NORMAL, MARIO_PALETTE_HE_THICC },
+    { MARIO_APPEARANCE_NORMAL, MARIO_PALETTE_NEW_BROTHER },
     { MARIO_APPEARANCE_SIMPLIFIED, MARIO_PALETTE_STANDARD },
-    { MARIO_APPEARANCE_SIMPLIFIED, MARIO_PALETTE_HE_THICC },
+    { MARIO_APPEARANCE_SIMPLIFIED, MARIO_PALETTE_NEW_BROTHER },
 };
 static const char *const sNames[MARIO_CHARACTER_COUNT] = {
     "Mario / Standard",
@@ -56,8 +56,8 @@ s32 mario_character_request(s32 index) {
         return FALSE;
     }
     if (sSelections[index].palette
-        != (save_file_is_he_thicc(gCurrSaveFileNum - 1) ? MARIO_PALETTE_HE_THICC
-                                                        : MARIO_PALETTE_STANDARD)) {
+        != (save_file_is_new_brother(gCurrSaveFileNum - 1) ? MARIO_PALETTE_NEW_BROTHER
+                                                           : MARIO_PALETTE_STANDARD)) {
         return FALSE;
     }
     sRequested = index;
@@ -65,7 +65,7 @@ s32 mario_character_request(s32 index) {
 }
 
 void mario_character_load_file(s32 fileIndex) {
-    sRequested = save_file_is_he_thicc(fileIndex) ? 1 : 0;
+    sRequested = save_file_is_new_brother(fileIndex) ? 1 : 0;
 }
 
 // The courtyard's sole water box is the L is Real fountain. Check the shipped
@@ -109,7 +109,8 @@ s32 mario_character_can_unlock(struct MarioState *m) {
 }
 
 s32 mario_character_is_unlock_death(struct MarioState *m) {
-    return m->action == ACT_QUICKSAND_DEATH && m->actionArg == ACT_ARG_QUICKSAND_DEATH_HE_THICC_UNLOCK;
+    return m->action == ACT_QUICKSAND_DEATH
+           && m->actionArg == ACT_ARG_QUICKSAND_DEATH_NEW_BROTHER_UNLOCK;
 }
 
 s32 mario_character_update_tas_code(u8 *progress, u32 buttons) {
@@ -164,7 +165,7 @@ u8 mario_character_palette(void) {
 }
 
 enum MarioTextStyle mario_character_text_style(void) {
-    if (gMenuMode == MENU_MODE_RENDER_PAUSE_SCREEN || game_options_get(GO_DISABLE_THICC_TEXT)) {
+    if (gMenuMode == MENU_MODE_RENDER_PAUSE_SCREEN || game_options_get(GO_DISABLE_NEW_BROTHER_TEXT)) {
         return MARIO_TEXT_STANDARD;
     }
     return sPalettes[mario_character_palette()].text;

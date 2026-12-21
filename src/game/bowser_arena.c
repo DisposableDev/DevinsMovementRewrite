@@ -28,15 +28,23 @@ static const Vec3s sArenaPoints[] = { { 0, 307, -2100 },
                                       { -1230, 307, 1680 },
                                       { 1230, 307, 1680 },
                                       { 1950, 307, -650 } };
+// Keep each spitter and its collapse wave 5% inward from the permanent star's tip.
+static const Vec3f sArenaSpitterPositions[] = {
+    { 0, 307, -2522 * 0.95f },
+    { -2364 * 0.95f, 307, -787 * 0.95f },
+    { -1497 * 0.95f, 307, 2050 * 0.95f },
+    { 1498 * 0.95f, 307, 2050 * 0.95f },
+    { 2365 * 0.95f, 307, -787 * 0.95f },
+};
 // Inner star corners inset by 20% to leave room for each Mr. I.
 static const Vec3s sArenaInnerPoints[] = {
     { -630, 307, -819 }, { 630, 307, -819 }, { 946, 307, 315 }, { 0, 307, 1010 }, { -946, 307, 315 }
 };
-static const Vec3s sArenaBombs[] = { { -2122, 512, -2912 },
-                                     { -3362, 512, 1121 },
-                                     { 0, 512, 3584 },
-                                     { 3363, 512, 1121 },
-                                     { 2123, 512, -2912 } };
+static const Vec3s sArenaBombs[] = { { -1945, 512, -2866 },
+                                     { -3276, 512, 1024 },
+                                     { 0, 512, 3481 },
+                                     { 3276, 512, 1024 },
+                                     { 1946, 512, -2866 } };
 static const u8 sArenaSections[5][2] = { { 1, 10 }, { 2, 3 }, { 4, 5 }, { 6, 7 }, { 8, 9 } };
 
 static struct Object *bowser_arena_spawn(struct Object *bowser, ModelID32 model,
@@ -73,7 +81,7 @@ static struct Object *bowser_arena_spawn(struct Object *bowser, ModelID32 model,
 static void bowser_arena_fire(struct Object *bowser, s32 point) {
     u8 mask = 1 << point;
     if (!(bowser->bowserArenaFireMask & mask)) {
-        const s16 *pos = sArenaPoints[point];
+        const f32 *pos = sArenaSpitterPositions[point];
         bowser_arena_spawn(bowser, MODEL_BOWLING_BALL, bhvFireSpitter, pos[0], pos[1] + 80, pos[2]);
         bowser->bowserArenaFireMask |= mask;
     }
@@ -97,8 +105,8 @@ static void bowser_arena_collapse(struct Object *bowser, s32 section) {
         wave->oBehParams2ndByte = BOWSER_SHOCKWAVE_LIGHT;
         wave->oPosY = 307;
         if (section >= 0) {
-            wave->oPosX = sArenaPoints[section][0];
-            wave->oPosZ = sArenaPoints[section][2];
+            wave->oPosX = sArenaSpitterPositions[section][0];
+            wave->oPosZ = sArenaSpitterPositions[section][2];
         }
         mario_queue_bowser_impact(wave);
     }
@@ -150,7 +158,8 @@ void bowser_arena_bomb_destroyed(struct Object *bomb) {
             struct Object *next = (struct Object *) obj->header.next;
             if (obj->bowserArenaOwner == bowser && obj->activeFlags != ACTIVE_FLAG_DEACTIVATED
                 && obj_has_behavior(obj, bhvFireSpitter)
-                && (obj->oPosX != sArenaPoints[section][0] || obj->oPosZ != sArenaPoints[section][2])) {
+                && (obj->oPosX != sArenaSpitterPositions[section][0]
+                    || obj->oPosZ != sArenaSpitterPositions[section][2])) {
                 struct Object *wave = spawn_object(obj, MODEL_BOWSER_WAVE, bhvBowserShockWave);
                 if (wave != NULL) {
                     wave->oBehParams2ndByte = BOWSER_SHOCKWAVE_LIGHT;
@@ -199,19 +208,28 @@ void bowser_arena_landed(struct Object *bowser) {
         return;
     }
     if (stage <= 2 || stage == 4) {
-        const ModelID32 models[] = { MODEL_GOOMBA, MODEL_BLACK_BOBOMB, MODEL_NONE, MODEL_BULLY };
-        const BehaviorScript *behaviors[] = { bhvGoomba, bhvBobomb, NULL, bhvSmallBully };
+        ModelID32 model;
+        const BehaviorScript *behavior;
+        if (stage == 1) {
+            model = MODEL_GOOMBA;
+            behavior = bhvGoomba;
+        } else if (stage == 2) {
+            model = MODEL_BLACK_BOBOMB;
+            behavior = bhvBobomb;
+        } else {
+            model = MODEL_BULLY;
+            behavior = bhvSmallBully;
+        }
         for (s32 point = 0; point < 5; point++) {
             const s16 *pos = sArenaPoints[point];
             f32 inset = stage == 4 ? 0.75f : 1.0f;
-            bowser_arena_spawn(bowser, models[stage - 1], behaviors[stage - 1], pos[0] * inset, pos[1],
-                               pos[2] * inset);
+            bowser_arena_spawn(bowser, model, behavior, pos[0] * inset, pos[1], pos[2] * inset);
         }
     }
     if (stage == 3) {
         for (s32 point = 0; point < 5; point++) {
             const s16 *pos = sArenaInnerPoints[point];
-            bowser_arena_spawn(bowser, MODEL_MR_I_BODY, bhvMrI, pos[0], pos[1], pos[2]);
+            bowser_arena_spawn(bowser, MODEL_MR_I_BODY, bhvMrI, pos[0] * 0.95f, pos[1], pos[2] * 0.95f);
         }
         bowser_arena_spawn(bowser, MODEL_BOO, bhvBoo, 0, 507, 0);
         bowser_arena_collapse(bowser, -1);
@@ -239,11 +257,18 @@ void bowser_arena_update(struct Object *bowser) {
         || (bowser->bowserArenaStage != 3 && bowser->bowserArenaStage != 4)) {
         return;
     }
+    static struct Object *boo;
+    if (boo != NULL && boo->activeFlags != ACTIVE_FLAG_DEACTIVATED && boo->bowserArenaOwner == bowser
+        && obj_has_behavior(boo, bhvBoo)) {
+        bowser->bowserArenaBooTimer = 0;
+        return;
+    }
     struct Object *head = (struct Object *) &gObjectLists[OBJ_LIST_GENACTOR];
     for (struct Object *obj = (struct Object *) head->header.next; obj != head;
          obj = (struct Object *) obj->header.next) {
         if (obj->activeFlags != ACTIVE_FLAG_DEACTIVATED && obj->bowserArenaOwner == bowser
             && obj_has_behavior(obj, bhvBoo)) {
+            boo = obj;
             bowser->bowserArenaBooTimer = 0;
             return;
         }
@@ -253,6 +278,69 @@ void bowser_arena_update(struct Object *bowser) {
         bowser->bowserArenaBooTimer = 0;
         bowser_arena_spawn(bowser, MODEL_BOO, bhvBoo, 0, 507, 0);
     }
+}
+
+static void bowser_arena_delete_enemy(struct Object *obj) {
+    struct Object *parent = obj->parentObj;
+    if (obj_has_behavior(obj, bhvSpiny) && obj->activeFlags != ACTIVE_FLAG_DEACTIVATED && parent != NULL
+        && parent != obj && parent->activeFlags != ACTIVE_FLAG_DEACTIVATED
+        && parent->bowserArenaOwner == obj->bowserArenaOwner
+        && obj_has_behavior(parent, bhvEnemyLakitu)) {
+        if (parent->oEnemyLakituNumSpinies > 0) {
+            parent->oEnemyLakituNumSpinies--;
+        }
+        if (parent->prevObj == obj) {
+            parent->prevObj = NULL;
+            parent->oSubAction = ENEMY_LAKITU_SUB_ACT_NO_SPINY;
+        }
+    }
+    obj_mark_for_deletion(obj);
+}
+
+s32 bowser_arena_bobomb_hit(struct Object *bobomb) {
+    struct Object *bowser = bobomb->bowserArenaOwner;
+    if (bowser == NULL || bowser->oHeldState != HELD_FREE || bowser->oHealth <= 0
+        || bowser->oAction == BOWSER_ACT_THROWN || bowser->oAction == BOWSER_ACT_HIT_MINE
+        || bowser->oAction == BOWSER_ACT_DEAD || bowser->oAction == BOWSER_ACT_TELEPORT
+        || bowser->oAction == BOWSER_ACT_JUMP_ONTO_STAGE
+        || (bowser->oAction == BOWSER_ACT_BIG_JUMP && bowser->oSubAction == 3)) {
+        return FALSE;
+    }
+    for (s32 i = 0; i < bobomb->numCollidedObjs; i++) {
+        struct Object *target = bobomb->collidedObjs[i];
+        if (target != bowser
+            && !(target->parentObj == bowser
+                 && (obj_has_behavior(target, bhvBowserBodyAnchor)
+                     || obj_has_behavior(target, bhvBowserTailAnchor)))) {
+            continue;
+        }
+
+        // Use the normal release pose and stand up on contact, without a throw or mine check.
+        bowser->oBowserStatus &= ~(BOWSER_STATUS_VALID_THROW | BOWSER_STATUS_THROW_PENDING
+                                   | BOWSER_STATUS_BIG_JUMP | BOWSER_STATUS_FIRE_SKY);
+        bowser->bowserThrowAirFrames = 0;
+        bowser->oForwardVel = 0.0f;
+        bowser->oVelY = 0.0f;
+        bowser->oBowserTimer = 0;
+        bowser->oAction = BOWSER_ACT_THROWN;
+        return TRUE;
+    }
+    return FALSE;
+}
+
+// 128-unit cells inside the permanent star. Each center is at least 94 units
+// from every edge (half diagonal plus rounding margin). Outer cells use collision.
+static s32 bowser_arena_fixed_support(f32 x, f32 z) {
+    static const u32 safe[32] = {
+        0x00018000u, 0x0003C000u, 0x0003C000u, 0x0007E000u, 0x0007E000u, 0x000FF000u, 0x001FF800u,
+        0x001FF800u, 0x003FFC00u, 0x07FFFFE0u, 0xFFFFFFFFu, 0xFFFFFFFFu, 0x7FFFFFFEu, 0x3FFFFFFCu,
+        0x1FFFFFF8u, 0x0FFFFFF0u, 0x07FFFFE0u, 0x03FFFFC0u, 0x01FFFF80u, 0x01FFFF80u, 0x01FFFF80u,
+        0x01FFFF80u, 0x01FFFF80u, 0x01FFFF80u, 0x03FFFFC0u, 0x03FE7FC0u, 0x03F81FC0u, 0x03E007C0u,
+        0x038001C0u, 0x030000C0u, 0x04000020u, 0x00000000u,
+    };
+    u32 ix = ((u32) (s32) x + 2048u) >> 7;
+    u32 iz = ((u32) (s32) z + 2048u) >> 7;
+    return ix < 32 && iz < 32 && (safe[iz] & (1u << ix));
 }
 
 void bowser_arena_recover_enemy(struct Object *obj) {
@@ -271,6 +359,24 @@ void bowser_arena_recover_enemy(struct Object *obj) {
     if (attacked) {
         obj->bowserArenaFallAllowed = TRUE;
     }
+    // Above the rescue threshold only a landing after knockback needs a floor check.
+    if (obj->oPosY > 107.0f) {
+        if (!obj->bowserArenaFallAllowed || attacked || !(obj->oMoveFlags & OBJ_MOVE_MASK_ON_GROUND)) {
+            return;
+        }
+        if (gCollisionFlags == 0 && obj->oPosY >= 287.0f
+            && bowser_arena_fixed_support(obj->oPosX, obj->oPosZ)) {
+            obj->bowserArenaFallAllowed = FALSE;
+            return;
+        }
+        // The permanent arena floor cannot fall away like the outer platforms.
+        if (obj->oFloor != NULL && !(obj->oFloor->flags & SURFACE_FLAG_DYNAMIC)
+            && obj->oFloorType == SURFACE_DEFAULT && obj->oFloorHeight == 307.0f
+            && obj->oPosY == 307.0f) {
+            obj->bowserArenaFallAllowed = FALSE;
+            return;
+        }
+    }
     struct Surface *floor;
     f32 height = find_floor(obj->oPosX, 1307.0f, obj->oPosZ, &floor);
     if (floor != NULL && floor->type != SURFACE_BURNING && floor->type != SURFACE_DEATH_PLANE
@@ -286,7 +392,7 @@ void bowser_arena_recover_enemy(struct Object *obj) {
         return;
     }
     if (obj->bowserArenaFallAllowed) {
-        obj_mark_for_deletion(obj);
+        bowser_arena_delete_enemy(obj);
         return;
     }
     f32 x = obj->oHomeX;
@@ -322,13 +428,23 @@ void bowser_arena_recover_enemy(struct Object *obj) {
         obj->oSubAction = 0;
         obj->oAction = 0;
     }
+    if (obj_has_behavior(obj, bhvBobomb) && obj->oAction != BOBOMB_ACT_EXPLODE) {
+        obj->oAction = BOBOMB_ACT_ARENA_WALK_IN;
+        obj->oPrevAction = BOBOMB_ACT_ARENA_WALK_IN;
+        obj->oTimer = 0;
+    }
 }
 
 s32 bowser_arena_phase_in(struct Object *obj) {
-    if (obj->bowserArenaOwner != NULL && obj_has_behavior(obj, bhvSpiny)
-        && ++obj->bowserArenaSpinyAge >= 900) {
-        obj_mark_for_deletion(obj);
-        return TRUE;
+    if (obj->bowserArenaOwner != NULL && obj_has_behavior(obj, bhvSpiny)) {
+        // Recovery may have just removed this child before its native update.
+        if (obj->activeFlags == ACTIVE_FLAG_DEACTIVATED) {
+            return TRUE;
+        }
+        if (++obj->bowserArenaSpinyAge >= 900) {
+            bowser_arena_delete_enemy(obj);
+            return TRUE;
+        }
     }
     if (obj->bowserArenaFade == 0) {
         return FALSE;
@@ -347,8 +463,10 @@ s32 bowser_arena_try_drop_coin(struct Object *obj) {
     }
     if (!obj->bowserArenaCoinRolled) {
         obj->bowserArenaCoinRolled = TRUE;
+        u32 coinChance = obj_has_behavior(obj, bhvSnufitBalls) ? 10 : 25;
         if (obj_has_behavior(obj, bhvMrI)
-            || (!obj_has_behavior(obj, bhvSpiny) && random_float() < 0.2f)) {
+            || (!obj_has_behavior(obj, bhvSpiny) && !obj_has_behavior(obj, bhvSmallBully)
+                && rng_bounded(RNG_GAMEPLAY, 100) < coinChance)) {
             struct Object *coin = spawn_object(obj, MODEL_YELLOW_COIN, bhvMovingYellowCoin);
             if (coin != NULL) {
                 coin->bowserArenaOwner = NULL;

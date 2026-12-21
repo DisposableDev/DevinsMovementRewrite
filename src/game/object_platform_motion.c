@@ -53,18 +53,20 @@ struct EnemyPlatformClassification {
     const BehaviorScript *behavior;
     u8 policy;
     u8 inertiaDisabled;
-    u8 updateStatus;
 };
 
 // Provider poses are shared by every rider, rather than copied per enemy.
 struct EnemyPlatformPose {
-    Mat4 transform;
+    // Only xyz are used from each affine column, including translation.
+    Vec3f transform[4];
     Vec3f scale;
 };
 
 static struct EnemyPlatformMotion sEnemyPlatformMotion[OBJECT_POOL_CAPACITY];
 static struct EnemyPlatformClassification sEnemyPlatformClass[OBJECT_POOL_CAPACITY];
 static struct EnemyPlatformPose sEnemyPlatformPose[OBJECT_POOL_CAPACITY];
+// Mario's platform sweep and once-per-frame visitation also run with enemy carry disabled.
+static u8 sPlatformUpdateStatus[OBJECT_POOL_CAPACITY];
 static struct Object *sPlatformRiders[OBJECT_POOL_CAPACITY];
 static s32 sPlatformRiderCount;
 // Pack frame flags together; resetting them must not dirty every motion/pose.
@@ -87,14 +89,19 @@ static ALWAYS_INLINE struct EnemyPlatformMotion *enemy_platform_state(struct Obj
     return slot >= 0 ? &sEnemyPlatformMotion[slot] : NULL;
 }
 
+s32 object_platform_motion_slot_limit(void) {
+    return sPlatformObjectCount ? sPlatformObjectSlots[sPlatformObjectCount - 1] + 1 : 0;
+}
+
 void object_platform_motion_allocated(struct Object *obj) {
-    if (enemy_platform_state(obj) == NULL) {
+    s32 slot = enemy_platform_slot(obj);
+    if (slot < 0) {
         return;
     }
-    u16 slot = obj - gObjectPool;
-    s32 i = 0;
-    while (i < sPlatformObjectCount && sPlatformObjectSlots[i] < slot) {
-        i++;
+    // Bursts of new objects usually occupy increasing slots.
+    s32 i = sPlatformObjectCount;
+    while (i > 0 && sPlatformObjectSlots[i - 1] >= slot) {
+        i--;
     }
     if (i < sPlatformObjectCount && sPlatformObjectSlots[i] == slot) {
         return;
@@ -107,10 +114,10 @@ void object_platform_motion_allocated(struct Object *obj) {
 }
 
 void object_platform_motion_freed(struct Object *obj) {
-    if (enemy_platform_state(obj) == NULL) {
+    s32 slot = enemy_platform_slot(obj);
+    if (slot < 0) {
         return;
     }
-    u16 slot = obj - gObjectPool;
     for (s32 i = 0; i < sPlatformObjectCount; i++) {
         if (sPlatformObjectSlots[i] == slot) {
             for (s32 j = i + 1; j < sPlatformObjectCount; j++) {
@@ -133,8 +140,12 @@ s32 object_platform_motion_is_active(struct Object *obj) {
 }
 
 void object_platform_motion_reset(struct Object *obj) {
-    struct EnemyPlatformMotion *state = enemy_platform_state(obj);
-    if (state != NULL) {
+    s32 slot = enemy_platform_slot(obj);
+    if (slot < 0) {
+        return;
+    }
+    if (ENABLE_ENEMY_PLATFORM_MOTION) {
+        struct EnemyPlatformMotion *state = &sEnemyPlatformMotion[slot];
         u32 generation = state->generation + 1;
         bzero(state, sizeof(*state));
         // Motion resets do not change the behavior-keyed classification.
@@ -143,20 +154,23 @@ void object_platform_motion_reset(struct Object *obj) {
         state->lastUpdate = gGlobalTimer - 2;
         state->stepFrame = state->lastUpdate;
         state->appliedFrame = state->stepFrame;
-        sEnemyPlatformClass[obj - gObjectPool].updateStatus = ENEMY_PLATFORM_UPDATE_PENDING;
-        sPlatformPoseValid[obj - gObjectPool] = FALSE;
-        sPlatformPublished[obj - gObjectPool] = FALSE;
     }
+    sPlatformUpdateStatus[slot] = ENEMY_PLATFORM_UPDATE_PENDING;
+    sPlatformPoseValid[slot] = FALSE;
+    sPlatformPublished[slot] = FALSE;
 }
 
 void object_platform_motion_init(void) {
-    bzero(sEnemyPlatformMotion, sizeof(sEnemyPlatformMotion));
-    bzero(sEnemyPlatformClass, sizeof(sEnemyPlatformClass));
+    if (ENABLE_ENEMY_PLATFORM_MOTION) {
+        bzero(sEnemyPlatformMotion, sizeof(sEnemyPlatformMotion));
+        bzero(sEnemyPlatformClass, sizeof(sEnemyPlatformClass));
+        sPlatformRiderCount = 0;
+    }
+    bzero(sPlatformUpdateStatus, sizeof(sPlatformUpdateStatus));
     bzero(sEnemyPlatformPose, sizeof(sEnemyPlatformPose));
     bzero(sPlatformPoseValid, sizeof(sPlatformPoseValid));
     bzero(sPlatformPublished, sizeof(sPlatformPublished));
     sPlatformObjectCount = 0;
-    sPlatformRiderCount = 0;
 }
 
 static s32 enemy_platform_is_boss(struct Object *obj) {
@@ -387,11 +401,13 @@ static s32 enemy_platform_unfrozen(struct Object *obj) {
 }
 
 void object_platform_motion_begin_frame(void) {
-    sPlatformRiderCount = 0;
+    if (ENABLE_ENEMY_PLATFORM_MOTION) {
+        sPlatformRiderCount = 0;
+    }
     for (s32 entry = 0; entry < sPlatformObjectCount; entry++) {
         s32 slot = sPlatformObjectSlots[entry];
         struct Object *obj = &gObjectPool[slot];
-        sEnemyPlatformClass[slot].updateStatus = ENEMY_PLATFORM_UPDATE_PENDING;
+        sPlatformUpdateStatus[slot] = ENEMY_PLATFORM_UPDATE_PENDING;
         struct EnemyPlatformPose *pose = &sEnemyPlatformPose[slot];
         // Only published terrain has a previous collision pose. A mesh first
         // appearing this frame must not inherit an old offscreen transform.
@@ -404,7 +420,9 @@ void object_platform_motion_begin_frame(void) {
             // riders may move on it, but the frozen carrier contributes no delta.
             // Rendering clears throwMatrix; collision vertices were built from
             // the retained object transform, whose history remains valid.
-            mtxf_copy(pose->transform, obj->transform);
+            for (s32 column = 0; column < 4; column++) {
+                vec3f_copy(pose->transform[column], obj->transform[column]);
+            }
             vec3f_copy(pose->scale, obj->header.gfx.scale);
         }
         if (ENABLE_ENEMY_PLATFORM_MOTION && obj->activeFlags != ACTIVE_FLAG_DEACTIVATED
@@ -585,9 +603,9 @@ s32 object_platform_motion_needs_collision(struct Object *platform) {
 }
 
 void object_platform_motion_publish(struct Object *platform) {
-    struct EnemyPlatformMotion *state = enemy_platform_state(platform);
-    if (state != NULL) {
-        sPlatformPublished[platform - gObjectPool] = TRUE;
+    s32 slot = enemy_platform_slot(platform);
+    if (slot >= 0) {
+        sPlatformPublished[slot] = TRUE;
     }
 }
 
@@ -598,7 +616,7 @@ struct Object *object_platform_motion_provider(struct Object *obj) {
     // A RUNNING provider is already on the recursion chain; reject cyclic support.
     if (providerState == NULL || provider == obj || provider->activeFlags == ACTIVE_FLAG_DEACTIVATED
         || providerState->generation != state->providerGeneration
-        || sEnemyPlatformClass[provider - gObjectPool].updateStatus == ENEMY_PLATFORM_UPDATE_RUNNING) {
+        || sPlatformUpdateStatus[provider - gObjectPool] == ENEMY_PLATFORM_UPDATE_RUNNING) {
         if (state != NULL && provider != NULL) {
             enemy_platform_clear_motion(state);
         }
@@ -612,13 +630,13 @@ u8 *object_platform_motion_start_update(struct Object *obj, s32 *rider) {
     if (slot < 0) {
         return NULL;
     }
-    struct EnemyPlatformClassification *classification = &sEnemyPlatformClass[slot];
-    if (classification->updateStatus != ENEMY_PLATFORM_UPDATE_PENDING) {
+    u8 *status = &sPlatformUpdateStatus[slot];
+    if (*status != ENEMY_PLATFORM_UPDATE_PENDING) {
         return NULL;
     }
-    classification->updateStatus = ENEMY_PLATFORM_UPDATE_RUNNING;
+    *status = ENEMY_PLATFORM_UPDATE_RUNNING;
     *rider = enemy_platform_refresh_rider_state(obj) != NULL;
-    return &classification->updateStatus;
+    return status;
 }
 
 static void enemy_platform_depart(struct EnemyPlatformMotion *state) {
@@ -839,6 +857,9 @@ void object_platform_motion_apply(struct Object *obj) {
 }
 
 void object_platform_motion_apply_all(void) {
+    if (!ENABLE_ENEMY_PLATFORM_MOTION) {
+        return;
+    }
     for (s32 i = 0; i < sPlatformRiderCount; i++) {
         struct Object *obj = sPlatformRiders[i];
         // Surface-list bodies already carried before their final collision publication.
@@ -963,13 +984,12 @@ void object_platform_motion_refresh_transform(struct Object *obj) {
 
 // Require a frame-start collision pose and current publication of the same object.
 static struct EnemyPlatformPose *enemy_platform_previous_floor_pose(struct Object *obj) {
-    struct EnemyPlatformMotion *state = enemy_platform_state(obj);
-    if (state == NULL || obj->header.gfx.throwMatrix == NULL) {
+    s32 slot = enemy_platform_slot(obj);
+    if (slot < 0 || obj->header.gfx.throwMatrix == NULL) {
         return NULL;
     }
-    struct EnemyPlatformPose *previousPose = &sEnemyPlatformPose[obj - gObjectPool];
-    if (!sPlatformPoseValid[previousPose - sEnemyPlatformPose]
-        || !sPlatformPublished[previousPose - sEnemyPlatformPose]
+    struct EnemyPlatformPose *previousPose = &sEnemyPlatformPose[slot];
+    if (!sPlatformPoseValid[slot] || !sPlatformPublished[slot]
         || obj->activeFlags == ACTIVE_FLAG_DEACTIVATED) {
         return NULL;
     }

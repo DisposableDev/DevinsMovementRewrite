@@ -140,14 +140,13 @@ void jrb_simpleflips_confine_mario(struct MarioState *m) {
         vec3f_copy(m->marioObj->header.gfx.pos, m->pos);
     }
     if (!sSimpleFlipsGameOver) {
-        if (m->health < 0x100) {
-            set_mario_action(m, ACT_IDLE, 0);
-        } else if (m->action == ACT_DEBUG_FREE_MOVE) {
+        if (m->health == 0 || m->action == ACT_DEBUG_FREE_MOVE) {
             set_mario_action(m, ACT_IDLE, 0);
         }
         // Only Toad can take away health in this encounter.
-        m->health = 0x880;
+        m->health = MARIO_HEALTH_MAX;
         m->hurtCounter = 0;
+        m->wallBlastHurtTicks = 0;
         m->healCounter = 0;
     }
 }
@@ -445,9 +444,10 @@ static void simpleflips_punch_mario(void) {
 
     sSimpleFlipsGameOver = TRUE;
     player_stats_damage();
-    player_stats_health(m->health, 0xFF);
-    m->health = 0xFF;
+    player_stats_health(m->health, 0);
+    m->health = 0;
     m->hurtCounter = 0;
+    m->wallBlastHurtTicks = 0;
     m->healCounter = 0;
     m->respawnHealCounter = 0;
     m->invincTimer = 30;
@@ -479,7 +479,7 @@ void bhv_jrb_simpleflips_sign_loop(void) {
     if (o->oAction == SIMPLEFLIPS_SIGN || o->oAction == SIMPLEFLIPS_TOAD) {
         cur_obj_unhide();
         cur_obj_become_tangible();
-        o->oInteractType = INTERACT_TEXT;
+        o->oInteractType = sSimpleFlipsFinalReadComplete ? INTERACT_NONE : INTERACT_TEXT;
     }
 
     if (sSimpleFlipsReadEffectsPending
@@ -510,6 +510,9 @@ void bhv_jrb_simpleflips_sign_loop(void) {
             break;
 
         case SIMPLEFLIPS_DIALOG:
+            o->oMoveAngleYaw =
+                (s16) (atan2s(gMarioState->pos[2] - o->oPosZ, gMarioState->pos[0] - o->oPosX)
+                       - SIMPLEFLIPS_TOAD_IDLE_YAW_OFFSET);
             if (cur_obj_update_dialog(MARIO_DIALOG_LOOK_DOWN,
                                       DIALOG_FLAG_TEXT_DEFAULT | DIALOG_FLAG_TIME_STOP_ENABLED,
                                       DIALOG_SIMPLEFLIPS_TOAD, 0)) {

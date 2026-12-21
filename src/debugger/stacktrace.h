@@ -22,7 +22,9 @@ extern u32 stackTraceGenerated;
 // libultra import
 extern void __osCleanupThread();
 
+// Replaces the stored trace and returns its entry count.
 extern far u32 generate_stack(OSThread *);
+// idx must be below that count; each call overwrites the shared text buffer.
 extern far char *get_stack_entry(u32 idx);
 
 static inline u8 is_ram_word(u32 addr) {

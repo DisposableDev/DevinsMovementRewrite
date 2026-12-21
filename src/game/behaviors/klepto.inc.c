@@ -77,7 +77,8 @@ static void klepto_anim_dive(void) {
 
 void bhv_klepto_init(void) {
     if (o->oBehParams2ndByte != KLEPTO_BP_NO_STAR) {
-        if (save_file_get_star_flags(gCurrSaveFileNum - 1, COURSE_NUM_TO_INDEX(COURSE_SSL)) & STAR_FLAG_ACT_1) {
+        if (save_file_get_star_flags(gCurrSaveFileNum - 1, COURSE_NUM_TO_INDEX(COURSE_SSL))
+            & STAR_FLAG_ACT_1) {
             o->oAnimState = KLEPTO_ANIM_STATE_HOLDING_TRANSPARENT_STAR;
         } else {
             o->oAnimState = KLEPTO_ANIM_STATE_HOLDING_STAR;
@@ -113,13 +114,14 @@ static void klepto_change_target(void) {
             }
         }
     } else {
-        newTarget = random_u16() % 3;
+        newTarget = rng_bounded(RNG_ENEMY, 3);
     }
 
-    o->oKleptoHomeYOffset  = 400 * absi(newTarget - o->oKleptoTargetNumber);
+    o->oKleptoHomeYOffset = 400 * absi(newTarget - o->oKleptoTargetNumber);
     o->oKleptoTargetNumber = newTarget;
 
-    vec3f_copy_y_off(&o->oHomeVec, sKleptoTargetPositions[o->oKleptoTargetNumber], o->oKleptoHomeYOffset);
+    vec3f_copy_y_off(&o->oHomeVec, sKleptoTargetPositions[o->oKleptoTargetNumber],
+                     o->oKleptoHomeYOffset);
 
     o->oKleptoHalfLateralDistToHome = cur_obj_lateral_dist_to_home() / 2;
 }
@@ -135,7 +137,7 @@ static void klepto_circle_target(f32 radius, f32 targetSpeed) {
         s16 turnAmount = 0x4000 - atan2s(radius, o->oKleptoDistanceToTarget - radius);
         f32 accel = 0.05f;
 
-        if ((s16)(o->oMoveAngleYaw - o->oKleptoYawToTarget) < 0) {
+        if ((s16) (o->oMoveAngleYaw - o->oKleptoYawToTarget) < 0) {
             turnAmount = -turnAmount;
         }
 
@@ -144,8 +146,8 @@ static void klepto_circle_target(f32 radius, f32 targetSpeed) {
 
         //! The multiplied value is sometimes out of range for an s16 during the s32 -> s16 cast,
         //  which might invert sign.
-        turnAmount = (s16)(s32)(abs_angle_diff(o->oKleptoYawToTarget, o->oMoveAngleYaw)
-                                * (0.03f * o->oKleptoSpeed));
+        turnAmount = (s16) (s32) (abs_angle_diff(o->oKleptoYawToTarget, o->oMoveAngleYaw)
+                                  * (0.03f * o->oKleptoSpeed));
         clamp_s16(&turnAmount, 400, 700);
         obj_rotate_yaw_and_bounce_off_walls(o->oKleptoYawToTarget, turnAmount);
 
@@ -189,8 +191,7 @@ static void klepto_act_wait_for_mario(void) {
 static void klepto_act_turn_toward_mario(void) {
     klepto_target_mario();
 
-    if (klepto_set_and_check_if_anim_at_end()
-        && cur_obj_check_if_at_animation_end()
+    if (klepto_set_and_check_if_anim_at_end() && cur_obj_check_if_at_animation_end()
         && o->oKleptoDistanceToTarget > 800.0f
         && abs_angle_diff(o->oAngleToMario, o->oFaceAngleYaw) < 0x800
         && o->oKleptoPitchToTarget < 0x400) {
@@ -245,9 +246,7 @@ static void klepto_act_dive_at_mario(void) {
 
             if (gMarioStates[0].action != ACT_SLEEPING
                 && !(gMarioStates[0].action & (ACT_FLAG_SHORT_HITBOX | ACT_FLAG_BUTT_OR_STOMACH_SLIDE))
-                && o->oDistanceToMario < 200.0f
-                && dy > 50.0f
-                && dy < 90.0f
+                && o->oDistanceToMario < 200.0f && dy > 50.0f && dy < 90.0f
                 && mario_lose_cap_to_enemy(1)) {
                 o->oAnimState = KLEPTO_ANIM_STATE_HOLDING_CAP;
             }

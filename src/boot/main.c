@@ -60,20 +60,25 @@ OSMesg gIntrMesgBuf[16];
 OSMesg gUnknownMesgBuf[16];
 
 OSViMode VI;
+volatile u8 gPal50;
 
 struct Config gConfig GP_BSS(gConfig);
 
-struct VblankHandler *gVblankHandler1       = NULL;
-struct VblankHandler *gVblankHandler2       = NULL;
-struct VblankHandler *gVblankHandler3       = NULL;
-struct SPTask        *gActiveSPTask         = NULL;
-struct SPTask        *sCurrentAudioSPTask   = NULL;
-struct SPTask        *sCurrentDisplaySPTask = NULL;
-struct SPTask        *sNextAudioSPTask      = NULL;
-struct SPTask        *sNextDisplaySPTask    = NULL;
-s8  gAudioEnabled      = TRUE;
+struct VblankHandler *gVblankHandler1 = NULL;
+struct VblankHandler *gVblankHandler2 = NULL;
+struct VblankHandler *gVblankHandler3 = NULL;
+struct SPTask *gActiveSPTask = NULL;
+struct SPTask *sCurrentAudioSPTask = NULL;
+struct SPTask *sCurrentDisplaySPTask = NULL;
+struct SPTask *sNextAudioSPTask = NULL;
+struct SPTask *sNextDisplaySPTask = NULL;
+s8 gAudioEnabled = TRUE;
 u32 gNumVblanks GP_DATA(gNumVblanks) = 0;
+#ifndef UNLOCK_FPS
+volatile u32 gLastVblankTick;
+#endif
 s8 gResetTimer GP_DATA(gResetTimer) = 0;
+s32 gBootedFromSoftReset;
 s8 gNmiResetBarsTimer GP_DATA(gNmiResetBarsTimer) = 0;
 s8 gDebugLevelSelect GP_DATA(gDebugLevelSelect) = FALSE;
 
@@ -96,6 +101,18 @@ s32 reset_pending(void) {
     return gResetTimer != 0 || __osShutdown != 0;
 }
 
+// Project64 and Luna can boot with osResetType == 0 even after pre-NMI.
+// Read the app-owned NMI word before libultra clears it on a reported cold boot.
+#define PROJECT64_RESET_MARKER 0x444D524E // DMRN
+static s32 booted_from_soft_reset(void) {
+    if (osAppNMIBuffer[0] == PROJECT64_RESET_MARKER) {
+        osAppNMIBuffer[0] = 0;
+        osWritebackDCache(osAppNMIBuffer, sizeof(osAppNMIBuffer[0]));
+        return TRUE;
+    }
+    return osResetType != 0;
+}
+
 s32 reset_rsp_for_pre_nmi(void) {
     if (!reset_pending()) {
         return FALSE;
@@ -103,6 +120,10 @@ s32 reset_rsp_for_pre_nmi(void) {
     if (!sResetCleanupStarted) {
         sResetCleanupStart = osGetCount();
         sResetCleanupStarted = TRUE;
+        if (gEmulator & EMU_PROJECT64) {
+            osAppNMIBuffer[0] = PROJECT64_RESET_MARKER;
+            osWritebackDCache(osAppNMIBuffer, sizeof(osAppNMIBuffer[0]));
+        }
     }
     if (osAfterPreNMI() == 0) {
         return TRUE;
@@ -165,9 +186,8 @@ static void init_reset_watchdog(void) {
 s8 gShowDebugText GP_DATA(gShowDebugText) = FALSE;
 
 // unused
-UNUSED static u16 sDebugTextKeySequence[] = {
-    D_JPAD, D_JPAD, U_JPAD, U_JPAD, L_JPAD, R_JPAD, L_JPAD, R_JPAD
-};
+UNUSED static u16 sDebugTextKeySequence[] = { D_JPAD, D_JPAD, U_JPAD, U_JPAD,
+                                              L_JPAD, R_JPAD, L_JPAD, R_JPAD };
 static s16 sDebugTextKey = 0;
 UNUSED void handle_debug_key_sequences(void) {
     if (gPlayer1Controller->buttonPressed != 0) {
@@ -197,9 +217,13 @@ void setup_mesg_queues(void) {
     osSetEventMesg(OS_EVENT_PRENMI, &gIntrMesgQueue, (OSMesg) MESG_NMI_REQUEST);
 }
 
+u32 game_rdram_size(void) {
+    return MIN(osMemSize, TOTAL_RAM_SIZE);
+}
+
 void alloc_pool(void) {
     void *start = (void *) SEG_POOL_START;
-    void *end = (void *) (SEG_POOL_START + POOL_SIZE);
+    void *end = (void *) (RAM_START + game_rdram_size());
 
     main_pool_init(start, end);
     gEffectsMemoryPool = mem_pool_init(EFFECTS_MEMORY_POOL, MEMORY_POOL_LEFT);
@@ -294,9 +318,8 @@ void interrupt_gfx_sptask(void) {
 }
 
 void start_gfx_sptask(void) {
-    if (gActiveSPTask == NULL
-     && sCurrentDisplaySPTask != NULL
-     && sCurrentDisplaySPTask->state == SPTASK_STATE_NOT_STARTED) {
+    if (gActiveSPTask == NULL && sCurrentDisplaySPTask != NULL
+        && sCurrentDisplaySPTask->state == SPTASK_STATE_NOT_STARTED) {
         start_sptask(M_GFXTASK);
         profiler_rsp_started(PROFILER_RSP_GFX);
     }
@@ -330,7 +353,11 @@ static void start_audio_task_if_ready(void) {
 #endif
 
 void handle_vblank(void) {
+#ifndef UNLOCK_FPS
+    gLastVblankTick = osGetCount();
+#endif
     gNumVblanks++;
+    JRB_TRACE(JRB_TRACE_EVENT_RETRACE, gJrbTraceRetrace, 0);
     if (reset_pending()) {
         if (gResetTimer == 0) {
             handle_nmi_request();
@@ -422,7 +449,7 @@ void handle_sp_complete(void) {
 #endif
             // After audio tasks come gfx tasks.
             if ((sCurrentDisplaySPTask != NULL)
-             && (sCurrentDisplaySPTask->state != SPTASK_STATE_FINISHED)) {
+                && (sCurrentDisplaySPTask->state != SPTASK_STATE_FINISHED)) {
                 if (sCurrentDisplaySPTask->state == SPTASK_STATE_INTERRUPTED) {
                     profiler_rsp_resumed();
                 } else {
@@ -444,6 +471,7 @@ void handle_sp_complete(void) {
 }
 
 void handle_dp_complete(void) {
+    JRB_TRACE(JRB_TRACE_EVENT_DONE, gJrbTraceDone, (uintptr_t) sCurrentDisplaySPTask);
     // FullSync means the RDP has finished every write to this task's framebuffer.
     // Request its next-retrace presentation before waking the game loop.
     if (sCurrentDisplaySPTask->presentOnComplete && !reset_pending()) {
@@ -459,7 +487,8 @@ void handle_dp_complete(void) {
 OSTimerEx RCPHangTimer;
 void start_rcp_hang_timer(void) {
     if (RCPHangTimer.started == FALSE) {
-        osSetTimer(&RCPHangTimer.timer, OS_USEC_TO_CYCLES(3000000), (OSTime) 0, &gIntrMesgQueue, (OSMesg) MESG_RCP_HUNG);
+        osSetTimer(&RCPHangTimer.timer, OS_USEC_TO_CYCLES(3000000), (OSTime) 0, &gIntrMesgQueue,
+                   (OSMesg) MESG_RCP_HUNG);
         RCPHangTimer.started = TRUE;
     }
 }
@@ -474,21 +503,19 @@ void alert_rcp_hung_up(void) {
         error("Timeout while waiting for hardware SP\n"
               "task! This was probably caused by a broken\n"
               "command somewhere in the audio pipeline.\n\n"
-              "RCP is HUNG UP!! Oh! MY GOD!!"
-        );
+              "RCP is HUNG UP!! Oh! MY GOD!!");
     } else {
         error("Timeout while waiting for hardware SP\n"
               "task! This was probably caused by a broken\n"
               "display list somewhere (i.e. bad model data).\n\n"
-              "RCP is HUNG UP!! Oh! MY GOD!!"
-        );
+              "RCP is HUNG UP!! Oh! MY GOD!!");
     }
 }
 
 /**
  * Increment the first and last values of the stack.
  * If they're different, that means an error has occured, so trigger a crash.
-*/
+ */
 #ifdef DEBUG_ASSERTIONS
 void check_stack_validity(void) {
     gIdleThreadStack[0]++;
@@ -511,12 +538,68 @@ void check_stack_validity(void) {
 }
 #endif
 
+// A flash cart can report NTSC on PAL hardware. With the NTSC line length
+// (3094 clocks), 32 lines take 93462 Count ticks on PAL vs 95333 on NTSC.
+// Require two matching intervals. Ignore stalled or coarse emulator counters.
+static s32 has_pal_video_clock(void) {
+    if (IO_READ(VI_H_SYNC_REG) != 3093 || IO_READ(VI_V_SYNC_REG) != 525) {
+        return FALSE;
+    }
+    u32 previous = IO_READ(VI_CURRENT_REG);
+    u32 start = osGetCount();
+    u32 edge = 0;
+    s32 lines = -1;
+    for (s32 poll = 0; poll < 32768; poll++) {
+        u32 current = IO_READ(VI_CURRENT_REG);
+        u32 now = osGetCount();
+        if (now - start > OS_USEC_TO_CYCLES(14000)) {
+            break;
+        }
+        if (current == previous) {
+            continue;
+        }
+        if (current != previous + 2) {
+            // Discard a partial interval across retrace or a missed scanline.
+            lines = -1;
+            previous = current;
+            continue;
+        }
+        previous = current;
+        lines++;
+        if (lines == 0) {
+            edge = now;
+        } else if (lines == 32 || lines == 64) {
+            u32 ticks = now - edge;
+            if (ticks >= 94900 && ticks <= 95800) {
+                return FALSE;
+            }
+            if (ticks < 93000 || ticks > 93900) {
+                // A thread switch can delay the first edge after a gap.
+                lines = 0;
+                edge = now;
+                continue;
+            }
+            if (lines == 64) {
+                return TRUE;
+            }
+            edge = now;
+        }
+    }
+    return FALSE;
+}
 
-extern OSViMode VI;
+static void set_boot_video_mode(s32 tvType);
+extern u32 osViClock;
+
 void thread3_main(UNUSED void *arg) {
     setup_mesg_queues();
     alloc_pool();
     load_engine_code_segment();
+    if (osTvType == OS_TV_NTSC && has_pal_video_clock()) {
+        // Correct libultra's audio divisor before starting the sound thread.
+        osViClock = VI_PAL_CLOCK;
+        set_boot_video_mode(OS_TV_PAL);
+    }
     gEmulator = detect_emulator();
 #ifndef UNF
     crash_screen_init();
@@ -538,11 +621,11 @@ void thread3_main(UNUSED void *arg) {
     if (!(gEmulator & EMU_CONSOLE)) {
         gBorderHeight = BORDER_HEIGHT_EMULATOR;
 #ifdef RCVI_HACK
-        VI.comRegs.vSync = 525*20;   
+        VI.comRegs.vSync = 525 * 20;
         change_vi(&VI, SCREEN_WIDTH, SCREEN_HEIGHT);
         osViSetMode(&VI);
         osViSetSpecialFeatures(OS_VI_DITHER_FILTER_ON);
-        osViSetSpecialFeatures(OS_VI_GAMMA_OFF);
+        osViSetSpecialFeatures(OS_VI_GAMMA_OFF | OS_VI_GAMMA_DITHER_OFF);
 #endif
     } else {
         gBorderHeight = BORDER_HEIGHT_CONSOLE;
@@ -562,10 +645,12 @@ void thread3_main(UNUSED void *arg) {
 #endif
 #endif
 
-    create_thread(&gSoundThread, THREAD_4_SOUND, thread4_sound, NULL, gThread4Stack + THREAD4_STACK, 20);
+    create_thread(&gSoundThread, THREAD_4_SOUND, thread4_sound, NULL, gThread4Stack + THREAD4_STACK,
+                  20);
     osStartThread(&gSoundThread);
 
-    create_thread(&gGameLoopThread, THREAD_5_GAME_LOOP, thread5_game_loop, NULL, gThread5Stack + THREAD5_STACK, 10);
+    create_thread(&gGameLoopThread, THREAD_5_GAME_LOOP, thread5_game_loop, NULL,
+                  gThread5Stack + THREAD5_STACK, 10);
     osStartThread(&gGameLoopThread);
 
     while (TRUE) {
@@ -668,10 +753,10 @@ void turn_off_audio(void) {
 }
 
 void change_vi(OSViMode *mode, int width, int height) {
-    mode->comRegs.width  = width;
+    mode->comRegs.width = width;
     mode->comRegs.xScale = ((width * 512) / 320);
     if (height > 240) {
-        mode->comRegs.ctrl     |= 0x40;
+        mode->comRegs.ctrl |= 0x40;
         mode->fldRegs[0].origin = (width * 2);
         mode->fldRegs[1].origin = (width * 4);
         mode->fldRegs[0].yScale = (0x2000000 | ((height * 1024) / 240));
@@ -701,22 +786,62 @@ f32 get_vi_refresh_rate(void) {
             break;
     }
 
+    const OSViMode *mode = gPal50 ? &osViModeTable[OS_VI_PAL_LAN1] : &VI;
     // VI horizontal timing uses the low 12 bits; vSync counts half-lines.
-    return (2.0f * vi_clock) / (((VI.comRegs.hSync & 0xfff) + 1) * (VI.comRegs.vSync + 1));
+    return (2.0f * vi_clock) / (((mode->comRegs.hSync & 0xfff) + 1) * (mode->comRegs.vSync + 1));
 }
 
-void get_audio_frequency(void) {
-    switch (gConfig.tvType) {
-#if defined(VERSION_JP) || defined(VERSION_US)
-    case MODE_NTSC: gConfig.audioFrequency = 1.0f;    break;
-    case MODE_MPAL: gConfig.audioFrequency = 0.9915f; break;
-    case MODE_PAL:  gConfig.audioFrequency = 0.9876f; break;
-#else
-    case MODE_NTSC: gConfig.audioFrequency = 1.0126f; break;
-    case MODE_MPAL: gConfig.audioFrequency = 1.0086f; break;
-    case MODE_PAL:  gConfig.audioFrequency = 1.0f;    break;
-#endif
+static void configure_video_standard(s32 tvType) {
+    // The US simulation advances once every two retraces. Keep 525 half-lines
+    // on PAL hardware too, including the 240-line window and vertical blanking.
+    if (tvType == OS_TV_PAL) {
+        VI = osViModeTable[OS_VI_NTSC_LAN1];
+        const OSViMode *pal = &osViModeTable[OS_VI_PAL_LAN1];
+        // Round 3094 * 49656530 / 48681818 to 3156 clocks per line.
+        // The register stores clocks minus one. Use equal lines without PAL50 leap.
+        const u32 line = 3156 - 1;
+        VI.type = pal->type;
+        VI.comRegs.burst = pal->comRegs.burst;
+        VI.comRegs.hStart = pal->comRegs.hStart;
+        VI.comRegs.hSync = line;
+        VI.comRegs.leap = (line << 16) | line;
+        gConfig.tvType = MODE_PAL;
+    } else if (tvType == OS_TV_MPAL) {
+        VI = osViModeTable[OS_VI_MPAL_LAN1];
+        gConfig.tvType = MODE_MPAL;
+    } else {
+        VI = osViModeTable[OS_VI_NTSC_LAN1];
+        gConfig.tvType = MODE_NTSC;
     }
+
+    // osAiSetFrequency uses the regional clock. Playback already compensates
+    // for its rounded sample rate through gAiFrequencyScale.
+    gConfig.audioFrequency = 1.0f;
+}
+
+void set_pal50_mode(s32 enabled) {
+    if (gConfig.tvType != MODE_PAL || gPal50 == enabled) {
+        return;
+    }
+    // Keep both mode records alive until the VI manager finishes swapping.
+    static OSViMode pal50;
+    if (enabled) {
+        pal50 = osViModeTable[OS_VI_PAL_LAN1];
+        change_vi(&pal50, SCREEN_WIDTH, SCREEN_HEIGHT);
+    }
+    osViSetMode(enabled ? &pal50 : &VI);
+    osViSetSpecialFeatures(OS_VI_DITHER_FILTER_ON);
+    osViSetSpecialFeatures(OS_VI_GAMMA_OFF | OS_VI_GAMMA_DITHER_OFF);
+    gPal50 = enabled;
+}
+
+static void set_boot_video_mode(s32 tvType) {
+    configure_video_standard(tvType);
+    change_vi(&VI, SCREEN_WIDTH, SCREEN_HEIGHT);
+    osViSetMode(&VI);
+    osViBlack(TRUE);
+    osViSetSpecialFeatures(OS_VI_DITHER_FILTER_ON);
+    osViSetSpecialFeatures(OS_VI_GAMMA_OFF | OS_VI_GAMMA_DITHER_OFF);
 }
 
 /**
@@ -724,29 +849,7 @@ void get_audio_frequency(void) {
  */
 void thread1_idle(UNUSED void *arg) {
     osCreateViManager(OS_PRIORITY_VIMGR);
-    switch (osTvType) {
-        case OS_TV_NTSC:
-            //osViSetMode(&osViModeTable[OS_VI_NTSC_LAN1]);
-            VI = osViModeTable[OS_VI_NTSC_LAN1];
-            gConfig.tvType = MODE_NTSC;
-            break;
-        case OS_TV_MPAL:
-            //osViSetMode(&osViModeTable[OS_VI_MPAL_LAN1]);
-            VI = osViModeTable[OS_VI_NTSC_LAN1];
-            gConfig.tvType = MODE_MPAL;
-            break;
-        case OS_TV_PAL:
-            //osViSetMode(&osViModeTable[OS_VI_PAL_LAN1]);
-            VI = osViModeTable[OS_VI_NTSC_LAN1];
-            gConfig.tvType = MODE_PAL;
-            break;
-    }
-    get_audio_frequency();
-    change_vi(&VI, SCREEN_WIDTH, SCREEN_HEIGHT);
-    osViSetMode(&VI);
-    osViBlack(TRUE);
-    osViSetSpecialFeatures(OS_VI_DITHER_FILTER_ON);
-    osViSetSpecialFeatures(OS_VI_GAMMA_OFF);
+    set_boot_video_mode(osTvType);
     osCreatePiManager(OS_PRIORITY_PIMGR, &gPIMesgQueue, gPIMesgBuf, ARRAY_COUNT(gPIMesgBuf));
     init_reset_watchdog();
     create_thread(&gMainThread, THREAD_3_MAIN, thread3_main, NULL, gThread3Stack + THREAD3_STACK, 100);
@@ -762,7 +865,7 @@ void thread1_idle(UNUSED void *arg) {
 
 // Clear RAM on boot
 void ClearRAM(void) {
-    bzero(_mainSegmentEnd, (size_t)osMemSize - (size_t)OS_K0_TO_PHYSICAL(_mainSegmentEnd));
+    bzero(_mainSegmentEnd, (size_t) osMemSize - (size_t) OS_K0_TO_PHYSICAL(_mainSegmentEnd));
 }
 
 #ifdef ISVPRINT
@@ -771,7 +874,7 @@ extern u32 gISVFlag;
 
 void osInitialize_fakeisv() {
     /* global flag to skip `__checkHardware_isv` from being called. */
-    gISVFlag = 0x49533634;  // 'IS64'
+    gISVFlag = 0x49533634; // 'IS64'
 
     /* printf writes go to this address, cen64(1) has this hardcoded. */
     gISVDbgPrnAdrs = 0x13FF0000;
@@ -783,10 +886,12 @@ void osInitialize_fakeisv() {
 
 void main_func(void) {
     ClearRAM();
+    gBootedFromSoftReset = booted_from_soft_reset();
     __osInitialize_common();
 #ifdef ISVPRINT
     osInitialize_fakeisv();
 #endif
-    create_thread(&gIdleThread, THREAD_1_IDLE, thread1_idle, NULL, gIdleThreadStack + THREAD1_STACK, 100);
+    create_thread(&gIdleThread, THREAD_1_IDLE, thread1_idle, NULL, gIdleThreadStack + THREAD1_STACK,
+                  100);
     osStartThread(&gIdleThread);
 }

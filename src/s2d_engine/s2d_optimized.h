@@ -15,8 +15,8 @@ struct s2d_optimized_linkedlist {
 typedef struct s2d_optimized_linkedlist S2DListNode;
 
 struct s2dlist {
-	S2DListNode *head;
-	int len;
+    S2DListNode *head;
+    int len;
 };
 typedef struct s2dlist S2DList;
 

@@ -25,7 +25,7 @@ void bhv_tumbling_bridge_platform_loop(void) {
         case 0:
             if (gMarioObject->platform == o) {
                 o->oAction++;
-                o->oTumblingBridgeRollAccel = random_sign() * 0x80;
+                o->oTumblingBridgeRollAccel = rng_sign(RNG_ENVIRONMENT) * 0x80;
             }
             break;
 

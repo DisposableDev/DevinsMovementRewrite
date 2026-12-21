@@ -8,9 +8,9 @@
 
 // printing size_t varies by compiler
 #if defined(_MSC_VER) || defined(__MINGW32__)
-  #define SIZE_T_FORMAT "%Iu"
+#define SIZE_T_FORMAT "%Iu"
 #else
-  #define SIZE_T_FORMAT "%zu"
+#define SIZE_T_FORMAT "%zu"
 #endif
 
 #define KB 1024
@@ -26,52 +26,57 @@
 #define ALIGN(VAL_, ALIGNMENT_) (((VAL_) + ((ALIGNMENT_) - 1)) & ~((ALIGNMENT_) - 1))
 
 // read/write u32/16 big/little endian
-#define read_u32_be(buf) (unsigned int)(((buf)[0] << 24) + ((buf)[1] << 16) + ((buf)[2] << 8) + ((buf)[3]))
-#define read_u32_le(buf) (unsigned int)(((buf)[1] << 24) + ((buf)[0] << 16) + ((buf)[3] << 8) + ((buf)[2]))
-#define write_u32_be(buf, val) do { \
-   (buf)[0] = ((val) >> 24) & 0xFF; \
-   (buf)[1] = ((val) >> 16) & 0xFF; \
-   (buf)[2] = ((val) >> 8) & 0xFF; \
-   (buf)[3] = (val) & 0xFF; \
-} while(0)
+#define read_u32_be(buf)                                                                               \
+    (((uint32_t) (buf)[0] << 24) | ((uint32_t) (buf)[1] << 16) | ((uint32_t) (buf)[2] << 8)            \
+     | (uint32_t) (buf)[3])
+#define read_u32_le(buf)                                                                               \
+    (unsigned int) (((buf)[1] << 24) + ((buf)[0] << 16) + ((buf)[3] << 8) + ((buf)[2]))
+#define write_u32_be(buf, val)                                                                         \
+    do {                                                                                               \
+        (buf)[0] = ((val) >> 24) & 0xFF;                                                               \
+        (buf)[1] = ((val) >> 16) & 0xFF;                                                               \
+        (buf)[2] = ((val) >> 8) & 0xFF;                                                                \
+        (buf)[3] = (val) & 0xFF;                                                                       \
+    } while (0)
 #define read_u16_be(buf) (((buf)[0] << 8) + ((buf)[1]))
-#define write_u16_be(buf, val) do { \
-   (buf)[0] = ((val) >> 8) & 0xFF; \
-   (buf)[1] = ((val)) & 0xFF; \
-} while(0)
+#define write_u16_be(buf, val)                                                                         \
+    do {                                                                                               \
+        (buf)[0] = ((val) >> 8) & 0xFF;                                                                \
+        (buf)[1] = ((val)) & 0xFF;                                                                     \
+    } while (0)
 
 // Windows compatibility
 #if defined(_MSC_VER) || defined(__MINGW32__)
-  #include <direct.h>
-  #define mkdir(DIR_, PERM_) _mkdir(DIR_)
-  #ifndef strcasecmp
-    #define strcasecmp(A, B) stricmp(A, B)
-  #endif
+#include <direct.h>
+#define mkdir(DIR_, PERM_) _mkdir(DIR_)
+#ifndef strcasecmp
+#define strcasecmp(A, B) stricmp(A, B)
+#endif
 #endif
 
 // typedefs
 
 #define MAX_DIR_FILES 128
-typedef struct
-{
-   char *files[MAX_DIR_FILES];
-   int count;
+typedef struct {
+    char *files[MAX_DIR_FILES];
+    int count;
 } dir_list;
 
-typedef enum
-{
-   ENCODING_RAW,
-   ENCODING_U8,
-   ENCODING_U16,
-   ENCODING_U32,
-   ENCODING_U64,
+typedef enum {
+    ENCODING_RAW,
+    ENCODING_U8,
+    ENCODING_U16,
+    ENCODING_U32,
+    ENCODING_U64,
 } write_encoding;
 
 // global verbosity setting
 extern int g_verbosity;
 
 #define ERROR(...) fprintf(stderr, __VA_ARGS__)
-#define INFO(...) if (g_verbosity) printf(__VA_ARGS__)
+#define INFO(...)                                                                                      \
+    if (g_verbosity)                                                                                   \
+    printf(__VA_ARGS__)
 
 // functions
 

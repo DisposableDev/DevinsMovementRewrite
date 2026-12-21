@@ -24,15 +24,6 @@
 #define DAB_SLEEP_CAPLESS_COUNT 10
 #define DAB_SLEEP_INPUT_LOCK_FRAMES 110
 
-enum DabState {
-    DAB_STATE_ENTER,
-    DAB_STATE_HOLD,
-    DAB_STATE_SETTLE,
-    DAB_STATE_RECOVER,
-    DAB_STATE_ANALOG,
-    DAB_STATE_ANALOG_SETTLE,
-};
-
 // L must precede Z by exactly one update for the initial dab.
 static struct {
     u8 shortcutFrames;
@@ -109,9 +100,9 @@ static s32 dab_can_start(struct MarioState *m) {
             return FALSE;
     }
     return m->floor != NULL && m->heldObj == NULL && m->riddenObj == NULL
-           && (m->health >= 0x300 || m->action == ACT_PANTING || m->action == ACT_DAB)
-           && m->health >= 0x100 && m->hurtCounter == 0 && m->quicksandDepth == 0.0f
-           && !SURFACE_IS_UNSAFE(m->floor->type) && !mario_floor_is_slippery(m)
+           && (m->health >= 3 || m->action == ACT_PANTING || m->action == ACT_DAB) && m->health > 0
+           && m->hurtCounter == 0 && m->quicksandDepth == 0.0f && !SURFACE_IS_UNSAFE(m->floor->type)
+           && !mario_floor_is_slippery(m)
            && !(m->input
                 & (INPUT_OFF_FLOOR | INPUT_ABOVE_SLIDE | INPUT_IN_POISON_GAS | INPUT_STOMPED
                    | INPUT_A_PRESSED | INPUT_B_PRESSED | INPUT_FIRST_PERSON | INPUT_SQUISHED));

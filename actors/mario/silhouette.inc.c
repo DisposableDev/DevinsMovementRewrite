@@ -7,57 +7,57 @@
 // clang-format off
 
 const Gfx mario_silhouette_geometry_1[] = {
-    gsSPBranchList(he_thicc_body_mario_butt_dl),
+    gsSPBranchList(new_brother_body_mario_butt_dl),
 };
 
 const Gfx mario_silhouette_geometry_2[] = {
-    gsSPBranchList(he_thicc_body_mario_left_thigh_dl),
+    gsSPBranchList(new_brother_body_mario_left_thigh_dl),
 };
 
 const Gfx mario_silhouette_geometry_3[] = {
-    gsSPBranchList(he_thicc_body_mario_low_poly_butt_dl),
+    gsSPBranchList(new_brother_body_mario_low_poly_butt_dl),
 };
 
 const Gfx mario_silhouette_geometry_4[] = {
-    gsSPBranchList(he_thicc_body_mario_low_poly_left_thigh_dl),
+    gsSPBranchList(new_brother_body_mario_low_poly_left_thigh_dl),
 };
 
 const Gfx mario_silhouette_geometry_5[] = {
-    gsSPBranchList(he_thicc_body_mario_low_poly_right_thigh_shared_dl),
+    gsSPBranchList(new_brother_body_mario_low_poly_right_thigh_shared_dl),
 };
 
 const Gfx mario_silhouette_geometry_6[] = {
-    gsSPDisplayList(he_thicc_body_mario_low_poly_yellow_button_dl),
-    gsSPDisplayList(he_thicc_body_mario_low_poly_pants_overalls_shared_dl),
-    gsSPBranchList(he_thicc_body_mario_low_poly_tshirt_shared_dl),
+    gsSPDisplayList(new_brother_body_mario_low_poly_yellow_button_dl),
+    gsSPDisplayList(new_brother_body_mario_low_poly_pants_overalls_shared_dl),
+    gsSPBranchList(new_brother_body_mario_low_poly_tshirt_shared_dl),
 };
 
 const Gfx mario_silhouette_geometry_7[] = {
-    gsSPBranchList(he_thicc_body_mario_medium_poly_butt_dl),
+    gsSPBranchList(new_brother_body_mario_medium_poly_butt_dl),
 };
 
 const Gfx mario_silhouette_geometry_8[] = {
-    gsSPBranchList(he_thicc_body_mario_medium_poly_left_thigh_dl),
+    gsSPBranchList(new_brother_body_mario_medium_poly_left_thigh_dl),
 };
 
 const Gfx mario_silhouette_geometry_9[] = {
-    gsSPBranchList(he_thicc_body_mario_medium_poly_right_thigh_shared_dl),
+    gsSPBranchList(new_brother_body_mario_medium_poly_right_thigh_shared_dl),
 };
 
 const Gfx mario_silhouette_geometry_10[] = {
-    gsSPDisplayList(he_thicc_body_mario_medium_poly_yellow_button_dl),
-    gsSPDisplayList(he_thicc_body_mario_medium_poly_pants_overalls_shared_dl),
-    gsSPBranchList(he_thicc_body_mario_medium_poly_tshirt_shared_dl),
+    gsSPDisplayList(new_brother_body_mario_medium_poly_yellow_button_dl),
+    gsSPDisplayList(new_brother_body_mario_medium_poly_pants_overalls_shared_dl),
+    gsSPBranchList(new_brother_body_mario_medium_poly_tshirt_shared_dl),
 };
 
 const Gfx mario_silhouette_geometry_11[] = {
-    gsSPBranchList(he_thicc_body_mario_right_thigh_shared_dl),
+    gsSPBranchList(new_brother_body_mario_right_thigh_shared_dl),
 };
 
 const Gfx mario_silhouette_geometry_12[] = {
-    gsSPDisplayList(he_thicc_body_mario_yellow_button_dl),
-    gsSPDisplayList(he_thicc_body_mario_pants_overalls_shared_dl),
-    gsSPBranchList(he_thicc_body_mario_tshirt_shared_dl),
+    gsSPDisplayList(new_brother_body_mario_yellow_button_dl),
+    gsSPDisplayList(new_brother_body_mario_pants_overalls_shared_dl),
+    gsSPBranchList(new_brother_body_mario_tshirt_shared_dl),
 };
 
 const Gfx mario_silhouette_geometry_13[] = {

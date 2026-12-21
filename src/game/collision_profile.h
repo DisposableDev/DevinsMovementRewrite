@@ -34,7 +34,9 @@ struct CollisionProfile {
     u32 frameCount;
     u32 nextFrame;
     u32 current[COLLISION_PROFILE_METRIC_COUNT];
+    // Sum of the retained frame window.
     u64 total[COLLISION_PROFILE_METRIC_COUNT];
+    // Maximum since activation or terrain change.
     u32 peak[COLLISION_PROFILE_METRIC_COUNT];
     u32 frames[COLLISION_PROFILE_FRAMES][COLLISION_PROFILE_METRIC_COUNT];
 };

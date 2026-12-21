@@ -13,47 +13,47 @@ typedef void *DynObjName;
 /// Macros for casting between types of names,
 /// as the name can be either a number or a string.
 /// @{
-#define DynNameAsStr(name) ((char *)(name))
-#define DynNameAsInt(name) ((u32)(uintptr_t)(name))
-#define AsDynName(unk)   ((DynObjName)(unk))
+#define DynNameAsStr(name) ((char *) (name))
+#define DynNameAsInt(name) ((u32) (uintptr_t) (name))
+#define AsDynName(unk) ((DynObjName) (unk))
 /// @}
 /// @}
 
 /// parameters types for `d_set_parm_ptr()`
 enum DParmPtr {
     PARM_PTR_OBJ_VTX = 1, ///< parameter is the index of a vertex to add to an `ObjFace`
-    PARM_PTR_CHAR    = 5  ///< parameter is a `char *`
+    PARM_PTR_CHAR = 5     ///< parameter is a `char *`
 };
 
 /// parameters for `d_set_parm_f()`
 enum DParmF {
-    PARM_F_ALPHA = 1,       ///< Set the alpha value for an `ObjShape` or `ObjVertex`
-    PARM_F_RANGE_MIN = 2,  ///< Set the left range for an `ObjGadget`
+    PARM_F_ALPHA = 1,     ///< Set the alpha value for an `ObjShape` or `ObjVertex`
+    PARM_F_RANGE_MIN = 2, ///< Set the left range for an `ObjGadget`
     PARM_F_RANGE_MAX = 3, ///< Set the right range for an `ObjGadget`
-    PARM_F_VARVAL = 6       ///< Set the float variable value union in an `ObjGadget`
+    PARM_F_VARVAL = 6     ///< Set the float variable value union in an `ObjGadget`
 };
 
 /// `d_makeobj()` object types
 enum DObjTypes {
-    D_CAR_DYNAMICS  = 0,
-    D_NET           = 1,
-    D_JOINT         = 2,
+    D_CAR_DYNAMICS = 0,
+    D_NET = 1,
+    D_JOINT = 2,
     D_ANOTHER_JOINT = 3,
-    D_CAMERA        = 4,
-    D_VERTEX        = 5,
-    D_FACE          = 6,
-    D_PLANE         = 7,
-    D_BONE          = 8,
-    D_MATERIAL      = 9,
-    D_SHAPE         = 10,
-    D_GADGET        = 11,
-    D_LABEL         = 12,
-    D_VIEW          = 13,
-    D_ANIMATOR      = 14,
-    D_DATA_GRP      = 15, ///< An `ObjGroup` that links to raw vertex or face data
-    D_PARTICLE      = 16,
-    D_LIGHT         = 17,
-    D_GROUP         = 18
+    D_CAMERA = 4,
+    D_VERTEX = 5,
+    D_FACE = 6,
+    D_PLANE = 7,
+    D_BONE = 8,
+    D_MATERIAL = 9,
+    D_SHAPE = 10,
+    D_GADGET = 11,
+    D_LABEL = 12,
+    D_VIEW = 13,
+    D_ANIMATOR = 14,
+    D_DATA_GRP = 15, ///< An `ObjGroup` that links to raw vertex or face data
+    D_PARTICLE = 16,
+    D_LIGHT = 17,
+    D_GROUP = 18
 };
 
 // functions
@@ -80,7 +80,7 @@ void d_set_world_pos(f32 x, f32 y, f32 z);
 void d_get_world_pos(struct GdVec3f *dst);
 void d_set_scale(f32 x, f32 y, f32 z);
 void d_add_valptr(DynObjName name, u32 vflags, enum ValPtrType type, size_t offset);
-void d_add_valproc(union ObjVarVal * (*)(union ObjVarVal *, union ObjVarVal));
+void d_add_valproc(union ObjVarVal *(*) (union ObjVarVal *, union ObjVarVal));
 void d_set_flags(s32 flags);
 void d_set_parm_f(enum DParmF param, f32 val);
 void d_set_parm_ptr(enum DParmPtr param, void *ptr);
@@ -88,7 +88,7 @@ void d_set_obj_draw_flag(enum ObjDrawingFlags flag);
 void d_set_type(s32 type);
 void d_set_colour_num(s32 colornum);
 void d_set_diffuse(f32 r, f32 g, f32 b);
-struct GdBoundingBox* d_get_bounding_box(void);
+struct GdBoundingBox *d_get_bounding_box(void);
 void d_get_matrix(Mat4f *dst);
 Mat4f *d_get_rot_mtx_ptr(void);
 void d_set_i_matrix(Mat4f *src);

@@ -65,11 +65,12 @@ s32 compact_explosion_bubble_spawn(struct Object *parent) {
     bubble->rateY = (s32) (random_float() * 2048.0f) + 0x800;
     bubble->timer = random_float() * 10.0f;
     bubble->velY = (s32) (random_float() * 4.0f) + 4;
-    bubble->pos[0] = parent->oPosX + random_float() * 100.0f - 50.0f;
-    bubble->pos[1] = parent->oPosY + random_float() * 100.0f - 50.0f;
-    bubble->pos[2] = parent->oPosZ + random_float() * 100.0f - 50.0f;
-    bubble->pos[0] += random_float() * 4.0f - 2.0f;
-    bubble->pos[2] += random_float() * 4.0f - 2.0f;
+    // Match ADD_RANDOM_FLOAT's addition order, including its intermediate rounding.
+    bubble->pos[0] = parent->oPosX - 50.0f + 100.0f * random_float();
+    bubble->pos[1] = parent->oPosY - 50.0f + 100.0f * random_float();
+    bubble->pos[2] = parent->oPosZ - 50.0f + 100.0f * random_float();
+    bubble->pos[0] = bubble->pos[0] - 2.0f + 4.0f * random_float();
+    bubble->pos[2] = bubble->pos[2] - 2.0f + 4.0f * random_float();
     sBubbleCount++;
     return TRUE;
 }
@@ -95,8 +96,8 @@ void compact_explosion_bubbles_update(void) {
             bubble->timer++;
             continue;
         }
-        bubble->pos[0] += random_float() * 4.0f - 2.0f;
-        bubble->pos[2] += random_float() * 4.0f - 2.0f;
+        bubble->pos[0] = bubble->pos[0] - 2.0f + 4.0f * random_float();
+        bubble->pos[2] = bubble->pos[2] - 2.0f + 4.0f * random_float();
         bubble->scaleX = sins(bubble->phaseX) * 0.5f + 2.0f;
         bubble->phaseX += bubble->rateX;
         bubble->scaleY = sins(bubble->phaseY) * 0.5f + 2.0f;

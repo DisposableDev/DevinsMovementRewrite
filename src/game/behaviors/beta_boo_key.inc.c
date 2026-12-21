@@ -52,8 +52,7 @@ void bhv_alpha_boo_key_loop(void) {
  */
 static void beta_boo_key_dropped_loop(void) {
     // Apply standard physics to the key
-    cur_obj_update_floor_and_walls();
-    cur_obj_move_standard(78);
+    cur_obj_update_floor_and_move_standard(78);
 
     // Slowly increase the Y offset to make the model aligned correctly.
     // This is spread out over 13 frames so that it's not noticable.
@@ -95,7 +94,8 @@ static void beta_boo_key_dropped_loop(void) {
             // One theory about this code is that there was a boo spawner, which
             // spawned "false" boos and one "true" boo with the key, and the player
             // was intended to find the one with the key to progress.
-            o->parentObj->oInteractStatus = TRUE; //! Note: Not a flag, treated as a TRUE/FALSE statement
+            o->parentObj->oInteractStatus =
+                TRUE; //! Note: Not a flag, treated as a TRUE/FALSE statement
 
             // Delete the object and spawn sparkles
             obj_mark_for_deletion(o);

@@ -6,6 +6,7 @@
 #include "area.h"
 #include "castle_lobby_finale.h"
 #include "engine/math_util.h"
+#include "engine/surface_query.h"
 #include "level_update.h"
 #include "levels/castle_inside/header.h"
 #include "levels/ending/header.h"
@@ -65,6 +66,21 @@ Gfx *geo_switch_castle_lobby_sunbeam(s32 callContext, struct GraphNode *node, UN
     return NULL;
 }
 
+Gfx *geo_switch_mirror_snow_panel(s32 callContext, struct GraphNode *node, UNUSED Mat4 mtx) {
+    if (callContext == GEO_CONTEXT_RENDER) {
+        ((struct GraphNodeSwitchCase *) node)->selectedCase = gCastleMirrorLost;
+    }
+    return NULL;
+}
+
+Gfx *geo_switch_clock_glass(s32 callContext, struct GraphNode *node, UNUSED Mat4 mtx) {
+    if (callContext == GEO_CONTEXT_RENDER) {
+        ((struct GraphNodeSwitchCase *) node)->selectedCase =
+            gCastleClock.broken && !gCastleClock.blocked;
+    }
+    return NULL;
+}
+
 Gfx *geo_switch_castle_lobby_rejection(s32 callContext, struct GraphNode *node, UNUSED Mat4 mtx) {
     if (callContext == GEO_CONTEXT_RENDER) {
         struct GraphNodeSwitchCase *switchCase = (struct GraphNodeSwitchCase *) node;
@@ -92,8 +108,41 @@ static s16 sFlyingCarpetRippleTimer = 0;
 
 s8 gFlyingCarpetState;
 
+// The carpet is exactly the six look-up warp triangles. Move only the loaded
+// surfaces, leaving the terrain data and the stairwell beneath the lobby intact.
+void castle_open_carpet_hole(void) {
+    for (s32 z = GET_CELL_COORD(461); z <= GET_CELL_COORD(973); z++) {
+        for (s32 x = GET_CELL_COORD(-1279); x <= GET_CELL_COORD(-767); x++) {
+            struct SurfaceQueryIterator floors =
+                surface_query_cell(x, z, SPATIAL_PARTITION_FLOORS, SURFACE_QUERY_STATIC);
+            struct Surface *floor;
+            while ((floor = surface_query_next(&floors)) != NULL) {
+                if (floor->type == SURFACE_LOOK_UP_WARP) {
+                    // Keep the original conservative upper bound for sorted queries.
+                    floor->lowerY = -360 - SURFACE_VERTICAL_BUFFER;
+                    floor->vertex1[1] = floor->vertex2[1] = floor->vertex3[1] = -360;
+                    floor->originOffset = 360.0f;
+                }
+            }
+        }
+    }
+    gStaticSurfaceGeneration++;
+    gCastleCarpetBroken = TRUE;
+}
+
+Gfx *geo_switch_castle_carpet(s32 callContext, struct GraphNode *node, UNUSED Mat4 mtx) {
+    if (callContext == GEO_CONTEXT_RENDER) {
+        ((struct GraphNodeSwitchCase *) node)->selectedCase = gCastleCarpetBroken;
+    }
+    return NULL;
+}
 
 #define NUM_STARS_REQUIRED_FOR_WING_CAP_LIGHT 10
+s32 castle_lobby_light_active(void) {
+    return !gCastleCarpetBroken && gHudDisplay.stars >= NUM_STARS_REQUIRED_FOR_WING_CAP_LIGHT
+           && !(save_file_get_flags() & SAVE_FLAG_HAVE_WING_CAP);
+}
+
 /**
  * Create a display list for the light in the castle lobby that shows the
  * player where to look to enter Tower of the Wing Cap.
@@ -103,8 +152,7 @@ Gfx *geo_exec_inside_castle_light(s32 callContext, struct GraphNode *node, UNUSE
     Gfx *displayList = NULL;
 
     if (callContext == GEO_CONTEXT_RENDER) {
-        s32 flags = save_file_get_flags();
-        if (gHudDisplay.stars >= NUM_STARS_REQUIRED_FOR_WING_CAP_LIGHT && !(flags & SAVE_FLAG_HAVE_WING_CAP)) {
+        if (castle_lobby_light_active()) {
             displayList = alloc_display_list(2 * sizeof(*displayList));
 
             if (displayList == NULL) {
@@ -128,7 +176,8 @@ Gfx *geo_exec_inside_castle_light(s32 callContext, struct GraphNode *node, UNUSE
 /**
  * Update static timer variables that control the flying carpets' ripple effect.
  */
-Gfx *geo_exec_flying_carpet_timer_update(s32 callContext, UNUSED struct GraphNode *node, UNUSED Mat4 mtx) {
+Gfx *geo_exec_flying_carpet_timer_update(s32 callContext, UNUSED struct GraphNode *node,
+                                         UNUSED Mat4 mtx) {
     if (callContext != GEO_CONTEXT_RENDER) {
         sFlyingCarpetRippleTimer = 0;
         sPrevAreaTimer = gAreaUpdateCounter - 1;
@@ -218,6 +267,9 @@ Gfx *geo_exec_cake_end_screen(s32 callContext, struct GraphNode *node, UNUSED Ma
 
     if (callContext == GEO_CONTEXT_RENDER) {
         displayList = alloc_display_list(3 * sizeof(*displayList));
+        if (displayList == NULL) {
+            return NULL;
+        }
         displayListHead = displayList;
 
         SET_GRAPH_NODE_LAYER(generatedNode->fnNode.node.flags, LAYER_OPAQUE);
@@ -228,17 +280,17 @@ Gfx *geo_exec_cake_end_screen(s32 callContext, struct GraphNode *node, UNUSED Ma
 #endif
 #if MULTILANG
 #ifdef EU_CUSTOM_CAKE_FIX
-    gSPDisplayList(displayListHead++, dl_cake_end_screen_eu_fix);
+        gSPDisplayList(displayListHead++, dl_cake_end_screen_eu_fix);
 #else
-    switch (eu_get_language()) {
+        switch (eu_get_language()) {
             case LANGUAGE_ENGLISH:
                 gSPDisplayList(displayListHead++, dl_cake_end_screen_eu_english);
                 break;
             case LANGUAGE_FRENCH:
-                gSPDisplayList(displayListHead++, dl_cake_end_screen_eu_french );
+                gSPDisplayList(displayListHead++, dl_cake_end_screen_eu_french);
                 break;
             case LANGUAGE_GERMAN:
-                gSPDisplayList(displayListHead++, dl_cake_end_screen_eu_german );
+                gSPDisplayList(displayListHead++, dl_cake_end_screen_eu_german);
                 break;
         }
 #endif

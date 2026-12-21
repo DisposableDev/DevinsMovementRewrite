@@ -39,7 +39,8 @@ struct SPTask *create_next_audio_frame_task(void) {
 
     gAudioFrameCount++;
     if (gAudioFrameCount % gAudioBufferParameters.presetUnk4 != 0) {
-        if ((gAudioFrameCount % gAudioBufferParameters.presetUnk4) + 1 == gAudioBufferParameters.presetUnk4) {
+        if ((gAudioFrameCount % gAudioBufferParameters.presetUnk4) + 1
+            == gAudioBufferParameters.presetUnk4) {
             return D_SH_80314FCC;
         }
         return NULL;
@@ -54,7 +55,7 @@ struct SPTask *create_next_audio_frame_task(void) {
 
     if (gAudioLoadLockSH < 0x10U) {
         if (gAiBufferLengths[index] != 0) {
-            audio_options_output_submit(index);
+            audio_options_output_prepare(index);
             osAiSetNextBuffer(gAiBuffers[index], gAiBufferLengths[index] * 4);
         }
     }
@@ -95,8 +96,11 @@ struct SPTask *create_next_audio_frame_task(void) {
     audio_options_output_begin(index);
     currAiBuffer = gAiBuffers[index];
 
-    gAiBufferLengths[index] = (s16) ((((gAudioBufferParameters.samplesPerFrameTarget - samplesRemainingInAI) +
-         EXTRA_BUFFERED_AI_SAMPLES_TARGET) & ~0xf) + SAMPLES_TO_OVERPRODUCE);
+    gAiBufferLengths[index] =
+        (s16) ((((gAudioBufferParameters.samplesPerFrameTarget - samplesRemainingInAI)
+                 + EXTRA_BUFFERED_AI_SAMPLES_TARGET)
+                & ~0xf)
+               + SAMPLES_TO_OVERPRODUCE);
     if (gAiBufferLengths[index] < gAudioBufferParameters.minAiBufferLength) {
         gAiBufferLengths[index] = gAudioBufferParameters.minAiBufferLength;
     }
@@ -167,6 +171,10 @@ void eu_process_audio_cmd(struct EuAudioCmd *cmd) {
             break;
 
         case 0x83:
+            if (cmd->u.s.arg1 == SEQ_PLAYER_LEVEL && cmd->u.s.arg2 == AUDIO_BBH_BACKGROUND_STOP
+                && !audio_should_stop_bbh_background_music()) {
+                break;
+            }
             if (gSequencePlayers[cmd->u.s.arg1].enabled) {
                 if (cmd->u2.as_s32 == 0) {
                     sequence_player_disable(&gSequencePlayers[cmd->u.s.arg1]);
@@ -180,7 +188,8 @@ void eu_process_audio_cmd(struct EuAudioCmd *cmd) {
             break;
 
         case 0xf0:
-            // gSoundMode = cmd->u2.as_s32; // Commenting this out, as the way to reset this has been removed.
+            // gSoundMode = cmd->u2.as_s32; // Commenting this out, as the way to reset this has been
+            // removed.
             break;
 
         case 0xf7:
@@ -303,7 +312,7 @@ void func_sh_802F64C8(void) {
         D_SH_8031503C = (D_SH_80350F18 - D_SH_80350F19 + 0x100) & 0xff;
     }
     mesg = ((D_SH_80350F19 & 0xff) << 8) | (D_SH_80350F18 & 0xff);
-    osSendMesg(D_SH_80350F68, (OSMesg)mesg, OS_MESG_NOBLOCK);
+    osSendMesg(D_SH_80350F68, (OSMesg) mesg, OS_MESG_NOBLOCK);
     D_SH_80350F19 = D_SH_80350F18;
 }
 
@@ -341,16 +350,13 @@ void func_802ad7ec(u32 arg0) {
         if (cmd->u.s.op == 0xf8) {
             D_SH_8031509C = 1;
             break;
-        }
-        else if ((cmd->u.s.op & 0xf0) == 0xf0) {
+        } else if ((cmd->u.s.op & 0xf0) == 0xf0) {
             eu_process_audio_cmd(cmd);
-        }
-        else if (cmd->u.s.arg1 < SEQUENCE_PLAYERS) {
+        } else if (cmd->u.s.arg1 < SEQUENCE_PLAYERS) {
             seqPlayer = &gSequencePlayers[cmd->u.s.arg1];
             if ((cmd->u.s.op & 0x80) != 0) {
                 eu_process_audio_cmd(cmd);
-            }
-            else if ((cmd->u.s.op & 0x40) != 0) {
+            } else if ((cmd->u.s.op & 0x40) != 0) {
                 switch (cmd->u.s.op) {
                     case 0x41:
                         if (seqPlayer->fadeVolumeScale != cmd->u2.as_f32) {
@@ -375,8 +381,7 @@ void func_802ad7ec(u32 arg0) {
                         seqPlayer->seqVariationEu[cmd->u.s.arg3] = cmd->u2.as_s8;
                         break;
                 }
-            }
-            else if (seqPlayer->enabled != FALSE && cmd->u.s.arg2 < 0x10) {
+            } else if (seqPlayer->enabled != FALSE && cmd->u.s.arg2 < 0x10) {
                 chan = seqPlayer->channels[cmd->u.s.arg2];
                 if (IS_SEQUENCE_CHANNEL_VALID(chan)) {
                     switch (cmd->u.s.op) {

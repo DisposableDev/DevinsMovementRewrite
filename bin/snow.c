@@ -65,7 +65,11 @@ ALIGNED8 const Texture snow_09006000[] = {
 
 // 0x09006800
 ALIGNED8 const Texture snow_09006800[] = {
-#include "textures/snow/ccm_textures.06800.rgba16.inc.c"
+#include "textures/snow/ccm_textures.06800.rgba16.lossless_ci8.inc.c"
+};
+
+ALIGNED8 const Texture snow_09006800_tlut[] = {
+#include "textures/snow/ccm_textures.06800.rgba16.lossless_ci8.pal"
 };
 
 // 0x09007000

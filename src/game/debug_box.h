@@ -17,9 +17,9 @@
 #define MAX_DEBUG_BOXES 512
 
 enum DebugBoxFlags {
-    DEBUG_SHAPE_BOX      = (1 << 0), // 0x01
+    DEBUG_SHAPE_BOX = (1 << 0),      // 0x01
     DEBUG_SHAPE_CYLINDER = (1 << 1), // 0x02
-    DEBUG_BOX_CLEAR      = (1 << 2), // 0x04
+    DEBUG_BOX_CLEAR = (1 << 2),      // 0x04
 };
 
 extern u8 hitboxView;

@@ -5,6 +5,7 @@
 
 #include "types.h"
 
+// A single shallow-water cough cycle; suppress voluntary input until it finishes.
 #define ACT_ARG_COUGHING_SHALLOW_WATER 1
 
 enum ActionStatesIdle { // act_idle, act_metal_water_standing

@@ -17,29 +17,30 @@ struct LllOctagonalMeshAction {
 // Path for big bullies platforms
 static struct LllOctagonalMeshAction gLllOctagonalMeshAction0[] = {
     // instruction                time  moveAngle  forwardVel
-    { LLL_OCTMESH_LINEAR_MOVE,      30,    0x4000,          0 }, // 90 degrees
-    { LLL_OCTMESH_CHANGE_DIR,      220,       900,         30 },
-    { LLL_OCTMESH_CHANGE_DIR,       30,         0,        -30 },
-    { LLL_OCTMESH_LINEAR_MOVE,      30,   -0x4000,          0 }, // 90 degrees
-    { LLL_OCTMESH_CHANGE_DIR,      220,       900,         30 },
-    { LLL_OCTMESH_CHANGE_DIR,       30,         0,        -30 },
-    { LLL_OCTMESH_RESET,             0,         0,          0 }
+    { LLL_OCTMESH_LINEAR_MOVE, 30, 0x4000, 0 }, // 90 degrees
+    { LLL_OCTMESH_CHANGE_DIR, 220, 900, 30 },
+    { LLL_OCTMESH_CHANGE_DIR, 30, 0, -30 },
+    { LLL_OCTMESH_LINEAR_MOVE, 30, -0x4000, 0 }, // 90 degrees
+    { LLL_OCTMESH_CHANGE_DIR, 220, 900, 30 },
+    { LLL_OCTMESH_CHANGE_DIR, 30, 0, -30 },
+    { LLL_OCTMESH_RESET, 0, 0, 0 }
 };
 
 // Path for rolling log
 static struct LllOctagonalMeshAction gLllOctagonalMeshAction1[] = {
     // instruction                time  moveAngle  forwardVel
-    { LLL_OCTMESH_WAIT_FOR_MARIO,    0,         0,          0 },
-    { LLL_OCTMESH_CHANGE_DIR,      475,       900,         30 },
-    { LLL_OCTMESH_CHANGE_DIR,       30,         0,        -30 },
-    { LLL_OCTMESH_LINEAR_MOVE,      30,    0x8000,          0 }, // 180 degrees
-    { LLL_OCTMESH_CHANGE_DIR,      475,       900,         30 },
-    { LLL_OCTMESH_CHANGE_DIR,       30,         0,        -30 },
-    { LLL_OCTMESH_RESET,             0,         0,          0 }
+    { LLL_OCTMESH_WAIT_FOR_MARIO, 0, 0, 0 },
+    { LLL_OCTMESH_CHANGE_DIR, 475, 900, 30 },
+    { LLL_OCTMESH_CHANGE_DIR, 30, 0, -30 },
+    { LLL_OCTMESH_LINEAR_MOVE, 30, 0x8000, 0 }, // 180 degrees
+    { LLL_OCTMESH_CHANGE_DIR, 475, 900, 30 },
+    { LLL_OCTMESH_CHANGE_DIR, 30, 0, -30 },
+    { LLL_OCTMESH_RESET, 0, 0, 0 }
 };
 
 // picked by oBehParams2ndByte
-static struct LllOctagonalMeshAction *gLllOctagonalMeshActionList[] = { gLllOctagonalMeshAction0, gLllOctagonalMeshAction1 };
+static struct LllOctagonalMeshAction *gLllOctagonalMeshActionList[] = { gLllOctagonalMeshAction0,
+                                                                        gLllOctagonalMeshAction1 };
 
 s32 lll_octagonal_mesh_move(struct LllOctagonalMeshAction *actionTable, s32 actionOffset) {
     struct LllOctagonalMeshAction *action = &(actionTable[actionOffset]);
@@ -63,7 +64,8 @@ s32 lll_octagonal_mesh_move(struct LllOctagonalMeshAction *actionTable, s32 acti
             break;
 
         case LLL_OCTMESH_CHANGE_DIR:
-            approach_f32_signed(&o->oForwardVel, action->moveAngle / 100.0f, action->forwardVel / 100.0f);
+            approach_f32_signed(&o->oForwardVel, action->moveAngle / 100.0f,
+                                action->forwardVel / 100.0f);
             if (o->oTimer > action->time) {
                 actionOffset++;
                 o->oTimer = 0;
@@ -79,7 +81,8 @@ s32 lll_octagonal_mesh_move(struct LllOctagonalMeshAction *actionTable, s32 acti
     return actionOffset;
 }
 
-s32 lll_octagonal_mesh_find_y_offset(s32 *standTimer, f32 *posOffset, s32 standTimerInc, s32 moveDownAmount) {
+s32 lll_octagonal_mesh_find_y_offset(s32 *standTimer, f32 *posOffset, s32 standTimerInc,
+                                     s32 moveDownAmount) {
     if (cur_obj_is_mario_on_platform()) {
         if (standTimer[0] < 0x4000) {
             standTimer[0] += standTimerInc;
@@ -103,14 +106,15 @@ void bhv_lll_moving_octagonal_mesh_platform_loop(void) {
         o->oLllOctMeshActionOffset = 0;
         o->oAction++;
     } else {
-        o->oLllOctMeshActionOffset =
-            lll_octagonal_mesh_move(gLllOctagonalMeshActionList[o->oBehParams2ndByte], o->oLllOctMeshActionOffset);
+        o->oLllOctMeshActionOffset = lll_octagonal_mesh_move(
+            gLllOctagonalMeshActionList[o->oBehParams2ndByte], o->oLllOctMeshActionOffset);
     }
 
     print_debug_top_down_objectinfo("number %d\n", o->oLllOctMeshActionOffset);
     cur_obj_move_using_fvel_and_gravity();
 
-    if (lll_octagonal_mesh_find_y_offset(&o->oLllOctMeshStandTimer, &o->oLllOctMeshYOffsetFromHome, 0x400, -80)) {
+    if (lll_octagonal_mesh_find_y_offset(&o->oLllOctMeshStandTimer, &o->oLllOctMeshYOffsetFromHome,
+                                         0x400, -80)) {
         o->oLllOctMeshWaveTimer += 0x800;
         o->oLllOctMeshWaveYOffset -= sins(o->oLllOctMeshWaveTimer) * 2;
     }

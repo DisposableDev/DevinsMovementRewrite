@@ -1,5 +1,6 @@
 #include <ultra64.h>
 #include <PR/os_internal_error.h>
+#include <PR/os_internal_reg.h>
 #include <PR/os_internal_thread.h>
 #include <PR/os_system.h>
 #include <stdarg.h>
@@ -44,18 +45,16 @@ static char *crashPageNames[] = {
 };
 
 static u8 sCrashScreenCharToGlyph[128] = {
-    -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1,
-    -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1,
-     0,  1,  2,  3,  4,  5,  6,  7,  8,  9, 10, 11, 12, 13, 14, 15,
-    16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31,
-    32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47,
-    48, 49, 50, 51, 52, 53, 54, 55, 56, 57, 58, 59, 60, 61, 62, 63,
-    64, 65, 66, 67, 68, 69, 70, 71, 72, 73, 74, 75, 76, 77, 78, 79,
-    80, 81, 82, 83, 84, 85, 86, 87, 88, 89, 90, 91, 92, 93, 94, 95,
+    -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1,
+    -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, 0,  1,  2,  3,  4,  5,  6,  7,  8,  9,  10, 11,
+    12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33,
+    34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47, 48, 49, 50, 51, 52, 53, 54, 55,
+    56, 57, 58, 59, 60, 61, 62, 63, 64, 65, 66, 67, 68, 69, 70, 71, 72, 73, 74, 75, 76, 77,
+    78, 79, 80, 81, 82, 83, 84, 85, 86, 87, 88, 89, 90, 91, 92, 93, 94, 95,
 };
 
 static u32 sCrashScreenFont[CRASH_SCREEN_GLYPH_HEIGHT * CRASH_SCREEN_FONT_ROWS * 2 + 1] = {
-    #include "textures/crash_custom/crash_screen_font.ia1.inc.c"
+#include "textures/crash_custom/crash_screen_font.ia1.inc.c"
 };
 
 static u8 crashPage = CRASH_SCREEN_PAGE_SIMPLE;
@@ -68,9 +67,30 @@ static u16 sCrashScreenPageButtons;
 static OSMesgQueue sCrashResetMesgQueue;
 static s32 sCrashResetRedirected;
 static OSMesg sCrashResetMesg;
+static u32 sBootRomBuildId[2];
+static s32 sCrashRomMismatch;
+
+static s32 crash_screen_read_rom_build_id(u32 buildId[2]) {
+    // The PI owner may be the faulted thread. Read only while the bus is idle.
+    u32 interrupts = __osDisableInt();
+    s32 idle = !(IO_READ(PI_STATUS_REG) & (PI_STATUS_DMA_BUSY | PI_STATUS_IO_BUSY | PI_STATUS_ERROR));
+    if (idle) {
+        buildId[0] = IO_READ(PI_DOM1_ADDR2 + 0x18);
+        buildId[1] = IO_READ(PI_DOM1_ADDR2 + 0x1C);
+    }
+    __osRestoreInt(interrupts);
+    return idle && (buildId[0] != 0 || buildId[1] != 0);
+}
+
+static s32 crash_screen_rom_changed(void) {
+    u32 current[2];
+    return (sBootRomBuildId[0] != 0 || sBootRomBuildId[1] != 0)
+           && crash_screen_read_rom_build_id(current)
+           && (current[0] != sBootRomBuildId[0] || current[1] != sBootRomBuildId[1]);
+}
 
 static u8 most_recent_framebuffer = 0;
-static u8 stale_framebuffers[2] = {0, 0};
+static u8 stale_framebuffers[FRAMEBUFFER_COUNT - 1];
 static u8 crash_screen_cfb_index = 0;
 
 static char crashScreenBuf[0x200];
@@ -121,7 +141,7 @@ static u32 sCrashScreenPrintLnHeight_Pixels = CRASH_SCREEN_GLYPH_HEIGHT;
 struct FaultInfo gCrashScreen;
 
 /**
- * Splits a path string by the containing folder and the name of the file itself.
+ * Shortens str in place to at most truncateLength bytes, keeping the suffix when "(...)" fits.
  */
 char *crash_screen_ellide_string(char *str, u32 truncateLength) {
     u32 length = strlen(str);
@@ -144,8 +164,9 @@ char *crash_screen_ellide_string(char *str, u32 truncateLength) {
 
 static void crash_screen_update_framebuffer_indices(void) {
     most_recent_framebuffer = sRenderedFramebuffer;
-    stale_framebuffers[0] = (sRenderedFramebuffer + 1) % 3;
-    stale_framebuffers[1] = (sRenderedFramebuffer + 2) % 3;
+    for (u8 index = 0; index < ARRAY_COUNT(stale_framebuffers); index++) {
+        stale_framebuffers[index] = (sRenderedFramebuffer + index + 1) % FRAMEBUFFER_COUNT;
+    }
 }
 
 static void set_text_color(u32 r, u32 g, u32 b) {
@@ -186,7 +207,8 @@ void crash_screen_darken_framebuffer(const f32 opacity) {
     }
 
     u32 r, g, b;
-    for (u16 *ptr = gCrashScreen.framebuffer; ptr < gCrashScreen.framebuffer + ARRAY_COUNT(gFramebuffers[0]); ptr++) {
+    for (u16 *ptr = gCrashScreen.framebuffer;
+         ptr < gCrashScreen.framebuffer + ARRAY_COUNT(gFramebuffers[0]); ptr++) {
         r = (((*ptr) >> R_SHIFT) & MASK_5BIT) * mult;
         g = (((*ptr) >> G_SHIFT) & MASK_5BIT) * mult;
         b = (((*ptr) >> B_SHIFT) & MASK_5BIT) * mult;
@@ -242,38 +264,11 @@ void crash_screen_draw_glyph(s32 x, s32 y, s32 glyph) {
     osWritebackDCacheAll();
 }
 
-typedef struct {
-    char *text;
-    size_t capacity;
-    size_t length;
-} CrashTextBuffer;
-
-static char *write_to_buf(char *buffer, const char *data, size_t size) {
-    CrashTextBuffer *output = (CrashTextBuffer *) buffer;
-    size_t available = output->capacity - 1 - output->length;
-    size_t count = MIN(size, available);
-
-    memcpy(output->text + output->length, data, count);
-    output->length += count;
-    return buffer;
-}
-
-static s32 crash_screen_format_text(char *text, size_t capacity, const char *fmt, va_list args) {
-    CrashTextBuffer output = { text, capacity, 0 };
-
-    if (capacity == 0) {
-        return 0;
-    }
-    _Printf(write_to_buf, (char *) &output, fmt, args);
-    text[output.length] = '\0';
-    return output.length;
-}
-
 void __n64Assert_format(const char *fmt, ...) {
     va_list args;
 
     va_start(args, fmt);
-    crash_screen_format_text(__n64Assert_MessageBuf, sizeof(__n64Assert_MessageBuf), fmt, args);
+    format_text_buffer(__n64Assert_MessageBuf, sizeof(__n64Assert_MessageBuf), fmt, args);
     va_end(args);
 }
 
@@ -311,7 +306,7 @@ static s32 crash_screen_print_wrapped_text(s32 x, s32 y, s32 xNewline, const cha
  * crash_screen_print, but automatically places a newline
  *  if text is xNewline units away from the right edge of the screen.
  *  Also respects newline characters in the evaluated string.
- * 
+ *
  * Returns the number of newlines that were in the string, or created.
  */
 int crash_screen_print_with_newlines(s32 x, s32 y, const s32 xNewline, const char *fmt, ...) {
@@ -321,7 +316,7 @@ int crash_screen_print_with_newlines(s32 x, s32 y, const s32 xNewline, const cha
     va_list args;
     va_start(args, fmt);
 
-    size = crash_screen_format_text(crashScreenBuf, sizeof(crashScreenBuf), fmt, args);
+    size = format_text_buffer(crashScreenBuf, sizeof(crashScreenBuf), fmt, args);
 
     numNewlines = crash_screen_print_wrapped_text(x, y, xNewline, crashScreenBuf, size);
 
@@ -338,7 +333,7 @@ void crash_screen_print(s32 x, s32 y, const char *fmt, ...) {
     va_list args;
     va_start(args, fmt);
 
-    size = crash_screen_format_text(crashScreenBuf, sizeof(crashScreenBuf), fmt, args);
+    size = format_text_buffer(crashScreenBuf, sizeof(crashScreenBuf), fmt, args);
 
     if (size > 0) {
         ptr = crashScreenBuf;
@@ -373,7 +368,7 @@ void crash_screen_println(const char *fmt, ...) {
     va_list args;
     va_start(args, fmt);
 
-    size = crash_screen_format_text(crashScreenBuf, sizeof(crashScreenBuf), fmt, args);
+    size = format_text_buffer(crashScreenBuf, sizeof(crashScreenBuf), fmt, args);
 
     if (size > 0) {
         ptr = crashScreenBuf;
@@ -417,7 +412,7 @@ void crash_screen_print_float_reg(s32 x, s32 y, s32 regNum, void *addr) {
     s32 exponent = ((bits & 0x7f800000U) >> 0x17) - 0x7F;
 
     if ((exponent >= -0x7E && exponent <= 0x7F) || bits == 0x0) {
-        crash_screen_print(x, y, "F%02d:%.3e",  regNum, *(f32 *) addr);
+        crash_screen_print(x, y, "F%02d:%.3e", regNum, *(f32 *) addr);
     } else {
         crash_screen_print(x, y, "F%02d:%08XD", regNum, *(u32 *) addr);
     }
@@ -494,7 +489,7 @@ void draw_crash_overview(OSThread *thread, s32 cause) {
             crash_screen_println("%s", get_stack_entry(i));
         }
     }
-#else // defined(DEBUG_EXPORT_SYMBOLS) && defined(DEBUG_FULL_STACK_TRACE)
+#else  // defined(DEBUG_EXPORT_SYMBOLS) && defined(DEBUG_FULL_STACK_TRACE)
     crash_screen_println("Address: 0x%08X", tc->pc);
 #endif // defined(DEBUG_EXPORT_SYMBOLS) && defined(DEBUG_FULL_STACK_TRACE)
 }
@@ -523,7 +518,7 @@ void draw_crash_context(OSThread *thread, s32 cause) {
     crash_screen_println("S3:%08XH   S4:%08XH   S5:%08XH", (u32) tc->s3, (u32) tc->s4, (u32) tc->s5);
     crash_screen_println("S6:%08XH   S7:%08XH   T8:%08XH", (u32) tc->s6, (u32) tc->s7, (u32) tc->t8);
     crash_screen_println("T9:%08XH   GP:%08XH   SP:%08XH", (u32) tc->t9, (u32) tc->gp, (u32) tc->sp);
-    crash_screen_println("S8:%08XH   RA:%08XH",            (u32) tc->s8, (u32) tc->ra);
+    crash_screen_println("S8:%08XH   RA:%08XH", (u32) tc->s8, (u32) tc->ra);
 #ifdef DEBUG_EXPORT_SYMBOLS
     fname = parse_map(symbolname_scratch, sizeof(symbolname_scratch), tc->ra, TRUE);
     crash_screen_println("RA at: %s", fname == NULL ? "Unknown" : fname);
@@ -532,26 +527,25 @@ void draw_crash_context(OSThread *thread, s32 cause) {
     crash_screen_print_fpcsr(tc->fpcsr);
 
     osWritebackDCacheAll();
-    crash_screen_print_float_reg(CRASH_SCREEN_LEFT_MARGIN +   0, 170,  0, &tc->fp0.f.f_even);
-    crash_screen_print_float_reg(CRASH_SCREEN_LEFT_MARGIN +  90, 170,  2, &tc->fp2.f.f_even);
-    crash_screen_print_float_reg(CRASH_SCREEN_LEFT_MARGIN + 180, 170,  4, &tc->fp4.f.f_even);
-    crash_screen_print_float_reg(CRASH_SCREEN_LEFT_MARGIN +   0, 180,  6, &tc->fp6.f.f_even);
-    crash_screen_print_float_reg(CRASH_SCREEN_LEFT_MARGIN +  90, 180,  8, &tc->fp8.f.f_even);
+    crash_screen_print_float_reg(CRASH_SCREEN_LEFT_MARGIN + 0, 170, 0, &tc->fp0.f.f_even);
+    crash_screen_print_float_reg(CRASH_SCREEN_LEFT_MARGIN + 90, 170, 2, &tc->fp2.f.f_even);
+    crash_screen_print_float_reg(CRASH_SCREEN_LEFT_MARGIN + 180, 170, 4, &tc->fp4.f.f_even);
+    crash_screen_print_float_reg(CRASH_SCREEN_LEFT_MARGIN + 0, 180, 6, &tc->fp6.f.f_even);
+    crash_screen_print_float_reg(CRASH_SCREEN_LEFT_MARGIN + 90, 180, 8, &tc->fp8.f.f_even);
     crash_screen_print_float_reg(CRASH_SCREEN_LEFT_MARGIN + 180, 180, 10, &tc->fp10.f.f_even);
-    crash_screen_print_float_reg(CRASH_SCREEN_LEFT_MARGIN +   0, 190, 12, &tc->fp12.f.f_even);
-    crash_screen_print_float_reg(CRASH_SCREEN_LEFT_MARGIN +  90, 190, 14, &tc->fp14.f.f_even);
+    crash_screen_print_float_reg(CRASH_SCREEN_LEFT_MARGIN + 0, 190, 12, &tc->fp12.f.f_even);
+    crash_screen_print_float_reg(CRASH_SCREEN_LEFT_MARGIN + 90, 190, 14, &tc->fp14.f.f_even);
     crash_screen_print_float_reg(CRASH_SCREEN_LEFT_MARGIN + 180, 190, 16, &tc->fp16.f.f_even);
-    crash_screen_print_float_reg(CRASH_SCREEN_LEFT_MARGIN +   0, 200, 18, &tc->fp18.f.f_even);
-    crash_screen_print_float_reg(CRASH_SCREEN_LEFT_MARGIN +  90, 200, 20, &tc->fp20.f.f_even);
+    crash_screen_print_float_reg(CRASH_SCREEN_LEFT_MARGIN + 0, 200, 18, &tc->fp18.f.f_even);
+    crash_screen_print_float_reg(CRASH_SCREEN_LEFT_MARGIN + 90, 200, 20, &tc->fp20.f.f_even);
     crash_screen_print_float_reg(CRASH_SCREEN_LEFT_MARGIN + 180, 200, 22, &tc->fp22.f.f_even);
-    crash_screen_print_float_reg(CRASH_SCREEN_LEFT_MARGIN +   0, 210, 24, &tc->fp24.f.f_even);
-    crash_screen_print_float_reg(CRASH_SCREEN_LEFT_MARGIN +  90, 210, 26, &tc->fp26.f.f_even);
+    crash_screen_print_float_reg(CRASH_SCREEN_LEFT_MARGIN + 0, 210, 24, &tc->fp24.f.f_even);
+    crash_screen_print_float_reg(CRASH_SCREEN_LEFT_MARGIN + 90, 210, 26, &tc->fp26.f.f_even);
     crash_screen_print_float_reg(CRASH_SCREEN_LEFT_MARGIN + 180, 210, 28, &tc->fp28.f.f_even);
-    crash_screen_print_float_reg(CRASH_SCREEN_LEFT_MARGIN +   0, 220, 30, &tc->fp30.f.f_even);
+    crash_screen_print_float_reg(CRASH_SCREEN_LEFT_MARGIN + 0, 220, 30, &tc->fp30.f.f_even);
 
     crash_screen_reset_println_height();
 }
-
 
 #ifdef PUPPYPRINT_DEBUG
 void draw_crash_log(void) {
@@ -574,7 +568,8 @@ void draw_stacktrace(OSThread *thread, UNUSED s32 cause) {
 
 #if defined(DEBUG_EXPORT_SYMBOLS) && defined(DEBUG_FULL_STACK_TRACE)
     // Current Func (EPC)
-    crash_screen_println("%08X (%s)", tc->pc, parse_map(symbolname_scratch, sizeof(symbolname_scratch), tc->pc, TRUE));
+    crash_screen_println("%08X (%s)", tc->pc,
+                         parse_map(symbolname_scratch, sizeof(symbolname_scratch), tc->pc, TRUE));
 
     // Previous Func (RA)
     u32 ra = tc->ra;
@@ -587,7 +582,7 @@ void draw_stacktrace(OSThread *thread, UNUSED s32 cause) {
     for (u32 i = 0; i < sCrashScreenStackTraceCount; i++) {
         crash_screen_println("%s", get_stack_entry(i));
     }
-#else // defined(DEBUG_EXPORT_SYMBOLS) && defined(DEBUG_FULL_STACK_TRACE)
+#else  // defined(DEBUG_EXPORT_SYMBOLS) && defined(DEBUG_FULL_STACK_TRACE)
     // simple stack trace
     u32 sp = tc->sp;
 
@@ -698,7 +693,6 @@ void draw_assert(OSThread *thread) {
     crash_screen_println("Assert Failed!");
     reset_text_color();
 
-
     if (__n64Assert_Filename != NULL) {
         set_text_color(241, 196, 15);
         crash_screen_println("File/Line:");
@@ -749,8 +743,8 @@ void draw_assert(OSThread *thread) {
                 crash_screen_println("%s", get_stack_entry(i));
             }
         }
-#else // defined(DEBUG_EXPORT_SYMBOLS) && defined(DEBUG_FULL_STACK_TRACE)
-        // Print address of last func (we know the current func is __n64Assert)
+#else  // defined(DEBUG_EXPORT_SYMBOLS) && defined(DEBUG_FULL_STACK_TRACE)
+       // Print address of last func (we know the current func is __n64Assert)
         u32 ret_addr = tc->ra;
         set_text_color(241, 196, 15);
         crash_screen_println("Called From:");
@@ -825,6 +819,22 @@ static s32 crash_screen_page_number(s32 page, s32 assertAvailable) {
     return page + 1 - !assertAvailable;
 }
 
+#if FRAMEBUFFER_COUNT == 2
+static s32 crash_screen_wait_for_draw_buffer(void) {
+    if (osViGetCurrentFramebuffer() == gCrashScreen.framebuffer
+        || osViGetNextFramebuffer() == gCrashScreen.framebuffer) {
+        // Present the preserved background until VI releases the single crash page buffer.
+        osViSwapBuffer(gFramebuffers[most_recent_framebuffer]);
+        while (osViGetCurrentFramebuffer() == gCrashScreen.framebuffer) {
+            if (!crash_screen_sleep(16)) {
+                return FALSE;
+            }
+        }
+    }
+    return TRUE;
+}
+#endif
+
 void draw_crash_screen(OSThread *thread) {
     __OSThreadContext *tc = &thread->context;
 
@@ -841,7 +851,9 @@ void draw_crash_screen(OSThread *thread) {
         cause = ARRAY_COUNT(gCauseDesc) - 1;
     }
 
-    crash_screen_change_page(assertAvailable);
+    if (!sCrashRomMismatch) {
+        crash_screen_change_page(assertAvailable);
+    }
 
     if (crashPage == CRASH_SCREEN_PAGE_DISASM) {
         u32 sNewProgramPosition = sProgramPosition;
@@ -866,33 +878,60 @@ void draw_crash_screen(OSThread *thread) {
         crash_screen_scroll_assert();
     }
     if (updateBuffer) {
-        memcpy(
-            gCrashScreen.framebuffer,
-            gFramebuffers[most_recent_framebuffer],
-            sizeof(gFramebuffers[most_recent_framebuffer])
-        );
+#if FRAMEBUFFER_COUNT == 2
+        if (!crash_screen_wait_for_draw_buffer()) {
+            return;
+        }
+#endif
+        memcpy(gCrashScreen.framebuffer, gFramebuffers[most_recent_framebuffer],
+               sizeof(gFramebuffers[most_recent_framebuffer]));
         osWritebackDCacheAll();
 
         crash_screen_set_print_top(CRASH_SCREEN_TOP_MARGIN);
-        crash_screen_println("Page:%02d/%02d %-16s L: Left   R: Right",
-                             crash_screen_page_number(crashPage, assertAvailable),
-                             CRASH_SCREEN_PAGE_COUNT - !assertAvailable, crashPageNames[crashPage]);
-        switch (crashPage) {
-            case CRASH_SCREEN_PAGE_SIMPLE:     draw_crash_overview(thread, cause); break;
-            case CRASH_SCREEN_PAGE_CONTEXT:    draw_crash_context(thread, cause); break;
-            case CRASH_SCREEN_PAGE_STACKTRACE: draw_stacktrace(thread, cause); break;
+        if (sCrashRomMismatch) {
+            set_text_color(241, 196, 15);
+            crash_screen_println("Savestate from a different build");
+            reset_text_color();
+            crash_screen_println("");
+            crash_screen_println("Restart the game and load");
+            crash_screen_println("your in-game save.");
+            crash_screen_println("");
+            crash_screen_println("Use the original ROM to load");
+            crash_screen_println("this savestate.");
+        } else {
+            crash_screen_println("Page:%02d/%02d %-16s L: Left   R: Right",
+                                 crash_screen_page_number(crashPage, assertAvailable),
+                                 CRASH_SCREEN_PAGE_COUNT - !assertAvailable, crashPageNames[crashPage]);
+            switch (crashPage) {
+                case CRASH_SCREEN_PAGE_SIMPLE:
+                    draw_crash_overview(thread, cause);
+                    break;
+                case CRASH_SCREEN_PAGE_CONTEXT:
+                    draw_crash_context(thread, cause);
+                    break;
+                case CRASH_SCREEN_PAGE_STACKTRACE:
+                    draw_stacktrace(thread, cause);
+                    break;
 #ifdef PUPPYPRINT_DEBUG
-            case CRASH_SCREEN_PAGE_LOG:        draw_crash_log(); break;
+                case CRASH_SCREEN_PAGE_LOG:
+                    draw_crash_log();
+                    break;
 #endif
-            case CRASH_SCREEN_PAGE_DISASM:     draw_disasm(thread); break;
-            case CRASH_SCREEN_PAGE_ASSERTS:    draw_assert(thread); break;
-            default: break;
+                case CRASH_SCREEN_PAGE_DISASM:
+                    draw_disasm(thread);
+                    break;
+                case CRASH_SCREEN_PAGE_ASSERTS:
+                    draw_assert(thread);
+                    break;
+                default:
+                    break;
+            }
         }
 
         osWritebackDCacheAll();
         osViBlack(FALSE);
         osViSwapBuffer(gCrashScreen.framebuffer);
-        crash_screen_cfb_index = (crash_screen_cfb_index + 1) % CRASH_SCREEN_NUM_CFBs;
+        crash_screen_cfb_index = (crash_screen_cfb_index + 1) % ARRAY_COUNT(stale_framebuffers);
         gCrashScreen.framebuffer = (RGBA16 *) gFramebuffers[stale_framebuffers[crash_screen_cfb_index]];
         updateBuffer = FALSE;
     }
@@ -957,7 +996,7 @@ void thread2_crash_screen(UNUSED void *arg) {
     OSThread *thread = NULL;
 
     osSetEventMesg(OS_EVENT_CPU_BREAK, &gCrashScreen.mesgQueue, (OSMesg) 1);
-    osSetEventMesg(OS_EVENT_FAULT,     &gCrashScreen.mesgQueue, (OSMesg) 2);
+    osSetEventMesg(OS_EVENT_FAULT, &gCrashScreen.mesgQueue, (OSMesg) 2);
     while (TRUE) {
         // Reset cleanup must continue even if a peripheral stopped delivering completions.
         if (crash_screen_reset_pending()) {
@@ -980,31 +1019,37 @@ void thread2_crash_screen(UNUSED void *arg) {
                     continue;
                 }
                 crash_screen_update_framebuffer_indices();
-                stop_sounds_in_continuous_banks();
-                stop_background_music(sBackgroundMusicQueue[0].seqId);
-                audio_signal_game_loop_tick();
-                if (!crash_screen_sleep(200)) {
-                    continue;
-                }
-                play_sound(SOUND_MARIO_WAAAOOOW, gGlobalSoundSource);
-                audio_signal_game_loop_tick();
-                if (!crash_screen_sleep(200)) {
-                    continue;
+                sCrashRomMismatch = crash_screen_rom_changed();
+                if (!sCrashRomMismatch) {
+                    stop_sounds_in_continuous_banks();
+                    stop_background_music(sBackgroundMusicQueue[0].seqId);
+                    audio_signal_game_loop_tick();
+                    if (!crash_screen_sleep(200)) {
+                        continue;
+                    }
+                    play_sound(SOUND_MARIO_WAAAOOOW, gGlobalSoundSource);
+                    audio_signal_game_loop_tick();
+                    if (!crash_screen_sleep(200)) {
+                        continue;
+                    }
+                    sCrashRomMismatch = crash_screen_rom_changed();
                 }
 
-                // Draw a dark overlay on the last rendered frame, so we don't have to draw rectangles again
+                // Draw a dark overlay on the last rendered frame, so we don't have to draw rectangles
+                // again
                 gCrashScreen.framebuffer = (RGBA16 *) gFramebuffers[most_recent_framebuffer];
                 crash_screen_darken_framebuffer((gEmulator & EMU_CONSOLE) ? 0.667f : 0.75f);
 
-                gCrashScreen.framebuffer = (RGBA16 *) gFramebuffers[stale_framebuffers[crash_screen_cfb_index]];
+                gCrashScreen.framebuffer =
+                    (RGBA16 *) gFramebuffers[stale_framebuffers[crash_screen_cfb_index]];
 
 #if defined(DEBUG_EXPORT_SYMBOLS) && defined(DEBUG_FULL_STACK_TRACE)
-                if (stackTraceGenerated == FALSE) {
+                if (!sCrashRomMismatch && stackTraceGenerated == FALSE) {
                     sCrashScreenStackTraceCount = generate_stack(thread);
                     stackTraceGenerated = TRUE;
                 }
 #endif // defined(DEBUG_EXPORT_SYMBOLS) && defined(DEBUG_FULL_STACK_TRACE)
-                // If an assert happened, go straight to that page
+       // If an assert happened, go straight to that page
                 if ((thread->context.cause & 0x7C) == EXC_SYSCALL) {
                     crashPage = CRASH_SCREEN_PAGE_ASSERTS;
                 }
@@ -1019,6 +1064,7 @@ void thread2_crash_screen(UNUSED void *arg) {
 }
 
 void crash_screen_init(void) {
+    crash_screen_read_rom_build_id(sBootRomBuildId);
     crash_screen_update_framebuffer_indices();
     gCrashScreen.framebuffer = (RGBA16 *) gFramebuffers[stale_framebuffers[crash_screen_cfb_index]];
     gCrashScreen.width = SCREEN_WIDTH;
@@ -1026,8 +1072,6 @@ void crash_screen_init(void) {
     osCreateMesgQueue(&gCrashScreen.mesgQueue, &gCrashScreen.mesg, 1);
     osCreateMesgQueue(&sCrashResetMesgQueue, &sCrashResetMesg, 1);
     osCreateThread(&gCrashScreen.thread, THREAD_2_CRASH_SCREEN, thread2_crash_screen, NULL,
-                   (u8 *) gCrashScreen.stack + sizeof(gCrashScreen.stack),
-                   OS_PRIORITY_APPMAX
-                  );
+                   (u8 *) gCrashScreen.stack + sizeof(gCrashScreen.stack), OS_PRIORITY_APPMAX);
     osStartThread(&gCrashScreen.thread);
 }

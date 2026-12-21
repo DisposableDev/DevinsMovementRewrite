@@ -44,6 +44,7 @@ static void racing_penguin_act_show_init_text(void) {
 
         o->oAction = RACING_PENGUIN_ACT_PREPARE_FOR_RACE;
         o->oVelY = 60.0f;
+        game_timing_runtime_penguin_race(TRUE);
     } else if (response == DIALOG_RESPONSE_NO) {
         o->oAction = RACING_PENGUIN_ACT_WAIT_FOR_MARIO;
         o->oRacingPenguinInitTextCooldown = 60;
@@ -84,7 +85,7 @@ static void racing_penguin_act_race(void) {
         obj_forward_vel_approach(targetSpeed, 0.4f);
 
         cur_obj_init_animation_with_sound(1);
-        cur_obj_rotate_yaw_toward(o->oPathedTargetYaw, (s32)(15.0f * o->oForwardVel));
+        cur_obj_rotate_yaw_toward(o->oPathedTargetYaw, (s32) (15.0f * o->oForwardVel));
 
         if (cur_obj_check_if_at_animation_end() && (o->oMoveFlags & OBJ_MOVE_MASK_ON_GROUND)) {
             try_spawn_particle_relative(0, 0, -100, 0, 4.0f, o, MODEL_SMOKE, bhvWhitePuffSmoke2,
@@ -124,11 +125,13 @@ static void racing_penguin_act_show_final_text(void) {
                     if (o->oRacingPenguinMarioCheated) {
                         o->oRacingPenguinFinalTextbox = DIALOG_132;
                         o->oRacingPenguinMarioWon = FALSE;
+                        game_timing_runtime_penguin_race(FALSE);
                     } else {
                         o->oRacingPenguinFinalTextbox = DIALOG_056;
                     }
                 } else {
                     o->oRacingPenguinFinalTextbox = DIALOG_037;
+                    game_timing_runtime_penguin_race(FALSE);
                 }
             }
         } else {
@@ -139,9 +142,8 @@ static void racing_penguin_act_show_final_text(void) {
             o->oForwardVel = 4.0f;
         }
     } else if (o->oRacingPenguinFinalTextbox > 0) {
-        s32 textResult;
-        if ((textResult = cur_obj_update_dialog_with_cutscene(MARIO_DIALOG_LOOK_UP, 
-            DIALOG_FLAG_TURN_TO_MARIO, CUTSCENE_DIALOG, o->oRacingPenguinFinalTextbox))) {
+        if (cur_obj_update_dialog_with_cutscene(MARIO_DIALOG_LOOK_UP, DIALOG_FLAG_TURN_TO_MARIO,
+                                                CUTSCENE_DIALOG, o->oRacingPenguinFinalTextbox)) {
             o->oRacingPenguinFinalTextbox = -1;
             o->oTimer = 0;
         }

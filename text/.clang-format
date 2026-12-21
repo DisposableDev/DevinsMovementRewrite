@@ -1,0 +1,4 @@
+BasedOnStyle: InheritParentConfig
+# textconv recognizes multi-character glyphs within each quoted literal.
+BreakStringLiterals: false
+StatementMacros: [DEFINE_DIALOG, DEFINE_SIMPLEFLIPS_SIGN_DIALOG]

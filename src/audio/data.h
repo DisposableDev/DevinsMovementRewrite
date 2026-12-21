@@ -22,14 +22,25 @@
 #endif
 
 #ifdef EXPAND_AUDIO_HEAP
-// Vanilla US/JP uses 7; Vanilla EU opts for 10 here effectively, though that one gets generated at runtime and doesn't use this value.
-// Total memory usage is calculated by 24*(2^VOL_RAMPING_EXPONENT) bytes. This is not technically on the heap, but it's memory nonetheless.
+// Vanilla US/JP uses 7; Vanilla EU opts for 10 here effectively, though that one gets generated at
+// runtime and doesn't use this value. Total memory usage is calculated by 24*(2^VOL_RAMPING_EXPONENT)
+// bytes. This is not technically on the heap, but it's memory nonetheless.
 #define VOL_RAMPING_EXPONENT 9
 
+#if defined(VERSION_US)
+#define SHARE_PERSISTENT_AUDIO_POOL
+// The two persistent settings contribute to a single 48 KiB pool.
+#define PERSISTENT_SEQ_MEM 0x4000
+#define PERSISTENT_BANK_MEM 0x8000
+// Each temporary pool holds the two largest shipped assets of its type.
+#define TEMPORARY_SEQ_MEM 0x70A0
+#define TEMPORARY_BANK_MEM 0x5030
+#else
 #define PERSISTENT_SEQ_MEM 0x8200
 #define PERSISTENT_BANK_MEM 0xDC00
 #define TEMPORARY_SEQ_MEM 0xE800
 #define TEMPORARY_BANK_MEM 0x5500
+#endif
 #define MAX_NUM_SOUNDBANKS 0x100
 #define EXT_AUDIO_INIT_POOL_SIZE 0x2000
 #else
@@ -110,7 +121,7 @@ extern f32 gVolRampingRhs128[1 << VOL_RAMPING_EXPONENT];
 
 // non-constant .data
 extern s16 gTatumsPerBeat;
-extern s32 gAudioHeapSize; // AUDIO_HEAP_SIZE
+extern s32 gAudioHeapSize;     // AUDIO_HEAP_SIZE
 extern s32 gAudioInitPoolSize; // AUDIO_INIT_POOL_SIZE
 extern volatile s32 gAudioLoadLock;
 
@@ -150,27 +161,29 @@ extern s16 gAiBufferLengths[NUMAIBUFFERS];
 
 extern u32 gAudioRandom;
 
+#ifdef VERSION_US
+#define SHORT_SAMPLE_DMA_SLOTS_PER_NOTE 2
+#else
+#define SHORT_SAMPLE_DMA_SLOTS_PER_NOTE 3
+#endif
+
 #if defined(VERSION_US) || defined(VERSION_JP)
-#define NOTES_BUFFER_SIZE \
-( \
-    MAX_SIMULTANEOUS_NOTES * ((4 /* updatesPerFrame */ * 20 * 2 * sizeof(u64)) \
-    + ALIGN16(sizeof(struct Note)) \
-    + (DMA_BUF_SIZE_0 * 3) \
-    + DMA_BUF_SIZE_1 \
-    + ALIGN16(sizeof(struct NoteSynthesisBuffers))) \
-    + (320 * 2 * sizeof(u64)) /* gMaxAudioCmds */ \
-)
+#define NOTES_BUFFER_SIZE                                                                              \
+    (MAX_SIMULTANEOUS_NOTES                                                                            \
+         * ((4 /* updatesPerFrame */ * 20 * 2 * sizeof(u64)) + ALIGN16(sizeof(struct Note))            \
+            + (DMA_BUF_SIZE_0 * SHORT_SAMPLE_DMA_SLOTS_PER_NOTE) + DMA_BUF_SIZE_1                      \
+            + ALIGN16(sizeof(struct NoteSynthesisBuffers)))                                            \
+     + (320 * 2 * sizeof(u64)) /* gMaxAudioCmds */                                                     \
+    )
 #else // Probably SH incompatible but that's an entirely different headache to save at this point tbh
-#define NOTES_BUFFER_SIZE \
-( \
-    MAX_SIMULTANEOUS_NOTES * ((4 /* updatesPerFrame */ * 0x10 * 2 * sizeof(u64)) \
-    + ALIGN16(sizeof(struct Note)) \
-    + (DMA_BUF_SIZE_0 * 3 * 1 /* presetUnk4 */) \
-    + (DMA_BUF_SIZE_1) \
-    + ALIGN16(sizeof(struct NoteSynthesisBuffers)) \
-    + ALIGN16(4 /* updatesPerFrame */ * sizeof(struct NoteSubEu))) \
-    + ((0x300 + (4 /* numReverbs */ * 0x20)) * 2 * sizeof(u64)) /* gMaxAudioCmds */ \
-)
+#define NOTES_BUFFER_SIZE                                                                              \
+    (MAX_SIMULTANEOUS_NOTES                                                                            \
+         * ((4 /* updatesPerFrame */ * 0x10 * 2 * sizeof(u64)) + ALIGN16(sizeof(struct Note))          \
+            + (DMA_BUF_SIZE_0 * 3 * 1 /* presetUnk4 */) + (DMA_BUF_SIZE_1)                             \
+            + ALIGN16(sizeof(struct NoteSynthesisBuffers))                                             \
+            + ALIGN16(4 /* updatesPerFrame */ * sizeof(struct NoteSubEu)))                             \
+     + ((0x300 + (4 /* numReverbs */ * 0x20)) * 2 * sizeof(u64)) /* gMaxAudioCmds */                   \
+    )
 #endif
 
 #ifdef VERSION_SH
@@ -204,7 +217,9 @@ extern OSMesgQueue *D_SH_80350FA8;
 #define AUDIO_INIT_POOL_SIZE (0x2400 + (MAX_NUM_SOUNDBANKS * sizeof(s32)) + EXT_AUDIO_INIT_POOL_SIZE)
 #endif
 
-#define AUDIO_HEAP_SIZE (SEQ_BANK_MEM + AUDIO_INIT_POOL_SIZE + NOTES_BUFFER_SIZE + BETTER_REVERB_SIZE + REVERB_WINDOW_HEAP_SIZE)
+#define AUDIO_HEAP_SIZE                                                                                \
+    (SEQ_BANK_MEM + AUDIO_INIT_POOL_SIZE + NOTES_BUFFER_SIZE + BETTER_REVERB_SIZE                      \
+     + REVERB_WINDOW_HEAP_SIZE)
 
 #ifdef VERSION_SH
 extern u32 D_SH_80315EF0;

@@ -5,17 +5,29 @@
 
 // 0x09000000
 ALIGNED8 const Texture fire_09000000[] = {
-#include "textures/fire/lll_textures.00000.rgba16.inc.c"
+#include "textures/fire/lll_textures.00000.rgba16.lossless_ci8.inc.c"
+};
+
+ALIGNED8 const Texture fire_09000000_tlut[] = {
+#include "textures/fire/lll_textures.00000.rgba16.lossless_ci8.pal"
 };
 
 // 0x09000800
 ALIGNED8 const Texture fire_09000800[] = {
-#include "textures/fire/lll_textures.00800.rgba16.inc.c"
+#include "textures/fire/lll_textures.00800.rgba16.lossless_ci8.inc.c"
+};
+
+ALIGNED8 const Texture fire_09000800_tlut[] = {
+#include "textures/fire/lll_textures.00800.rgba16.lossless_ci8.pal"
 };
 
 // 0x09001000
 ALIGNED8 const Texture fire_09001000[] = {
-#include "textures/fire/lll_textures.01000.rgba16.inc.c"
+#include "textures/fire/lll_textures.01000.rgba16.lossless_ci8.inc.c"
+};
+
+ALIGNED8 const Texture fire_09001000_tlut[] = {
+#include "textures/fire/lll_textures.01000.rgba16.lossless_ci8.pal"
 };
 
 // 0x09001800
@@ -25,7 +37,11 @@ ALIGNED8 const Texture fire_09001800[] = {
 
 // 0x09002000
 ALIGNED8 const Texture fire_09002000[] = {
-#include "textures/fire/lll_textures.02000.rgba16.inc.c"
+#include "textures/fire/lll_textures.02000.rgba16.lossless_ci8.inc.c"
+};
+
+ALIGNED8 const Texture fire_09002000_tlut[] = {
+#include "textures/fire/lll_textures.02000.rgba16.lossless_ci8.pal"
 };
 
 // 0x09002800
@@ -35,7 +51,11 @@ ALIGNED8 const Texture fire_09002800[] = {
 
 // 0x09003000
 ALIGNED8 const Texture fire_09003000[] = {
-#include "textures/fire/lll_textures.03000.rgba16.inc.c"
+#include "textures/fire/lll_textures.03000.rgba16.lossless_ci8.inc.c"
+};
+
+ALIGNED8 const Texture fire_09003000_tlut[] = {
+#include "textures/fire/lll_textures.03000.rgba16.lossless_ci8.pal"
 };
 
 // 0x09003800
@@ -55,7 +75,11 @@ ALIGNED8 const Texture fire_09004800[] = {
 
 // 0x09005000
 ALIGNED8 const Texture fire_09005000[] = {
-#include "textures/fire/lll_textures.05000.rgba16.inc.c"
+#include "textures/fire/lll_textures.05000.rgba16.lossless_ci8.inc.c"
+};
+
+ALIGNED8 const Texture fire_09005000_tlut[] = {
+#include "textures/fire/lll_textures.05000.rgba16.lossless_ci8.pal"
 };
 
 // 0x09005800
@@ -110,7 +134,11 @@ ALIGNED8 const Texture fire_0900A000[] = {
 
 // 0x0900A800
 ALIGNED8 const Texture fire_0900A800[] = {
-#include "textures/fire/lll_textures.0A800.rgba16.inc.c"
+#include "textures/fire/lll_textures.0A800.rgba16.lossless_ci8.inc.c"
+};
+
+ALIGNED8 const Texture fire_0900A800_tlut[] = {
+#include "textures/fire/lll_textures.0A800.rgba16.lossless_ci8.pal"
 };
 
 // 0x0900B000
@@ -120,5 +148,9 @@ ALIGNED8 const Texture fire_0900B000[] = {
 
 // 0x0900B800
 ALIGNED8 const Texture fire_0900B800[] = {
-#include "textures/fire/lll_textures.0B800.rgba16.inc.c"
+#include "textures/fire/lll_textures.0B800.rgba16.lossless_ci8.inc.c"
+};
+
+ALIGNED8 const Texture fire_0900B800_tlut[] = {
+#include "textures/fire/lll_textures.0B800.rgba16.lossless_ci8.pal"
 };

@@ -22,8 +22,9 @@
 
 /**
  * The size of the master display list (gDisplayListHead). 6400 is vanilla.
+ * Pause blending allocates after the input overlay has emitted its commands.
  */
-#define GFX_POOL_SIZE 10000
+#define GFX_POOL_SIZE 5000
 
 /**
  * Causes the global light direction to be in world space,
@@ -49,16 +50,20 @@
 #define WIDE
 
 /**
- * Skybox size modifier, changing this will add support for larger skybox images. NOTE: Vanilla skyboxes may break if you change this option. Be sure to rescale them accordingly.
- * Whenever you change this, make sure to run "make -C tools clean" to rebuild the skybox tool (alternatively go into skyconv.c and change the file in any way (like adding/deleting a space) to specifically rebuild that tool).
- * When increasing this, you should probably also increase the GFX pool size (the GFX_POOL_SIZE define above).
+ * Skybox size modifier, changing this will add support for larger skybox images. NOTE: Vanilla skyboxes
+ * may break if you change this option. Be sure to rescale them accordingly. Whenever you change this,
+ * make sure to run "make -C tools clean" to rebuild the skybox tool (alternatively go into skyconv.c
+ * and change the file in any way (like adding/deleting a space) to specifically rebuild that tool).
+ * When increasing this, you should probably also increase the GFX pool size (the GFX_POOL_SIZE define
+ * above).
  */
 #define SKYBOX_SIZE 1
 
 /**
  * When this option is enabled, LODs will ONLY work on console.
  * When this option is disabled, LODs will work regardless of whether console or emulator is used.
- * Regardless of whether this setting is enabled or not, you can use gEmulator to wrap your own code in a console check.
+ * Regardless of whether this setting is enabled or not, you can use gEmulator to wrap your own code in
+ * a console check.
  */
 #define AUTO_LOD
 // Select the existing far polished-door mesh earlier when its footprint is small.
@@ -80,7 +85,8 @@
 // #define DISABLE_AA
 
 /**
- * Makes the coins ia8 64x64 instead of ia16 32x32. Uses new ia8 textures so that vanilla coins look better.
+ * Makes the coins ia8 64x64 instead of ia16 32x32. Uses new ia8 textures so that vanilla coins look
+ * better.
  */
 #define IA8_COINS
 
@@ -90,9 +96,9 @@
 #define IA8_30FPS_COINS
 
 /**
- * Use .rej microcode for certain objects (experimental - only should be used when F3DEX_GBI_2 is defined).
- * For advanced users only. Does not work perfectly out the box, best used when exported actor models are
- * using 64 vertex sizes, offered by Fast64 in the microcode menu.
+ * Use .rej microcode for certain objects (experimental - only should be used when F3DEX_GBI_2 is
+ * defined). For advanced users only. Does not work perfectly out the box, best used when exported actor
+ * models are using 64 vertex sizes, offered by Fast64 in the microcode menu.
  */
 // #define OBJECTS_REJ
 
@@ -138,18 +144,21 @@
 
 /**
  * Uses the star object's model in the star dance cutscene.
- * This has a side effect of making the star dance star also transparent when Mario collects a transparent star.
+ * This has a side effect of making the star dance star also transparent when Mario collects a
+ * transparent star.
  */
 // #define STAR_DANCE_USES_STARS_MODEL
 
 /**
- * Disables all object shadows. You'll probably only want this either as a last resort for performance or if you're making a super stylized hack.
+ * Disables all object shadows. You'll probably only want this either as a last resort for performance
+ * or if you're making a super stylized hack.
  */
 // #define DISABLE_SHADOWS
 
 /**
- * Uses old shadow IDs for Fast64 compatibility. This is a temporary fix until Fast64 is updated to use the enum defines.
- * NOTE: When this is enabled, The 49th hardcoded rectangle shadow will act as a regular circular shadow, due to Mario's shadow ID being 99 in vanilla.
+ * Uses old shadow IDs for Fast64 compatibility. This is a temporary fix until Fast64 is updated to use
+ * the enum defines. NOTE: When this is enabled, The 49th hardcoded rectangle shadow will act as a
+ * regular circular shadow, due to Mario's shadow ID being 99 in vanilla.
  */
 #define LEGACY_SHADOW_IDS
 
@@ -182,7 +191,8 @@
 
 /**
  * Uses frustratio of 2 instead of 1.
- * Can improve performance in some circumstances, though it can also cause large tris to warp if cut off from the camera.
- * Only use this if you can test the difference of your hack with and without this change on console.
+ * Can improve performance in some circumstances, though it can also cause large tris to warp if cut off
+ * from the camera. Only use this if you can test the difference of your hack with and without this
+ * change on console.
  */
 // #define USE_FRUSTRATIO2

@@ -18,12 +18,12 @@ void jumping_box_act_0(void) {
             o->oSubAction++;
         }
         if (o->oTimer > o->oJumpingBoxUnusedTimerMin) {
-            o->oVelY = random_float() * 5.0f + 15.0f;
+            o->oVelY = rng_float(RNG_GAMEPLAY) * 5.0f + 15.0f;
             o->oSubAction++;
         }
     } else if (o->oMoveFlags & OBJ_MOVE_ON_GROUND) {
         o->oSubAction = 0;
-        o->oJumpingBoxRandomTimer = random_float() * 60.0f + 30.0f;
+        o->oJumpingBoxRandomTimer = 30 + rng_bounded(RNG_GAMEPLAY, 60);
     }
 }
 
@@ -34,16 +34,12 @@ void jumping_box_act_1(void) {
     }
 }
 
-ObjActionFunc sJumpingBoxActions[] = {
-    jumping_box_act_0,
-    jumping_box_act_1
-};
+ObjActionFunc sJumpingBoxActions[] = { jumping_box_act_0, jumping_box_act_1 };
 
 void jumping_box_free_update(void) {
     cur_obj_scale(0.5f);
     obj_set_hitbox(o, &sJumpingBoxHitbox);
-    cur_obj_update_floor_and_walls();
-    cur_obj_move_standard(78);
+    cur_obj_update_floor_and_move_standard(78);
     cur_obj_call_action_function(sJumpingBoxActions);
 }
 

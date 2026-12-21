@@ -98,18 +98,6 @@ static s32 find_water_surface_edge(Vec3f start, Vec3f end, struct Surface *surfa
                                    struct Surface *contact) {
     f32 height;
     f32 entry = -1.0f, exit = 1.0f;
-    if (MIN(start[1], end[1]) > surface->upperY || MAX(start[1], end[1]) + 160.0f < surface->lowerY) {
-        return FALSE;
-    }
-    // The cell lists can contain large faces far from this short swim segment.
-    // Reject their bounds before the edge divisions and normal calculation.
-    for (s32 axis = 0; axis <= 2; axis += 2) {
-        s16 minimum = MIN(surface->vertex1[axis], MIN(surface->vertex2[axis], surface->vertex3[axis]));
-        s16 maximum = MAX(surface->vertex1[axis], MAX(surface->vertex2[axis], surface->vertex3[axis]));
-        if (MIN(start[axis], end[axis]) > maximum || MAX(start[axis], end[axis]) < minimum) {
-            return FALSE;
-        }
-    }
     Vec3f normal = { 0.0f, 0.0f, 0.0f };
     Vec3s *vertices[3] = { &surface->vertex1, &surface->vertex2, &surface->vertex3 };
     for (s32 i = 0; i < 3; i++) {
@@ -146,9 +134,9 @@ static s32 find_water_surface_edge(Vec3f start, Vec3f end, struct Surface *surfa
              - ((x - surface->vertex1[0]) * surface->normal.x
                 + (z - surface->vertex1[2]) * surface->normal.z)
                    / surface->normal.y;
-    // A body below the edge can pass underneath. In particular, neighboring
-    // triangles on the same underside must not turn their seam into a wall.
-    if (y > height || y + 160.0f <= height + WATER_COLLISION_SKIN) {
+    // An edge blocks only when it intersects the body's vertical span.
+    // Keep the clearance skin at both ends so a shared plane is not an edge wall.
+    if (y >= height - WATER_COLLISION_SKIN || y + 160.0f <= height + WATER_COLLISION_SKIN) {
         return FALSE;
     }
     vec3f_normalize(normal);
@@ -199,6 +187,11 @@ static struct Surface *find_water_crossed_surface(struct MarioState *m, Vec3f st
             *result = results[i];
         }
     }
+    // The edge solver requires an X/Z crossing. A vertical segment can only
+    // acquire a new contact through the three directional rays above.
+    if (start[0] == nextPos[0] && start[2] == nextPos[2]) {
+        return nearest;
+    }
     // Sweep the body through the cells touched by this segment. Checking all
     // candidates handles adjacent faces hidden by the nearest vertical query.
     // Two clear endpoints do not rule out a finite face between feet and head.
@@ -231,6 +224,25 @@ static struct Surface *find_water_crossed_surface(struct MarioState *m, Vec3f st
 #if COLLISION_PROFILING
                             COLLISION_PROFILE_COUNT(COLLISION_PROFILE_WATER_EDGE_NODES);
 #endif
+                            // Floor lists descend by upperY in every storage format.
+                            // Once the body is wholly above that bound, stop the floor scan.
+                            if (minimum[1] > surface->upperY) {
+                                if (partition == SPATIAL_PARTITION_FLOORS) {
+                                    break;
+                                }
+                                continue;
+                            }
+                            if (maximum[1] < surface->lowerY
+                                || minimum[0] > MAX(surface->vertex1[0],
+                                                    MAX(surface->vertex2[0], surface->vertex3[0]))
+                                || maximum[0] < MIN(surface->vertex1[0],
+                                                    MIN(surface->vertex2[0], surface->vertex3[0]))
+                                || minimum[2] > MAX(surface->vertex1[2],
+                                                    MAX(surface->vertex2[2], surface->vertex3[2]))
+                                || maximum[2] < MIN(surface->vertex1[2],
+                                                    MIN(surface->vertex2[2], surface->vertex3[2]))) {
+                                continue;
+                            }
                             if (surface->type == SURFACE_CAMERA_BOUNDARY
                                 || (partition == SPATIAL_PARTITION_FLOORS
                                     && surface->type == SURFACE_INTANGIBLE)
@@ -293,7 +305,8 @@ static void remember_water_contact(struct WaterContactState *contacts, struct Su
 // Reuse only contacts still touching the body and covering the whole projected
 // segment. Finite edges and outward input take the ordinary sweep again.
 static s32 reuse_water_contacts(struct WaterContactState *contacts, Vec3f position, Vec3f remaining,
-                                Vec3f velocity, Vec3f normals[], u32 *result, Vec3f floorNormal) {
+                                Vec3f velocity, Vec3f normals[], u32 *result, Vec3f floorNormal,
+                                Vec3f stroke) {
     if (contacts == NULL) {
         return 0;
     }
@@ -337,6 +350,9 @@ static s32 reuse_water_contacts(struct WaterContactState *contacts, Vec3f positi
         if (velocity != NULL) {
             project_water_contact_velocity(velocity, contacts->surfaces[i], normals, i);
         }
+        if (stroke != NULL) {
+            project_water_contact_velocity(stroke, contacts->surfaces[i], normals, i);
+        }
         *result = merge_water_step_result(*result, contacts->results[i]);
         if (floorNormal != NULL && floorNormal[1] == 0.0f
             && contacts->results[i] == WATER_STEP_HIT_FLOOR) {
@@ -353,7 +369,7 @@ static s32 reuse_water_contacts(struct WaterContactState *contacts, Vec3f positi
 // stops at contact instead of converting that horizontal correction into a lift.
 static u32 sweep_water_movement(struct MarioState *m, Vec3f start, Vec3f nextPos, Vec3f velocity,
                                 s32 slide, f32 wallOffset, struct WaterContactState *contacts,
-                                Vec3f floorNormal) {
+                                Vec3f floorNormal, Vec3f stroke) {
     Vec3f position, remaining;
     // Retained contact normals plus at most one new normal per slide attempt.
     Vec3f normals[WATER_COLLISION_MAX_SLIDES * 2];
@@ -361,8 +377,8 @@ static u32 sweep_water_movement(struct MarioState *m, Vec3f start, Vec3f nextPos
     vec3f_copy(position, start);
     vec3f_diff(remaining, nextPos, start);
     // Keep substeps, but avoid rediscovering the same nearby finite faces.
-    s32 normalCount =
-        reuse_water_contacts(contacts, position, remaining, velocity, normals, &result, floorNormal);
+    s32 normalCount = reuse_water_contacts(contacts, position, remaining, velocity, normals, &result,
+                                           floorNormal, stroke);
     if (normalCount != 0 && vec3f_dot(remaining, remaining) < 0.0001f) {
         vec3f_copy(nextPos, position);
         return result;
@@ -392,6 +408,9 @@ static u32 sweep_water_movement(struct MarioState *m, Vec3f start, Vec3f nextPos
         }
         if (velocity != NULL) {
             project_water_contact_velocity(velocity, surface, normals, normalCount);
+        }
+        if (stroke != NULL) {
+            project_water_contact_velocity(stroke, surface, normals, normalCount);
         }
         if (!slide) {
             // Separation is not requested travel. Stop just before contact on
@@ -423,8 +442,13 @@ static u32 sweep_water_movement(struct MarioState *m, Vec3f start, Vec3f nextPos
         }
     }
     // Keep the reached contact if a crowded corner uses up the slide budget.
-    if (slide && velocity != NULL && vec3f_dot(remaining, remaining) >= 0.0001f) {
-        vec3f_set(velocity, 0.0f, 0.0f, 0.0f);
+    if (slide && vec3f_dot(remaining, remaining) >= 0.0001f) {
+        if (velocity != NULL) {
+            vec3f_set(velocity, 0.0f, 0.0f, 0.0f);
+        }
+        if (stroke != NULL) {
+            vec3f_set(stroke, 0.0f, 0.0f, 0.0f);
+        }
     }
     vec3f_copy(nextPos, position);
     return result;
@@ -541,7 +565,7 @@ static u32 recover_water_overlap(struct MarioState *m, s32 *overlapping,
         result = WATER_STEP_NONE;
         goto done;
     }
-    sweep_water_movement(m, m->pos, target, NULL, FALSE, 10.0f, NULL, NULL);
+    sweep_water_movement(m, m->pos, target, NULL, FALSE, 10.0f, NULL, NULL, NULL);
     if (!water_position_has_clearance(target, &floor, &floorHeight, cache)) {
         result = WATER_STEP_NONE;
         goto done;
@@ -678,10 +702,28 @@ static struct WallCollisionCache *prepare_water_wall_candidates(struct WaterWall
     return view;
 }
 
+static void project_water_wall_velocity(Vec3f velocity, struct WallCollisionData *wallData,
+                                        Vec3f beforeWall, Vec3f pos) {
+    if (velocity == NULL) {
+        return;
+    }
+    for (s32 i = 0; i < wallData->numWalls; i++) {
+        project_water_velocity(velocity, wallData->walls[i]);
+    }
+    if (wallData->numWalls == 0) {
+        f32 dx = pos[0] - beforeWall[0], dz = pos[2] - beforeWall[2];
+        f32 intoEdge = (velocity[0] * dx + velocity[2] * dz) / (dx * dx + dz * dz);
+        if (intoEdge < 0.0f) {
+            velocity[0] -= intoEdge * dx;
+            velocity[2] -= intoEdge * dz;
+        }
+    }
+}
+
 static u32 resolve_water_wall_push(struct MarioState *m, Vec3f pos, f32 offset, f32 radius,
                                    Vec3f velocity, struct SurfaceQueryCache *cache,
                                    struct Surface **wallContact, struct WallCollisionCache *wallCache,
-                                   Vec3f floorNormal) {
+                                   Vec3f floorNormal, Vec3f stroke) {
     struct WallCollisionData wallData;
     struct Surface *floor;
     f32 floorHeight;
@@ -699,31 +741,19 @@ static u32 resolve_water_wall_push(struct MarioState *m, Vec3f pos, f32 offset, 
     if (wallData.numWalls != 0 || pos[0] != beforeWall[0] || pos[2] != beforeWall[2]) {
         s32 changedPosition = pos[0] != beforeWall[0] || pos[2] != beforeWall[2];
         result = merge_water_step_result(result, WATER_STEP_HIT_WALL);
-        if (velocity != NULL) {
-            for (s32 i = 0; i < wallData.numWalls; i++) {
-                project_water_velocity(velocity, wallData.walls[i]);
-            }
-            if (wallData.numWalls == 0) {
-                f32 dx = pos[0] - beforeWall[0], dz = pos[2] - beforeWall[2];
-                f32 intoEdge = (velocity[0] * dx + velocity[2] * dz) / (dx * dx + dz * dz);
-                if (intoEdge < 0.0f) {
-                    velocity[0] -= intoEdge * dx;
-                    velocity[2] -= intoEdge * dz;
-                }
-            }
+        project_water_wall_velocity(velocity, &wallData, beforeWall, pos);
+        if (stroke != NULL) {
+            project_water_wall_velocity(stroke, &wallData, beforeWall, pos);
         }
-        // No separation occurred at an already touching face. Final substep
-        // clearance remains authoritative; auxiliary checks of an identical
-        // before/after position cannot change the correction.
         if (changedPosition) {
             // Enable exact-query reuse once a wall correction changes the position.
             if (cache != NULL && cache->count < 0) {
                 cache->count = 0;
             }
             s32 startedClear = water_position_has_clearance(beforeWall, &floor, &floorHeight, cache);
-            result =
-                merge_water_step_result(result, sweep_water_movement(m, beforeWall, pos, velocity,
-                                                                     FALSE, offset, NULL, floorNormal));
+            result = merge_water_step_result(result,
+                                             sweep_water_movement(m, beforeWall, pos, velocity, FALSE,
+                                                                  offset, NULL, floorNormal, stroke));
             if (!water_position_has_clearance(pos, &floor, &floorHeight, cache)
                 || (!startedClear
                     && !water_movement_reduces_overlap(beforeWall, pos, floor, floorHeight, cache))) {
@@ -744,8 +774,8 @@ static u32 resolve_water_wall_push(struct MarioState *m, Vec3f pos, f32 offset, 
 static void prepare_water_geometry(struct MarioState *m, struct SurfaceQueryCache *cache,
                                    struct WaterPreparationGeometry *geometry) {
     recover_water_overlap(m, NULL, cache, geometry);
-    resolve_water_wall_push(m, m->pos, 60.0f, 50.0f, NULL, cache, NULL, NULL, NULL);
-    resolve_water_wall_push(m, m->pos, 30.0f, 24.0f, NULL, cache, NULL, NULL, NULL);
+    resolve_water_wall_push(m, m->pos, 60.0f, 50.0f, NULL, cache, NULL, NULL, NULL, NULL);
+    resolve_water_wall_push(m, m->pos, 30.0f, 24.0f, NULL, cache, NULL, NULL, NULL, NULL);
 }
 
 void mario_water_collision_prepare(struct MarioState *m) {
@@ -796,13 +826,14 @@ void mario_water_collision_prepare_geometry(struct MarioState *m) {
 static u32 perform_water_substep(struct MarioState *m, Vec3f nextPos, Vec3f velocity, s32 *overlapping,
                                  struct WaterContactState *contacts, struct SurfaceQueryCache *cache,
                                  struct Surface **wallContact,
-                                 struct WaterWallCandidates *wallCandidates, Vec3f floorNormal) {
+                                 struct WaterWallCandidates *wallCandidates, Vec3f floorNormal,
+                                 Vec3f stroke) {
     struct WallCollisionCache *wallCache = NULL;
     struct Surface *floor;
     f32 floorHeight;
     s32 hasClearance;
     u32 result = sweep_water_movement(m, m->pos, nextPos, velocity, TRUE, WATER_COLLISION_WALL_OFFSET,
-                                      contacts, floorNormal);
+                                      contacts, floorNormal, stroke);
     if (wallCandidates != NULL) {
         if (wallCandidates->wallQueryCount++ == 1) {
             Vec3f travel = { 0.0f, 0.0f, 0.0f };
@@ -813,7 +844,7 @@ static u32 perform_water_substep(struct MarioState *m, Vec3f nextPos, Vec3f velo
     result = merge_water_step_result(
         result,
         resolve_water_wall_push(m, nextPos, WATER_COLLISION_WALL_OFFSET, WATER_COLLISION_WALL_RADIUS,
-                                velocity, cache, wallContact, wallCache, floorNormal));
+                                velocity, cache, wallContact, wallCache, floorNormal, stroke));
     hasClearance = water_position_has_clearance(nextPos, &floor, &floorHeight, cache);
     if ((!hasClearance || *overlapping)
         && !water_movement_reduces_overlap(m->pos, nextPos, floor, floorHeight, cache)) {
@@ -829,12 +860,16 @@ cancelled:
     if (velocity != NULL) {
         vec3f_set(velocity, 0.0f, 0.0f, 0.0f);
     }
+    if (stroke != NULL) {
+        vec3f_set(stroke, 0.0f, 0.0f, 0.0f);
+    }
     return WATER_STEP_CANCELLED;
 }
 
 static u32 perform_water_collision_step(struct MarioState *m, Vec3f displacement, Vec3f velocity,
                                         struct WaterWallCandidates *candidateCache,
-                                        struct SurfaceQueryCache *queryCache, Vec3f floorNormal) {
+                                        struct SurfaceQueryCache *queryCache, Vec3f floorNormal,
+                                        Vec3f stroke) {
     s32 steps = 1;
     f32 distanceSquared = vec3f_dot(displacement, displacement);
     Vec3f increment, nextPos;
@@ -869,9 +904,9 @@ static u32 perform_water_collision_step(struct MarioState *m, Vec3f displacement
         wallContact = NULL;
         vec3f_sum(nextPos, m->pos, stepIncrement);
         nextPos[1] = MIN(nextPos[1], m->waterLevel - 80.0f);
-        stepResult =
-            perform_water_substep(m, nextPos, velocity, &overlapping, &contacts, queryCache,
-                                  ordinaryWalls ? &wallContact : NULL, candidateCache, floorNormal);
+        stepResult = perform_water_substep(m, nextPos, velocity, &overlapping, &contacts, queryCache,
+                                           ordinaryWalls ? &wallContact : NULL, candidateCache,
+                                           floorNormal, stroke);
         result = merge_water_step_result(result, stepResult);
         if (stepResult == WATER_STEP_CANCELLED) {
             break;
@@ -889,42 +924,46 @@ static u32 perform_water_collision_step(struct MarioState *m, Vec3f displacement
 
 // Keep the temporary lists off the ordinary swimming path's stack.
 static u32 perform_bbh_water_collision_step(struct MarioState *m, Vec3f displacement, Vec3f velocity,
-                                            Vec3f floorNormal) {
+                                            Vec3f floorNormal, Vec3f stroke) {
     struct WaterWallCandidates candidates;
     struct SurfaceQueryCache cache;
     cache.count = -1;
     cache.next = 0;
     candidates.wallQueryCount = 0;
     candidates.activeView = NULL;
-    return perform_water_collision_step(m, displacement, velocity, &candidates, &cache, floorNormal);
+    return perform_water_collision_step(m, displacement, velocity, &candidates, &cache, floorNormal,
+                                        stroke);
 }
 
 // Keep fast-swim query storage off the slow path's stack, even with GCC's
 // single-call inlining. Reuse starts only after an actual wall correction.
-static __attribute__((noinline)) u32 perform_cached_water_collision_step(struct MarioState *m,
-                                                                         Vec3f displacement,
-                                                                         Vec3f velocity,
-                                                                         Vec3f floorNormal) {
+static __attribute__((noinline)) u32 perform_cached_water_collision_step(
+    struct MarioState *m, Vec3f displacement, Vec3f velocity, Vec3f floorNormal, Vec3f stroke) {
     struct SurfaceQueryCache cache;
     cache.count = -1;
     cache.next = 0;
-    return perform_water_collision_step(m, displacement, velocity, NULL, &cache, floorNormal);
+    return perform_water_collision_step(m, displacement, velocity, NULL, &cache, floorNormal, stroke);
 }
 
-u32 mario_water_collision_step_with_floor(struct MarioState *m, Vec3f displacement, Vec3f velocity,
-                                          Vec3f floorNormal) {
+u32 mario_water_collision_step_with_stroke(struct MarioState *m, Vec3f displacement, Vec3f velocity,
+                                           Vec3f floorNormal, Vec3f stroke) {
     if (floorNormal != NULL) {
         vec3f_set(floorNormal, 0.0f, 0.0f, 0.0f);
     }
     set_mario_wall(m, NULL);
     if (gCurrLevelNum == LEVEL_BBH
         && vec3f_dot(displacement, displacement) > sqr(2 * WATER_COLLISION_STEP_DISTANCE)) {
-        return perform_bbh_water_collision_step(m, displacement, velocity, floorNormal);
+        return perform_bbh_water_collision_step(m, displacement, velocity, floorNormal, stroke);
     }
     if (vec3f_dot(displacement, displacement) > sqr(2 * WATER_COLLISION_STEP_DISTANCE)) {
-        return perform_cached_water_collision_step(m, displacement, velocity, floorNormal);
+        return perform_cached_water_collision_step(m, displacement, velocity, floorNormal, stroke);
     }
-    return perform_water_collision_step(m, displacement, velocity, NULL, NULL, floorNormal);
+    return perform_water_collision_step(m, displacement, velocity, NULL, NULL, floorNormal, stroke);
+}
+
+u32 mario_water_collision_step_with_floor(struct MarioState *m, Vec3f displacement, Vec3f velocity,
+                                          Vec3f floorNormal) {
+    return mario_water_collision_step_with_stroke(m, displacement, velocity, floorNormal, NULL);
 }
 
 u32 mario_water_collision_step(struct MarioState *m, Vec3f displacement, Vec3f velocity) {

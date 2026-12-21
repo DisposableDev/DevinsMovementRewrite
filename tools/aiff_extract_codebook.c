@@ -22,8 +22,7 @@ typedef unsigned int u32;
 #define NORETURN __attribute__((noreturn))
 #define UNUSED __attribute__((unused))
 
-typedef struct
-{
+typedef struct {
     u32 start;
     u32 end;
     u32 count;
@@ -34,11 +33,12 @@ static const char usage[] = "input.aiff, output.table";
 static const char *progname;
 static char *infilename, *outfilename;
 
-#define checked_fread(a, b, c, d) if (fread(a, b, c, d) != c) fail_parse("error parsing file")
+#define checked_fread(a, b, c, d)                                                                      \
+    if (fread(a, b, c, d) != c)                                                                        \
+    fail_parse("error parsing file")
 
 NORETURN
-void fail_parse(const char *fmt, ...)
-{
+void fail_parse(const char *fmt, ...) {
     char *formatted = NULL;
     va_list ap;
     va_start(ap, fmt);
@@ -65,8 +65,7 @@ void fail_parse(const char *fmt, ...)
     exit(1);
 }
 
-s32 readaifccodebook(FILE *fhandle, s32 ****table, s16 *order, s16 *npredictors)
-{
+s32 readaifccodebook(FILE *fhandle, s32 ****table, s16 *order, s16 *npredictors) {
     checked_fread(order, sizeof(s16), 1, fhandle);
     BSWAP16(*order);
     checked_fread(npredictors, sizeof(s16), 1, fhandle);
@@ -110,8 +109,7 @@ s32 readaifccodebook(FILE *fhandle, s32 ****table, s16 *order, s16 *npredictors)
     return 0;
 }
 
-int main(int argc, char **argv)
-{
+int main(int argc, char **argv) {
     s16 order = -1;
     s16 npredictors = -1;
     s32 ***coefTable = NULL;
@@ -131,9 +129,11 @@ int main(int argc, char **argv)
         exit(1);
     }
 
-    char buf[5] = {0};
+    char buf[5] = { 0 };
     checked_fread(buf, 4, 1, ifile);
-    if (strcmp(buf, "FORM") != 0) fail_parse("not an AIFF file");
+    if (strcmp(buf, "FORM") != 0) {
+        fail_parse("not an AIFF file");
+    }
     checked_fread(buf, 4, 1, ifile);
     checked_fread(buf, 4, 1, ifile);
     if (strcmp(buf, "AIFF") != 0 && strcmp(buf, "AIFC") != 0) {
@@ -142,7 +142,9 @@ int main(int argc, char **argv)
 
     for (;;) {
         s32 size;
-        if (!fread(buf, 4, 1, ifile) || !fread(&size, 4, 1, ifile)) break;
+        if (!fread(buf, 4, 1, ifile) || !fread(&size, 4, 1, ifile)) {
+            break;
+        }
         BSWAP32(size);
         s32 nextOffset = ftell(ifile) + ((size + 1) & ~1);
 
@@ -172,14 +174,7 @@ int main(int argc, char **argv)
     fclose(ifile);
 
     if (coefTable == NULL) {
-        char* arguments[] = {
-            "tabledesign",
-            "-s",
-            "1",
-            "-p",
-            outfilename,
-            infilename
-        };
+        char *arguments[] = { "tabledesign", "-s", "1", "-p", outfilename, infilename };
         return tabledesign_entry(6, arguments);
     } else {
         FILE *fp;

@@ -1,5 +1,7 @@
 #include "game_options_menu.h"
 #include "game_timing.h"
+#include "main.h"
+#include "rumble_init.h"
 #include "save_file.h"
 #include "config/config_menu.h"
 
@@ -9,23 +11,130 @@
 
 struct GameOptionsMenuState gOptionsMenu;
 
+// Display order is independent of the saved option IDs.
+static const u8 sOptionsMenuOrder[] = {
+    // Controls
+    GO_CONTROLLER,
+    GO_PAUSE_DISCONNECT,
+    GO_SWAP_LR,
+    GO_RUMBLE,
+    GO_DEADZONE,
+    GO_MOVEMENT_FULL_INPUT,
+    GO_MOVEMENT_GATE_NOTCHES,
+    GO_REQUIRE_BACKWARD_STICK,
+    GO_CAMERA_SPEED,
+    GO_CAMERA_CUSTOM,
+    GO_CAMERA_INVERT_X,
+    GO_CAMERA_INVERT_Y,
+    GO_CAMERA_STICK,
+    GO_CAMERA_DEADZONE,
+    GO_CAMERA_FULL_INPUT,
+    GO_IGNORE_C_STICK_BUTTONS,
+    GO_CAMERA_STICK_R_SHORTCUTS,
+
+    // Keyboard
+    GO_KEYBOARD_MODE,
+    GO_KEYBOARD_TOGGLE_SPEED,
+    GO_KEYBOARD_TOGGLE_BUTTON,
+    GO_KEYBOARD_CLUTCH,
+    GO_KEYBOARD_DPAD_SPEED,
+
+    // Audio
+    GO_MASTER_VOLUME,
+    GO_MUSIC_VOLUME,
+    GO_SFX_VOLUME,
+    GO_VOICE_VOLUME,
+    GO_SOUND_OUTPUT,
+    GO_AUDIO_BALANCE,
+    GO_AUDIO_RANGE,
+    GO_PAUSE_MUSIC,
+    GO_HEALTH_WARNING,
+
+    // Presentation
+    GO_ASPECT_RATIO,
+    GO_HUD,
+    GO_HUD_WIDE,
+    GO_REMOVE_HUD_OVERSCAN,
+    GO_FRONT_SHADOW,
+    GO_INPUT_DISPLAY,
+    GO_CONTROLLER_DISPLAY,
+    GO_CONTROLLER_NUMBERS,
+    GO_DISPLAY_FPS,
+    GO_COURSE_TIMER,
+    GO_SESSION_TIMER,
+    GO_BADGE_ELIGIBILITY,
+    GO_INVERT_BADGE_VISIBILITY,
+    GO_STAR_SELECT_BADGES,
+
+    // Accessibility
+    GO_OPTIONS_MENU_NAVIGATION,
+    GO_INGAME_MENU_NAVIGATION,
+    GO_MENU_STICK_RELEASE,
+    GO_PAUSED_CAMERA,
+    GO_DEBOUNCE,
+    GO_MIN_HOLD,
+    GO_BOWSER_HOLD_SPIN,
+    GO_CAMERA_SHAKE,
+    GO_FLASHING,
+    GO_DISABLE_NEW_BROTHER_TEXT,
+
+    // Gameplay
+    GO_TWIRLS,
+    GO_HELD_TWIRL,
+    GO_DAB,
+    GO_DIZZINESS,
+    GO_PASSIVE_HEAL,
+    GO_SOAKED,
+    GO_SHALLOW_WATER_DROWNING,
+    GO_MARIO_SILHOUETTE,
+    GO_SWITCHES,
+    GO_WING_CAP,
+    GO_METAL_CAP,
+    GO_VANISH_CAP,
+    GO_CANNON_ANGLES,
+    GO_BOWSER_THROW,
+
+    // Cheats
+    GO_CHEATS_ENABLED,
+    GO_DEBUG_MODE,
+    GO_FREE_MOVE,
+    GO_NO_SPEED_LIMIT,
+    GO_INFINITE_HEALTH,
+    GO_FALL_DAMAGE,
+    GO_KNOCKBACK,
+    GO_BOWSER_FIGHTS,
+    GO_CAP_LOSS,
+    GO_FORCE_WING_CAP,
+    GO_FORCE_METAL_CAP,
+    GO_FORCE_VANISH_CAP,
+    GO_IGNORE_SLIPPERY,
+    GO_IGNORE_SAND,
+    GO_IGNORE_WIND,
+    GO_IGNORE_CURRENTS,
+    GO_PERMANENT_SOAKED,
+    GO_KEEP_SHELL,
+    GO_DISABLE_PLATFORM_INERTIA,
+
+    // Reserved entries
+    GO_RESERVED_PROMPTS,
+    GO_BEST_TIMES,
+    GO_DEBOUNCE_FRAMES,
+    GO_MIN_HOLD_FRAMES,
+};
+
+_Static_assert(sizeof(sOptionsMenuOrder) == GO_COUNT, "Keep the menu order complete");
+
 static void collect_options(void) {
     gOptionsMenu.count = 0;
-    for (s32 id = 0; id < GO_COUNT; id++) {
+    for (s32 row = 0; row < GO_COUNT; row++) {
+        enum GameOptionId id = sOptionsMenuOrder[row];
         if (gGameOptionDefinitions[id].label == NULL
-            || gGameOptionDefinitions[id].category != gOptionsMenu.category || id == GO_FREE_MOVE
-            || id == GO_CAMERA_CUSTOM || id == GO_CONTROLLER_NUMBERS
-            || (id == GO_DISABLE_THICC_TEXT && !save_file_is_he_thicc(gOptionsMenu.file))) {
+            || gGameOptionDefinitions[id].category != gOptionsMenu.category
+            || (id == GO_CAMERA_CUSTOM && game_options_get(GO_CAMERA_SPEED) != 5)
+            || (id == GO_DISABLE_NEW_BROTHER_TEXT && !save_file_is_new_brother(gOptionsMenu.file))) {
             continue;
         }
         gOptionsMenu.ids[gOptionsMenu.count++] = id;
-        if (id == GO_DEBUG_MODE) {
-            gOptionsMenu.ids[gOptionsMenu.count++] = GO_FREE_MOVE;
-        } else if (id == GO_CONTROLLER_DISPLAY) {
-            gOptionsMenu.ids[gOptionsMenu.count++] = GO_CONTROLLER_NUMBERS;
-        } else if (id == GO_CAMERA_SPEED && game_options_get(id) == 5) {
-            gOptionsMenu.ids[gOptionsMenu.count++] = GO_CAMERA_CUSTOM;
-        }
     }
     if (gOptionsMenu.selected >= gOptionsMenu.count) {
         gOptionsMenu.selected = gOptionsMenu.count ? gOptionsMenu.count - 1 : 0;
@@ -38,16 +147,12 @@ void game_options_menu_open(void) {
     u8 category = GO_CONTROLS;
     u8 selected = 0;
     enum GameOptionId selectedId = GO_COUNT;
-    u8 records = 0;
-    u8 recordCourse = COURSE_MIN;
     if (gOptionsMenu.file == file && gOptionsMenu.fileSelectionSerial == fileSelectionSerial
         && gOptionsMenu.count && gOptionsMenu.category > GO_SETTINGS
         && gOptionsMenu.category < GO_CATEGORY_COUNT && gOptionsMenu.selected < gOptionsMenu.count) {
         category = gOptionsMenu.category;
         selected = gOptionsMenu.selected;
         selectedId = gOptionsMenu.ids[selected];
-        records = gOptionsMenu.records;
-        recordCourse = gOptionsMenu.recordCourse;
     }
     memset(&gOptionsMenu, 0, sizeof(gOptionsMenu));
     gOptionsMenu.open = 1;
@@ -55,8 +160,6 @@ void game_options_menu_open(void) {
     gOptionsMenu.selected = selected;
     gOptionsMenu.file = file;
     gOptionsMenu.fileSelectionSerial = fileSelectionSerial;
-    gOptionsMenu.records = records;
-    gOptionsMenu.recordCourse = recordCourse;
     game_options_confirmation_cancel();
     collect_options();
     for (s32 i = 0; i < gOptionsMenu.count; i++) {
@@ -81,51 +184,59 @@ static s32 setting_enabled(enum GameOptionId id) {
     return id != GO_HELD_TWIRL || game_options_get(GO_TWIRLS);
 }
 
+static void request_value_change(enum GameOptionId id, s32 value) {
+    if ((id == GO_CHEATS_ENABLED || id == GO_DEBUG_MODE) && value != 0 && !game_options_get(id)) {
+        if (game_options_confirmation_begin(id, gPal50)) {
+            gOptionsMenu.warning = 1;
+            gOptionsMenu.warningId = id;
+        }
+    } else {
+        s32 preview = id == GO_RUMBLE && game_options_get(GO_RUMBLE) != value;
+        if (game_options_set(id, value) && preview) {
+            preview_rumble_setting();
+        }
+    }
+    collect_options();
+}
+
 static void change_value(enum GameOptionId id, s32 delta) {
     const struct GameOptionDefinition *definition = &gGameOptionDefinitions[id];
     s32 value = game_options_get_file(game_options_active_file(), id);
     if (!setting_enabled(id) || definition->kind == GO_ACTION) {
         return;
     }
-    do {
-        value += delta * definition->step;
-        if (value < definition->minimum) {
-            value = definition->maximum;
-        } else if (value > definition->maximum) {
-            value = definition->minimum;
-        }
-    } while (id == GO_CONTROLLER && !game_options_controller_available(value));
-    if ((id == GO_CHEATS_ENABLED || id == GO_DEBUG_MODE) && value != 0 && !game_options_get(id)) {
-        if (game_options_confirmation_begin(id)) {
-            gOptionsMenu.warning = 1;
-            gOptionsMenu.warningId = id;
+    if (id == GO_RUMBLE) {
+        // Display strongest to weakest while preserving existing saved values.
+        static const u8 order[] = { 2, 1, 3, 0 };
+        for (s32 i = 0; i < 4; i++) {
+            if (order[i] == value) {
+                value = order[(i + delta + 4) % 4];
+                break;
+            }
         }
     } else {
-        game_options_set(id, value);
+        s32 minimum, maximum;
+        game_options_value_bounds(id, &minimum, &maximum);
+        do {
+            value += delta * definition->step;
+            if (value < minimum) {
+                value = maximum;
+            } else if (value > maximum) {
+                value = minimum;
+            }
+        } while (id == GO_CONTROLLER && !game_options_controller_available(value));
     }
-    collect_options();
-}
-
-static u8 menu_navigation_buttons(u16 held) {
-    u8 directions = game_options_menu_dpad(held & OPTIONS_MENU_DIRECTIONS);
-    if (gOptionsMenu.records) {
-        if (held & OM_PREVIOUS) {
-            directions |= OM_LEFT;
-        }
-        if (held & OM_NEXT) {
-            directions |= OM_RIGHT;
-        }
-    }
-    return directions;
+    request_value_change(id, value);
 }
 
 // Consume direction holds once per menu sample and emit fresh or repeated steps.
 static u8 sample_navigation_step(u32 frame, u16 held, u8 stickDirection) {
-    u8 pad = menu_navigation_buttons(held);
+    u8 pad = game_options_menu_dpad(held & OPTIONS_MENU_DIRECTIONS, GO_OPTIONS_MENU_NAVIGATION);
     u8 allowed = game_options_menu_direction(
-        pad | (game_options_get(GO_MENU_NAVIGATION) == 1 ? 0 : stickDirection),
+        pad | (game_options_get(GO_OPTIONS_MENU_NAVIGATION) == 1 ? 0 : stickDirection),
         &gOptionsMenu.heldDirection);
-    u8 stick = game_options_menu_stick(stickDirection, &gOptionsMenu.stickDirection);
+    u8 stick = game_options_menu_stick(stickDirection, &gOptionsMenu.stickDirection,
+                                       GO_OPTIONS_MENU_NAVIGATION);
     u8 direction = (pad | stick) & allowed;
     if (direction != gOptionsMenu.direction) {
         gOptionsMenu.direction = direction;
@@ -160,8 +271,8 @@ s32 game_options_menu_step(u32 frame, u16 held, u16 pressed, u8 stickDirection) 
         gOptionsMenu.sampled = 1;
         gOptionsMenu.stickDirection = stickDirection ? GO_MENU_WAIT_FOR_NEUTRAL : 0;
         gOptionsMenu.direction = game_options_menu_direction(
-            menu_navigation_buttons(held)
-                | (game_options_get(GO_MENU_NAVIGATION) == 1 ? 0 : stickDirection),
+            game_options_menu_dpad(held & OPTIONS_MENU_DIRECTIONS, GO_OPTIONS_MENU_NAVIGATION)
+                | (game_options_get(GO_OPTIONS_MENU_NAVIGATION) == 1 ? 0 : stickDirection),
             &gOptionsMenu.heldDirection);
         gOptionsMenu.directionStart = frame;
         return 0;
@@ -177,17 +288,11 @@ s32 game_options_menu_step(u32 frame, u16 held, u16 pressed, u8 stickDirection) 
         return 0;
     }
     if (pressed & OM_CANCEL) {
-        if (gOptionsMenu.records) {
-            gOptionsMenu.records = 0;
-            gOptionsMenu.direction = 0;
-            return 0;
-        }
         game_options_menu_close();
         return 1;
     }
-    if (!gOptionsMenu.records
-        && ((pressed & (OM_PREVIOUS | OM_NEXT)) == OM_PREVIOUS
-            || (pressed & (OM_PREVIOUS | OM_NEXT)) == OM_NEXT)) {
+    if ((pressed & (OM_PREVIOUS | OM_NEXT)) == OM_PREVIOUS
+        || (pressed & (OM_PREVIOUS | OM_NEXT)) == OM_NEXT) {
         s32 category = gOptionsMenu.category;
         do {
             category =
@@ -204,39 +309,23 @@ s32 game_options_menu_step(u32 frame, u16 held, u16 pressed, u8 stickDirection) 
     if (!gOptionsMenu.count) {
         return 0;
     }
-    if (gOptionsMenu.records) {
-        if (step & (OM_LEFT | OM_RIGHT)) {
-            s32 course = gOptionsMenu.recordCourse + ((step & OM_RIGHT) ? 1 : -1);
-            if (course < COURSE_MIN) {
-                course = COURSE_CAKE_END - 1;
-            } else if (course >= COURSE_CAKE_END) {
-                course = COURSE_MIN;
-            }
-            gOptionsMenu.recordCourse = course;
-        }
-        return 0;
-    }
     if (pressed & OM_RESET) {
         enum GameOptionId id = gOptionsMenu.ids[gOptionsMenu.selected];
         const struct GameOptionDefinition *definition = &gGameOptionDefinitions[id];
         if (definition->kind != GO_ACTION) {
-            game_options_set(id, definition->defaultValue);
-            collect_options();
+            s32 minimum, maximum;
+            game_options_value_bounds(id, &minimum, &maximum);
+            s32 value = definition->defaultValue;
+            if (value < minimum) {
+                value = minimum;
+            } else if (value > maximum) {
+                value = maximum;
+            }
+            request_value_change(id, value);
         }
     } else if (step & (OM_UP | OM_DOWN)) {
         s32 selected = gOptionsMenu.selected + ((step & OM_DOWN) ? 1 : -1);
         gOptionsMenu.selected = (selected + gOptionsMenu.count) % gOptionsMenu.count;
-    } else if (pressed & OM_CONFIRM) {
-        enum GameOptionId id = gOptionsMenu.ids[gOptionsMenu.selected];
-        if (id == GO_BEST_TIMES) {
-            s32 course = game_timing_state()->course;
-            gOptionsMenu.records = 1;
-            gOptionsMenu.recordCourse =
-                course >= COURSE_MIN && course < COURSE_CAKE_END ? course : COURSE_MIN;
-            gOptionsMenu.direction = 0;
-        } else {
-            change_value(id, 1);
-        }
     } else if (step & (OM_LEFT | OM_RIGHT)) {
         change_value(gOptionsMenu.ids[gOptionsMenu.selected], (step & OM_RIGHT) ? 1 : -1);
     }
@@ -265,12 +354,16 @@ void game_options_menu_value(enum GameOptionId id, char output[32]) {
     static const char *const camera[] = {
         "Very slow", "Slow", "Medium", "Fast", "Very fast", "Custom"
     };
-    static const char *const rumble[] = { "Off", "Low", "Normal" };
+    static const char *const cameraStick[] = { "GameCube", "Port 2", "Off" };
+    static const char *const rumble[] = { "Off", "Lower", "Default", "Lowest" };
     static const char *const controllers[] = { "Automatic", "Port 1", "Port 2", "Port 3", "Port 4" };
     static const char *const hud[] = { "Always", "Automatic", "Hidden" };
     static const char *const pause[] = { "Normal", "Quiet", "Silent" };
     static const char *const navigation[] = { "Stick", "D-pad", "Both" };
+    static const char *const keyboardButton[] = { "D-Pad Left", "D-Pad Right" };
+    static const char *const keyboardSpeed[] = { "80% stick", "30% stick", "20% stick", "None" };
     static const char *const shake[] = { "On", "Off" };
+    static const char *const silhouettes[] = { "Off", "On", "Props off", "Mario off" };
     if (id < 0 || id >= GO_COUNT) {
         output[0] = '\0';
         return;
@@ -280,6 +373,21 @@ void game_options_menu_value(enum GameOptionId id, char output[32]) {
     switch (id) {
         case GO_CAMERA_SPEED:
             text = camera[value];
+            break;
+        case GO_CAMERA_STICK:
+            text = cameraStick[value - GAME_OPTIONS_CAMERA_STICK_GAMECUBE];
+            break;
+        case GO_MOVEMENT_GATE_NOTCHES:
+            if (value == 0) {
+                text = "Off";
+            }
+            break;
+        case GO_FRONT_SHADOW:
+            if (value == FRONT_SHADOW_OFF) {
+                text = "Off";
+            } else {
+                text = value == FRONT_SHADOW_ALWAYS ? "Always" : "Swim / Fly";
+            }
             break;
         case GO_RUMBLE:
             text = rumble[value];
@@ -293,11 +401,21 @@ void game_options_menu_value(enum GameOptionId id, char output[32]) {
         case GO_PAUSE_MUSIC:
             text = pause[value];
             break;
-        case GO_MENU_NAVIGATION:
+        case GO_OPTIONS_MENU_NAVIGATION:
+        case GO_INGAME_MENU_NAVIGATION:
             text = navigation[value];
+            break;
+        case GO_KEYBOARD_TOGGLE_BUTTON:
+            text = keyboardButton[value];
+            break;
+        case GO_KEYBOARD_TOGGLE_SPEED:
+            text = keyboardSpeed[value];
             break;
         case GO_CAMERA_SHAKE:
             text = shake[value];
+            break;
+        case GO_MARIO_SILHOUETTE:
+            text = silhouettes[value];
             break;
         case GO_CAMERA_INVERT_X:
         case GO_CAMERA_INVERT_Y:
@@ -326,9 +444,6 @@ void game_options_menu_value(enum GameOptionId id, char output[32]) {
             break;
         case GO_FLASHING:
             text = value ? "Reduced" : "Normal";
-            break;
-        case GO_BEST_TIMES:
-            text = "View records";
             break;
         case GO_SWITCHES:
         case GO_WING_CAP:
@@ -359,6 +474,8 @@ void game_options_menu_value(enum GameOptionId id, char output[32]) {
             copy_value_text(end, "%");
         } else if (id == GO_DEBOUNCE || id == GO_MIN_HOLD) {
             copy_value_text(end, " frames");
+        } else if (id == GO_MOVEMENT_GATE_NOTCHES) {
+            copy_value_text(end, " deg");
         }
     } else {
         copy_value_text(output, value ? "On" : "Off");

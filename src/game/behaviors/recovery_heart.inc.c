@@ -16,7 +16,10 @@ struct ObjectHitbox sRecoveryHeartHitbox = {
 
 void bhv_recovery_heart_loop(void) {
     obj_set_hitbox(o, &sRecoveryHeartHitbox);
-    if (obj_check_if_collided_with_object(o, gMarioObject)) {
+    if (obj_check_if_collided_with_object(o, gMarioObject) && !mario_is_collecting_star(gMarioState)) {
+        if (gMarioState->health > 0) {
+            game_timing_touch_recovery_heart(game_options_active_file());
+        }
         if (o->oSpinningHeartPlayedSound == 0) {
             cur_obj_play_sound_2(SOUND_GENERAL_HEART_SPIN);
             o->oSpinningHeartPlayedSound++;
@@ -38,7 +41,7 @@ void bhv_recovery_heart_loop(void) {
 
     o->oAngleVelYaw = MIN(o->oAngleVelYaw, RECOVERY_HEART_MAX_SPIN_SPEED);
     if ((o->oSpinningHeartTotalSpin += o->oAngleVelYaw) >= 0x10000) {
-        if (gMarioState->health >= 0x100) {
+        if (gMarioState->health > 0 && !mario_is_collecting_star(gMarioState)) {
             gMarioState->healCounter += 4;
 #ifdef BREATH_METER
             gMarioState->breathCounter += 4;

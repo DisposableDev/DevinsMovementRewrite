@@ -30,20 +30,20 @@ void haunted_chair_act_0(void) {
 
                 if (dAngleToPiano & 0x4000) {
                     o->oHauntedChairFallFromPianoAngle = &o->oFaceAngleRoll;
-                    o->oHauntedChairFallTargetAngle    = dAngleToPiano > 0x0 ? 0x4000 : -0x4000;
+                    o->oHauntedChairFallTargetAngle = dAngleToPiano > 0x0 ? 0x4000 : -0x4000;
                 } else {
                     o->oHauntedChairFallFromPianoAngle = &o->oFaceAnglePitch;
-                    o->oHauntedChairFallTargetAngle    = dAngleToPiano < 0x0 ? 0x4000 : -0x4000;
+                    o->oHauntedChairFallTargetAngle = dAngleToPiano < 0x0 ? 0x4000 : -0x4000;
                 }
 
                 o->oHauntedChairPitchVel = o->oHauntedChairFallTargetAngle < 0 ? -1500.0f : 1500.0f;
             }
         } else {
-            oscillate_toward(o->oHauntedChairFallFromPianoAngle, &o->oHauntedChairPitchVel, o->oHauntedChairFallTargetAngle,
-                             4000.0f, 20.0f, 2.0f);
+            oscillate_toward(o->oHauntedChairFallFromPianoAngle, &o->oHauntedChairPitchVel,
+                             o->oHauntedChairFallTargetAngle, 4000.0f, 20.0f, 2.0f);
         }
     } else if (o->oHauntedChairSpinTimer != 0) {
-        if (o->oDistanceToMario < 500.0f) {
+        if (o->oDistanceToMario < 500.0f && !mario_is_using_door()) {
             o->oHauntedChairSpinTimer--;
         }
 
@@ -62,15 +62,15 @@ void haunted_chair_act_0(void) {
             o->oHomeX -= offset;
             o->oHomeZ -= offset;
 
-            o->oFaceAnglePitch = o->oFaceAngleRoll = (s32)(50.0f * offset);
+            o->oFaceAnglePitch = o->oFaceAngleRoll = (s32) (50.0f * offset);
         } else {
             o->oFaceAnglePitch = o->oFaceAngleRoll = 0;
         }
 
         if (o->oTimer > 30) {
             o->oAction = 1;
-            o->oHauntedChairPitchVel  = 0.0f;
-            o->oHauntedChairRollVel   = 200.0f;
+            o->oHauntedChairPitchVel = 0.0f;
+            o->oHauntedChairRollVel = 200.0f;
             o->oHauntedChairSpinTimer = 40;
         }
     }
@@ -87,10 +87,10 @@ void haunted_chair_act_1(void) {
         o->oGravity = 0.0f;
 
         oscillate_toward(&o->oFaceAnglePitch, &o->oHauntedChairPitchVel, -4000, 200.0f, 20.0f, 2.0f);
-        oscillate_toward(&o->oFaceAngleRoll,  &o->oHauntedChairRollVel,      0,   0.0f, 20.0f, 1.0f);
+        oscillate_toward(&o->oFaceAngleRoll, &o->oHauntedChairRollVel, 0, 0.0f, 20.0f, 1.0f);
     } else {
         if (o->oHauntedChairSpinTimer != 0) {
-            if (--o->oHauntedChairSpinTimer == 0) {
+            if (!mario_is_using_door() && --o->oHauntedChairSpinTimer == 0) {
                 cur_obj_play_sound_2(SOUND_GENERAL_HAUNTED_CHAIR_SPIN);
 
                 o->oMoveAnglePitch = obj_turn_pitch_toward_mario(120.0f, 0);
@@ -109,7 +109,11 @@ void haunted_chair_act_1(void) {
         }
     }
 
-    obj_check_attacks(&sHauntedChairHitbox, o->oAction);
+    if (o->activeFlags & ACTIVE_FLAG_ACTIVE) {
+        obj_check_attacks(&sHauntedChairHitbox, o->oAction);
+    } else {
+        o->oInteractStatus = INT_STATUS_NONE;
+    }
     cur_obj_move_standard(78);
 }
 

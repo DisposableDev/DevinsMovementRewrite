@@ -30,7 +30,11 @@ ALIGNED8 const Texture outside_09003000[] = {
 
 // 0x09003800
 ALIGNED8 const Texture outside_09003800[] = {
-#include "textures/outside/castle_grounds_textures.03800.rgba16.inc.c"
+#include "textures/outside/castle_grounds_textures.03800.rgba16.lossless_ci8.inc.c"
+};
+
+ALIGNED8 const Texture outside_09003800_tlut[] = {
+#include "textures/outside/castle_grounds_textures.03800.rgba16.lossless_ci8.pal"
 };
 
 // 0x09004000
@@ -65,7 +69,11 @@ ALIGNED8 const Texture outside_09007800[] = {
 
 // 0x09008000
 ALIGNED8 const Texture outside_09008000[] = {
-#include "textures/outside/castle_grounds_textures.08000.rgba16.inc.c"
+#include "textures/outside/castle_grounds_textures.08000.rgba16.lossless_ci8.inc.c"
+};
+
+ALIGNED8 const Texture outside_09008000_tlut[] = {
+#include "textures/outside/castle_grounds_textures.08000.rgba16.lossless_ci8.pal"
 };
 
 // 0x09008800
@@ -80,7 +88,11 @@ ALIGNED8 const Texture outside_09009000[] = {
 
 // 0x09009800
 ALIGNED8 const Texture outside_09009800[] = {
-#include "textures/outside/castle_grounds_textures.09800.rgba16.inc.c"
+#include "textures/outside/castle_grounds_textures.09800.rgba16.lossless_ci8.inc.c"
+};
+
+ALIGNED8 const Texture outside_09009800_tlut[] = {
+#include "textures/outside/castle_grounds_textures.09800.rgba16.lossless_ci8.pal"
 };
 
 // 0x0900A000
@@ -100,7 +112,11 @@ ALIGNED8 const Texture outside_0900B000[] = {
 
 // 0x0900B400
 ALIGNED8 const Texture outside_0900B400[] = {
-#include "textures/outside/castle_grounds_textures.0B400.rgba16.inc.c"
+#include "textures/outside/castle_grounds_textures.0B400.rgba16.lossless_ci8.inc.c"
+};
+
+ALIGNED8 const Texture outside_0900B400_tlut[] = {
+#include "textures/outside/castle_grounds_textures.0B400.rgba16.lossless_ci8.pal"
 };
 
 // 0x0900BC00

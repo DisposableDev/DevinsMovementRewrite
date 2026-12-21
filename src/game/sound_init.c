@@ -4,6 +4,7 @@
 #include "audio/external.h"
 #include "audio/effects.h"
 #include "audio/load.h"
+#include "audio/heap.h"
 #include "audio/synthesis.h"
 #include "engine/graph_node.h"
 #include "engine/math_util.h"
@@ -71,51 +72,10 @@ static u8 sBgMusicDisabled = FALSE;
 static u16 sCurrentMusic = MUSIC_NONE;
 static u16 sCurrentShellMusic = MUSIC_NONE;
 static u16 sCurrentCapMusic = MUSIC_NONE;
-#ifdef ENABLE_VANILLA_LEVEL_SPECIFIC_CHECKS
+#if defined(ENABLE_VANILLA_LEVEL_SPECIFIC_CHECKS) && !defined(UNLOCK_ALL)
 static u8 sPlayingInfiniteStairs = FALSE;
 #endif
-// Only the 20th array element is used.
-static u32 sMenuSoundsExtra[] = {
-    SOUND_MOVING_TERRAIN_SLIDE + (0 << 16),
-    SOUND_MOVING_TERRAIN_SLIDE + (1 << 16),
-    SOUND_MOVING_TERRAIN_SLIDE + (2 << 16),
-    SOUND_MOVING_TERRAIN_SLIDE + (3 << 16),
-    SOUND_MOVING_TERRAIN_SLIDE + (4 << 16),
-    SOUND_MOVING_TERRAIN_SLIDE + (5 << 16),
-    SOUND_MOVING_TERRAIN_SLIDE + (6 << 16),
-    SOUND_MOVING_LAVA_BURN,
-    SOUND_MOVING_SLIDE_DOWN_TREE,
-    SOUND_MOVING_SLIDE_DOWN_POLE,
-    SOUND_MOVING_QUICKSAND_DEATH,
-    SOUND_MOVING_TERRAIN_RIDING_SHELL,
-    NO_SOUND,
-    SOUND_ENV_BOAT_ROCKING1,
-    SOUND_ENV_ELEVATOR3,
-    SOUND_ENV_BOWLING_BALL_ROLL,
-    SOUND_ENV_WATERFALL1,
-    SOUND_ENV_WATERFALL2,
-    SOUND_ENV_ELEVATOR1,
-    SOUND_ENV_DRONING1,
-    SOUND_ENV_DRONING2,
-    SOUND_ENV_ELEVATOR2,
-    SOUND_ENV_WIND1,
-    SOUND_ENV_WATER,
-    SOUND_AIR_BOWSER_SPIT_FIRE,
-    SOUND_MOVING_AIM_CANNON,
-    SOUND_AIR_LAKITU_FLY,
-    SOUND_AIR_AMP_BUZZ,
-    SOUND_AIR_CASTLE_OUTDOORS_AMBIENT,
-    SOUND_OBJ2_BIRD_CHIRP1,
-    SOUND_GENERAL2_BIRD_CHIRP2,
-    SOUND_OBJ_BIRD_CHIRP3,
-    SOUND_ENV_ELEVATOR2,
-    SOUND_AIR_BLOW_WIND,
-    SOUND_AIR_BLOW_FIRE,
-    SOUND_ENV_ELEVATOR4,
-};
 static s8 sPaintingEjectSoundPlayed = FALSE;
-
-void play_menu_sounds_extra(s32 a, void *b);
 
 /**
  * Called from threads: thread5_game_loop
@@ -224,7 +184,7 @@ void play_menu_sounds(s16 soundMenuFlags) {
     }
 
     if (soundMenuFlags & SOUND_MENU_FLAG_EXTRA) {
-        play_menu_sounds_extra(20, NULL);
+        play_sound(SOUND_ENV_DRONING1, gGlobalSoundSource);
     }
     if (soundMenuFlags & SOUND_MENU_FLAG_LETGOMARIOFACE) {
         queue_rumble_data(10, 60);
@@ -280,24 +240,38 @@ void play_infinite_stairs_music(void) {
  * Called from threads: thread5_game_loop
  */
 void set_background_music(u16 a, u16 seqArgs, s16 fadeTimer) {
-    if (gResetTimer == 0 && (seqArgs != sCurrentMusic
+    if (gResetTimer == 0
+        && (seqArgs != sCurrentMusic
 #ifdef BETTER_REVERB
-        || gBetterReverbPresetValue != activeBetterReverbPreset
+            || gBetterReverbPresetValue != activeBetterReverbPreset
 #endif
-    )) {
+            )) {
         if (gCurrCreditsEntry != NULL) {
             sound_reset(7);
         } else {
             sound_reset(a);
         }
 
-#ifdef ENABLE_VANILLA_LEVEL_SPECIFIC_CHECKS
-        if (!gNeverEnteredCastle || seqArgs != SEQ_LEVEL_INSIDE_CASTLE)
+#if defined(ENABLE_VANILLA_LEVEL_SPECIFIC_CHECKS) && !defined(DEBUG) && !defined(DEBUG_ALL)
+        if (!gNeverEnteredCastle || gDebugLevelSelect || seqArgs != SEQ_LEVEL_INSIDE_CASTLE)
 #endif
         {
             play_music(SEQ_PLAYER_LEVEL, seqArgs, fadeTimer);
             sCurrentMusic = seqArgs;
         }
+    }
+}
+
+/**
+ * Called from threads: thread5_game_loop
+ */
+void init_area_without_music(u16 preset) {
+    if (gResetTimer == 0) {
+        // The outgoing warp faded Mario's sound banks too. Restart only the SFX player.
+        sound_reset(preset);
+        sCurrentMusic = MUSIC_NONE;
+        sCurrentShellMusic = MUSIC_NONE;
+        sCurrentCapMusic = MUSIC_NONE;
     }
 }
 
@@ -396,13 +370,6 @@ void stop_cap_music(void) {
 /**
  * Called from threads: thread5_game_loop
  */
-void play_menu_sounds_extra(s32 a, void *b) {
-    play_sound(sMenuSoundsExtra[a], b);
-}
-
-/**
- * Called from threads: thread5_game_loop
- */
 void audio_game_loop_tick(void) {
     // File select keeps its global preference even after game over retains the old file.
     set_sound_mode(game_options_active_file() < 0 || gCurrLevelNum == LEVEL_UNKNOWN_1
@@ -416,11 +383,12 @@ void audio_game_loop_tick(void) {
 }
 
 /**
- * Sound processing thread. Runs at 60 FPS.
+ * Sound processing thread. Prepares one task per VI retrace when storage is available.
  */
 void thread4_sound(UNUSED void *arg) {
 #if defined(VERSION_JP) || defined(VERSION_US)
     struct SPTask *pendingTask = NULL;
+    s32 pal50 = gPal50;
 #endif
     audio_init();
     sound_init();
@@ -441,6 +409,10 @@ void thread4_sound(UNUSED void *arg) {
         profiler_audio_started(); // also starts PROFILER_TIME_SUB_AUDIO_UPDATE inside
         if (gResetTimer < 25) {
 #if defined(VERSION_JP) || defined(VERSION_US)
+            if (pal50 != gPal50) {
+                pal50 = gPal50;
+                audio_set_video_rate(pal50);
+            }
             if (pendingTask == NULL) {
                 pendingTask = create_next_audio_frame_task();
             }

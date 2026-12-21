@@ -12,8 +12,8 @@
 
 .word  0x00000000               /* Checksum 1 */
 .word  0x00000000               /* Checksum 2 */
-.word  0x00000000               /* Unknown */
-.word  0x00000000               /* Unknown */
+.word  0x00000000               /* Build ID high word, stamped after checksum */
+.word  0x00000000               /* Build ID low word */
 .ascii INTERNAL_ROM_NAME        /* Internal ROM name */
 #if defined(EMU_DEFAULT_TO_GCN)
 /* Advanced homebrew ROM header bytes: https://n64brew.dev/wiki/ROM_Header#Advanced_Homebrew_ROM_Header */

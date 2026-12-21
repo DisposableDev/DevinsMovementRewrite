@@ -1,7 +1,7 @@
 // Shared Mario meshes, triangle lists, and palette-independent materials.
 
 // 0x04000090
-ALIGNED8 static const Texture mario_texture_metal[] = {
+ALIGNED8 const Texture mario_texture_metal[] = {
 #include "actors/mario/mario_metal.rgba16.inc.c"
 };
 
@@ -11,22 +11,22 @@ ALIGNED8 static const Texture mario_texture_yellow_button[] = {
 };
 
 // 0x04008090
-ALIGNED8 static const Texture mario_texture_wings_half_1[] = {
+ALIGNED8 const Texture mario_texture_wings_half_1[] = {
 #include "actors/mario/mario_wing.rgba16.inc.c"
 };
 
 // 0x04009090
-ALIGNED8 static const Texture mario_texture_wings_half_2[] = {
+ALIGNED8 const Texture mario_texture_wings_half_2[] = {
 #include "actors/mario/mario_wing_tip.rgba16.inc.c"
 };
 
 // 0x0400A090
-ALIGNED8 static const Texture mario_texture_metal_wings_half_1[] = {
+ALIGNED8 const Texture mario_texture_metal_wings_half_1[] = {
 #include "actors/mario/mario_metal_wing_unused.rgba16.inc.c"
 };
 
 // 0x0400B090
-ALIGNED8 static const Texture mario_texture_metal_wings_half_2[] = {
+ALIGNED8 const Texture mario_texture_metal_wings_half_2[] = {
 #include "actors/mario/mario_metal_wing_tip_unused.rgba16.inc.c"
 };
 
@@ -5280,7 +5280,7 @@ const Gfx mario_metal_cap_wings_transparent[] = {
     gsSPEndDisplayList(),
 };
 
-#include "actors/mario/he_thicc_body.inc.c"
+#include "actors/mario/new_brother_body.inc.c"
 
 #define MARIO_PALETTE_VARIANT 0
 #define MARIO_BODY_NAME(name) name
@@ -5296,8 +5296,8 @@ const Gfx mario_metal_cap_wings_transparent[] = {
 #include "actors/mario/silhouette.inc.c"
 
 #define MARIO_PALETTE_VARIANT 1
-#define MARIO_BODY_NAME(name) he_thicc_body_##name
-#define MARIO_PALETTE_NAME(name) he_thicc_##name
+#define MARIO_BODY_NAME(name) new_brother_body_##name
+#define MARIO_PALETTE_NAME(name) new_brother_##name
 #include "actors/mario/palette.h"
 #include "actors/mario/palette_materials.inc.c"
 #include "actors/mario/palette_undef.h"

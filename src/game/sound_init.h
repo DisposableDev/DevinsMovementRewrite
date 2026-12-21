@@ -6,15 +6,15 @@
 #include "macros.h"
 
 enum SoundMenuFlags {
-    SOUND_MENU_FLAG_HANDAPPEAR      = (1 << 0), // 0x001
-    SOUND_MENU_FLAG_HANDISAPPEAR    = (1 << 1), // 0x002
-    SOUND_MENU_FLAG_UNKNOWN1        = (1 << 2), // 0x004
-    SOUND_MENU_FLAG_PINCHMARIOFACE  = (1 << 3), // 0x008
+    SOUND_MENU_FLAG_HANDAPPEAR = (1 << 0),      // 0x001
+    SOUND_MENU_FLAG_HANDISAPPEAR = (1 << 1),    // 0x002
+    SOUND_MENU_FLAG_UNKNOWN1 = (1 << 2),        // 0x004
+    SOUND_MENU_FLAG_PINCHMARIOFACE = (1 << 3),  // 0x008
     SOUND_MENU_FLAG_PINCHMARIOFACE2 = (1 << 4), // 0x010
-    SOUND_MENU_FLAG_LETGOMARIOFACE  = (1 << 5), // 0x020
-    SOUND_MENU_FLAG_CAMERAZOOMIN    = (1 << 6), // 0x040
-    SOUND_MENU_FLAG_CAMERAZOOMOUT   = (1 << 7), // 0x080
-    SOUND_MENU_FLAG_EXTRA           = (1 << 8), // 0x100
+    SOUND_MENU_FLAG_LETGOMARIOFACE = (1 << 5),  // 0x020
+    SOUND_MENU_FLAG_CAMERAZOOMIN = (1 << 6),    // 0x040
+    SOUND_MENU_FLAG_CAMERAZOOMOUT = (1 << 7),   // 0x080
+    SOUND_MENU_FLAG_EXTRA = (1 << 8),           // 0x100
 };
 
 // Game-thread calls: clear reason tracking and immediately restore pause gain/SFX.
@@ -33,6 +33,7 @@ void play_painting_eject_sound(void);
 void play_infinite_stairs_music(void);
 void set_background_music(u16 a, u16 seqArgs, s16 fadeTimer);
 void fadeout_music(s16 fadeOutTime);
+void init_area_without_music(u16 preset);
 void fadeout_level_music(s16 fadeTimer);
 void play_cutscene_music(u16 seqArgs);
 void play_shell_music(void);

@@ -1,4 +1,4 @@
-include ../util.mk
+include ../make/util.mk
 
 HOST_ENV := $(shell uname 2>/dev/null || echo Unknown)
 HOST_ENV := $(patsubst MINGW%,MinGW,$(HOST_ENV))

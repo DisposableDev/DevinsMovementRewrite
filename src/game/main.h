@@ -1,6 +1,7 @@
 #ifndef MAIN_H
 #define MAIN_H
 
+#include <ultra64.h>
 #include "config.h"
 
 enum VIModes {
@@ -8,6 +9,10 @@ enum VIModes {
     MODE_MPAL,
     MODE_PAL,
 };
+
+extern volatile u8 gPal50;
+void set_pal50_mode(s32 enabled);
+u32 game_rdram_size(void);
 
 #define THREAD1_STACK 0x100
 #define THREAD2_STACK 0x800
@@ -28,8 +33,8 @@ enum ThreadID {
 };
 
 struct RumbleData {
-    u8  comm;
-    u8  level;
+    u8 comm;
+    u8 level;
     s16 time;
     s16 decay;
     u32 soundBits; // Zero for rumble not linked to audio.
@@ -92,7 +97,11 @@ extern struct VblankHandler *gVblankHandler2;
 extern struct SPTask *gActiveSPTask;
 extern s8 gAudioEnabled;
 extern u32 gNumVblanks;
+#ifndef UNLOCK_FPS
+extern volatile u32 gLastVblankTick;
+#endif
 extern s8 gResetTimer;
+extern s32 gBootedFromSoftReset;
 extern s8 gNmiResetBarsTimer;
 extern s8 gDebugLevelSelect;
 #ifdef VANILLA_DEBUG
@@ -114,6 +123,7 @@ void redirect_pre_nmi_to_crash(OSMesgQueue *queue);
 s32 reset_pending(void);
 // Retry graceful RSP shutdown; force HALT after 100 ms. TRUE means its PC is reset.
 s32 reset_rsp_for_pre_nmi(void);
+// TRUE means the task was queued; FALSE leaves it unsubmitted. Completion is asynchronous.
 s32 dispatch_audio_sptask(struct SPTask *spTask);
 void exec_display_list(struct SPTask *spTask);
 void change_vi(OSViMode *mode, int width, int height);

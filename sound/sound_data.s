@@ -57,3 +57,28 @@ gSimpleFlipsScreamPcmEnd:
 .balign 16, 0
 .space (144 * 9), 0
 #endif
+
+#if AUDIO_PAL50_PCM
+// Alternate-rate clips stay in ROM and use the same DMA padding as the originals.
+.balign 16
+glabel gDunkeyPausePcm30kStart
+.incbin "sound/pcm/dunkey_pause_30k.s16be"
+.global gDunkeyPausePcm30kEnd
+gDunkeyPausePcm30kEnd:
+.balign 16, 0
+.space (144 * 9), 0
+.balign 16
+glabel gYoshiCakePcm30kStart
+.incbin "sound/pcm/yoshi_coin_cake_30k.s16be"
+.global gYoshiCakePcm30kEnd
+gYoshiCakePcm30kEnd:
+.balign 16, 0
+.space (144 * 9), 0
+.balign 16
+glabel gSimpleFlipsScreamPcm30kStart
+.incbin "sound/pcm/simpleflips_scream_30k.s16be"
+.global gSimpleFlipsScreamPcm30kEnd
+gSimpleFlipsScreamPcm30kEnd:
+.balign 16, 0
+.space (144 * 9), 0
+#endif

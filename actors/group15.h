@@ -72,7 +72,6 @@ extern const Gfx toad_seg6_dl_06007710[];
 extern const Gfx toad_seg6_us_dl_06007788[];
 extern const Gfx toad_seg6_dl_06007960[];
 extern const Gfx toad_seg6_dl_06007A48[];
-extern const Gfx toad_seg6_us_dl_06007B00[];
 extern const Gfx toad_seg6_dl_06007D10[];
 extern const Gfx toad_seg6_dl_06007EB0[];
 extern const Gfx toad_seg6_dl_060080C0[];

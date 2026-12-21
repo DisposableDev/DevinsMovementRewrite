@@ -6,11 +6,7 @@
 
 #include "types.h"
 
-enum StarSelectorTypes {
-    STAR_SELECTOR_NOT_SELECTED,
-    STAR_SELECTOR_SELECTED,
-    STAR_SELECTOR_100_COINS
-};
+enum StarSelectorTypes { STAR_SELECTOR_NOT_SELECTED, STAR_SELECTOR_SELECTED, STAR_SELECTOR_100_COINS };
 
 Gfx *geo_act_selector_strings(s16 callContext, UNUSED struct GraphNode *node, UNUSED void *context);
 s32 lvl_init_act_selector_values_and_stars(UNUSED s32 arg, UNUSED s32 unused);

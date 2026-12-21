@@ -20,7 +20,11 @@ ALIGNED8 const Texture cave_09001800[] = {
 
 // 0x09002800
 ALIGNED8 const Texture cave_09002800[] = {
-#include "textures/cave/hmc_textures.02800.rgba16.inc.c"
+#include "textures/cave/hmc_textures.02800.rgba16.lossless_ci8.inc.c"
+};
+
+ALIGNED8 const Texture cave_09002800_tlut[] = {
+#include "textures/cave/hmc_textures.02800.rgba16.lossless_ci8.pal"
 };
 
 // 0x09003000
@@ -50,7 +54,11 @@ ALIGNED8 const Texture cave_09006800[] = {
 
 // 0x09007000
 ALIGNED8 const Texture cave_09007000[] = {
-#include "textures/cave/hmc_textures.07000.rgba16.inc.c"
+#include "textures/cave/hmc_textures.07000.rgba16.lossless_ci8.inc.c"
+};
+
+ALIGNED8 const Texture cave_09007000_tlut[] = {
+#include "textures/cave/hmc_textures.07000.rgba16.lossless_ci8.pal"
 };
 
 // 0x09007800

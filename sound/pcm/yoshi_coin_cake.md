@@ -24,11 +24,10 @@ ffmpeg -v error -i "$HOME/Documents/ilosttheruntorngdudewhat.wav" -ac 1 -ar 3200
 ffmpeg -v error -i "$HOME/Documents/ilosttheruntorngdudewhat.wav" -ac 1 -ar 30000 -c:a pcm_s16be -f s16be sound/pcm/yoshi_coin_cake_30k.s16be
 ```
 
-The existing PCM mixer streams the matching-rate asset from ROM into both dry
-channels. Only one rate is linked into a build. Each asset has the existing
-1,296-byte zero DMA tail supplied by `sound_data.s`; no full-clip RAM buffer is
-allocated. Like the pause quote, this path supports US/JP/EU audio and excludes
-Shindou's different audio ABI.
+The PCM mixer streams the clip at the [active output rate](README.md) from
+ROM into both dry channels. `sound_data.s` supplies a 1,296-byte zero DMA tail
+for each asset. No full-clip RAM buffer is allocated. Like the pause quote,
+this path supports US/JP/EU audio and excludes Shindou's different audio ABI.
 
 Only a fatal Yoshi gift coin requests this clip on the cake screen. Music is
 faded out on that entry, and the normal thank-you sound is replaced by the clip.

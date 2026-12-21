@@ -1,16 +1,18 @@
 # Physics Lab
 
 A single open area for movement, collision, surface and power-up experiments.
-It occupies former unused level slot 32, named **PHYSICS LAB** in both existing
-level selectors. The debug boot target is set to this level, act 1. Non-boss
+It occupies former unused level slot 32. Physics Lab is available when the game
+can use 8 MiB of RDRAM. The debug boot target is this level, act 1, with both
+debug level selectors omitting it. Without the Expansion Pak, normal startup
+opens the file menu and ending departures return to Castle Grounds. Non-boss
 enemies use courts grouped by test purpose. Four connected districts surround
 the open central commons; no stars, reset controls or additional HUD are part
 of the map.
 
 A wooden sign hides 60 units from both walls of the underwater shaft's rear
 corner, facing diagonally inward so the reading camera stays inside the shaft.
-The sign and its reading prompt appear only within 125 units of Mario, including
-exactly 125. It reads "You really checked down here?" and follows the shared
+The sign and its reading prompt appear only within 150 units of Mario, including
+exactly 150. It reads "You really checked down here?" and follows the shared
 underwater sign rule: stand on the floor with Metal or Vanish power to read it.
 
 Background music is **Mii Channel — Wii**, converted to SM64 by TheNail from
@@ -39,7 +41,7 @@ statues consistent with the vertical object shadows. The opaque ice lanes, rims
 and sculptures receive decal shadows; water retains transparent-surface shadows.
 Cap and shell boxes have flat ground under their full shadow footprint.
 
-![Source geometry overview; red dots are enemies and gold squares are cap trios](../../docs/physics-lab-overview.png)
+In the full development checkout, run `python3 tools/preview_physics_lab.py` from the repository root to generate the overview, enemy layout and sculpture previews in `docs/`.
 
 ## Layout
 
@@ -82,7 +84,7 @@ and return routes, with longer courses around the outside:
 
 ## Shared terraces and return routes
 
-The [district redesign](../../llm/docs/physics-lab-redesign-2026-10-07/proposal.md)
+The district redesign
 is implemented in the terrain generator. A broad flat forecourt connects the
 starting area, water edge and a chamfered stopping terrace beside the launch
 tower. The terrace occupies X=3150–6350, Z=-2000–-650 and rises continuously
@@ -171,54 +173,6 @@ partitions the rendered floor without replacing its original collision.
 Existing specimens, supplies, enemy placements, motion timing, water volumes
 and level routing remain unchanged.
 
-The open-structure pass replaces 114 support and directory collision triangles
-from the preceding layout, retaining its other 10,670 triangles exactly and
-adding 304 new support/slab triangles. The shared terraces and return loops
-remain unchanged. For that pass, the generator check and 76 focused host
-checks passed, and the GCC 16.2 US/N64 play ROM built successfully. Nine
-scripted walking checks used the normal camera through all six tower ramps,
-the new ground passages, lift approaches and terrace route. Their captured
-checkpoints use the game's camera; separate fixed views show the three
-structural changes:
-
-![Open structures and normal-camera routes in Ares](../../llm/docs/physics-lab-redesign-2026-10-07/open-structures-pass/implemented-views.png)
-
-The preceding open-structure
-[verification record](../../llm/docs/physics-lab-redesign-2026-10-07/open-structures-pass/validation.json)
-identifies the tested ROM/ELF, scripted controller routes and inspected views,
-including two interrupted capture attempts and their completed checkpoints.
-The [previous commons pass](../../llm/docs/physics-lab-redesign-2026-10-07/commons-pass/validation.json)
-retains its ten walking checks for the terrace, district entrances and original
-bridge/water approaches, before the structural supports were opened.
-The [previous connection pass](../../llm/docs/physics-lab-redesign-2026-10-07/composition-pass/validation.json)
-retains its 22-route verification, including the original disk and tilter
-approaches, before the commons and entrances were reshaped.
-The [first-pass record](../../llm/docs/physics-lab-redesign-2026-10-07/implementation-validation.json)
-is retained for its earlier layout. Scripted navigation and fixed-camera views
-remain separate from manual camera/feel testing and hardware or comparative
-performance measurement.
-
-The preceding [wayfinding pass](../../llm/docs/physics-lab-redesign-2026-10-07/wayfinding-pass/validation.json)
-records source/host verification for the arrows, pole and practice paint.
-It preserves the entire terrain collision file. That pass had no ROM
-rebuild or new emulator playtest; the game views above show the preceding
-open-structure build. Its separate source preview records that pass's additions.
-
-The preceding [entrance polish record](../../llm/docs/physics-lab-redesign-2026-10-07/entrance-polish-pass/validation.json)
-covers the larger directory, outer directions and entrance markers. It records
-preservation of every preceding collision triangle, with additions confined
-to the ten low markers. This remains source/host verification without a new
-ROM build or emulator playtest.
-
-![Current directory, junction directions and entrance markers; source preview](../../llm/docs/physics-lab-redesign-2026-10-07/entrance-polish-pass/source-preview.png)
-
-The current [landmark record](../../llm/docs/physics-lab-redesign-2026-10-07/landmark-pass/validation.json)
-covers the shared combat landmark and chamfered quay shoulders, including
-preservation of preceding collision and clear walking routes. This small pass
-has source/host verification without a new ROM build or emulator playtest.
-
-![Combat landmark and angled quay ends; current source preview](../../llm/docs/physics-lab-redesign-2026-10-07/landmark-pass/source-preview.png)
-
 ## Empirical fixtures
 
 The layout proposal's first phase is implemented. Existing courses, sculptures,
@@ -244,8 +198,6 @@ These are physical fixtures and wayfinding. Native-family resets, calibrated
 speed controls, result capture, frame stepping and measurement readouts remain
 the proposal's later instrumentation phase. Pole boarding, drop alignment,
 projectile trials and camera behavior still require an emulator playtest.
-
-![Original sculpture shape reference, including the two removed surface variants](../../docs/physics-lab-sculptures.png)
 
 The sculptures intentionally invite wedging, awkward landings and failed
 standing transitions. Their central undercut has about 151 units of clearance
@@ -296,8 +248,6 @@ Their positions, dimensions, palette and checker phase are retained; incomplete
 footprints keep their geometry. Each label reuses its four enclosing vertices
 for culling before texture loading, with material restoration outside the child.
 Clipping and textured letters have small edge-rounding/antialiasing differences.
-The native RSP measurements and preservation checks are recorded in the
-[optimization report](../../../../physics-lab-rsp-2026-10-07/RESULTS.md).
 
 All 12 statues submit through one small command list, sharing material state
 and one transform. Each retains its prebuilt near/distant mesh and RSP bounding
@@ -338,9 +288,10 @@ are 3.75 times their largest dimension with a 2,250-unit minimum. Zoom extends
 these distances, with separate 10% enter/leave thresholds to prevent flicker.
 No triangle filtering or mesh allocation occurs during drawing.
 
-The object policy retains only simple render cutoffs: selected callback-free
-enemy models at 3,500 camera-depth units, five mover models at 6,000. Zoom
-extends these limits. `generate_physics_lab_bounds.py` validates model layouts
+The object render policy applies camera-depth limits to selected validated enemy
+models: a culled enemy reenters at 3,500 units and stays visible through 3,850.
+Five mover models use 6,000 units. Zoom extends these limits; validated pure
+branch selectors are supported. `generate_physics_lab_bounds.py` validates model layouts
 offline and exports fourteen limit entries; it no longer exports animation or
 shadow radii for runtime visibility. A bounded pointer cache remembers limits
 and unsupported models, resetting on level geometry creation. Unknown models,
@@ -348,10 +299,12 @@ attached graph children and compatibility contexts keep ordinary rendering.
 Normal engine frustum checks still apply. Ordinary lab objects can reject
 before root rotation/scale work while preserving animation, sound and cleanup.
 
-Enemy sleeping has been removed completely, including behavior classification,
-wake checks, per-cell view caching and per-object sleep counters. Distant and
-offscreen enemies follow their normal native updates. Their timing and random
-calls are no longer paused by playground policy. Stable supply boxes still skip
+Physics Lab defaults to aggressive distance sleeping. Enrolled enemies, idle
+supplies and added movers can pause their behavior and animation clocks while
+distant, including visible or active enemies. Proximity, interactions, held state
+and platform support keep required updates live; sleeping collision providers
+still publish collision. `PHYSICS_LAB_AGGRESSIVE_SLEEP=0` selects the conservative
+policy. Stable supply boxes still skip
 redundant setup outside their collision radius without delaying respawns or
 attacks. Waiting Amps/plants/Swoops retain skipped unused angle calculations.
 
@@ -359,7 +312,10 @@ Distant offscreen Skeeter waves and shark trails may be rejected before spawning
 with a 1,600-unit view margin and a 3,000-unit nearby exception. They emit every
 second update nearby and every fourth farther away. Only these cosmetic waves
 use the inexpensive padded view check; rolled/stale/unsupported views retain
-emission. Other particles and gameplay effects remain unchanged.
+emission. Under the default aggressive policy, disposable effects and selected
+spawned projectiles can also be deleted beyond 4,000 units from Mario, with
+parent counters released where required. This includes released Lakitu Spinies,
+water bombs and detached Mr. Blizzard snowballs.
 Visible enemies, friendly NPCs, and cap/shell boxes keep their shadows at any
 camera depth while their models are drawn. Other non-player shadows fade
 between 2,000 and 3,000 camera-depth units, then skip shadow generation;
@@ -367,7 +323,7 @@ Mario, mirrored Mario and held-object shadows retain their normal behavior,
 and model children continue rendering.
 
 Host tests check generated geometry, all terrain detail combinations, drawing
-order, retained cutoffs, fallbacks and continuous enemy update bookkeeping.
+order, retained cutoffs, fallbacks and enemy sleep/wake bookkeeping.
 These are source/host checks, not ares CPU/RSP/RDP timings or visual playtests.
 
 The separate Vanish wall tests remain. Vanish Cap still ignores tagged
@@ -377,7 +333,7 @@ The shuttle travels 1800 units end-to-end. The rocking bridge reaches about
 10 degrees in either direction. The lift rises from Y=140 to Y=820 beneath
 a Y=950 ceiling, leaving 130 units at the top. Closing walls vary their inner
 gap from 1100 to 100 units, with open ends. These fixtures repeat every 256
-frames; the disk completes one revolution in 512 frames. Their behavior only
+active updates; the disk completes one revolution in 512 active updates. Their behavior only
 moves the geometry, using the existing engine's collision and platform carry.
 
 The disk and its approach sit clear of the shuttle's east landing. The original
@@ -400,8 +356,6 @@ Collecting another power cap refreshes the shared timer to that duration;
 normal dialogue/cannon timer pauses still apply.
 
 ## Enemy groups
-
-![Enemy test groups, entry marks and homing-Amp chase ranges](../../docs/physics-lab-enemy-layout.png)
 
 The roster includes all three Goomba sizes, the enabled Floomba, Bob-omb,
 shelled and unshelled Koopa, Piranha Plant, Fire Piranha Plant, Chuckya,
@@ -463,7 +417,7 @@ Chain Chomp's post/chain and changing Koopa/Spiny models are included.
 Moneybag starts in its native coin disguise, which supplies the parent needed
 for its appearance sequence. The Chill Bully bypasses Snowman's Land's fixed
 1030-unit death height here; ordinary lava/death floors still kill it.
-Defeated enemies follow their normal lifecycle; leave and reenter to reset.
+Leave and reenter to reset the enemy groups.
 
 Original actor banks share model and memory slots. A generated, namespaced
 copy of the selected assets lives in the lab's level segment. The adapter in
@@ -477,15 +431,17 @@ Shallow quicksand is deliberately escapable. Ordinary death warps return to the
 map entrance, restoring Mario's render activity after crush death even when
 the same object is reused. The level has no course/save slot or star progression. **Pause,
 select Exit Course, and press A** to return to the castle's front entrance.
-Start resumes play, including when Exit Course is highlighted. This also works
-after entering through a debug level selector. Other courses retain their
-existing exit behavior.
+Start resumes play, including when Exit Course is highlighted. Other courses
+retain their existing exit behavior.
 
 ## Editing and checking
 
+The public ZIP contains the generated level data. The following authoring
+scripts and tests require the full development checkout.
+
 `tools/generate_physics_lab.py` is the terrain source. It emits checked-in
-`model.inc.c` and `collision.inc.c` from the same faces; normal ROM builds
-do not depend on Python. Geometry uses vertex colors and existing object assets.
+`model.inc.c` and `collision.inc.c` from the same faces. Normal ROM builds
+read these files directly. Geometry uses vertex colors and existing object assets.
 Change fixtures and supplies in `script.c`, enemies in `enemies.inc.c`.
 `tools/generate_physics_lab_enemies.py` regenerates the private asset includes
 from original actors and their script dependencies. The original tilting fixture uses the
@@ -509,10 +465,13 @@ python3 tests/test_physics_lab_behaviors.py
 python3 tests/test_physics_lab_assets.py
 python3 tests/test_physics_lab_rendering.py
 python3 tests/test_physics_lab_cleanup.py
-python3 tests/run_regressions.py
+python3 tests/test_physics_lab_activity.py
+python3 tests/run_regressions.py --list --suite render --match lab
 ```
 
-Build a ROM with `make -j4` only for major changes or when requested.
+Choose checks for the affected fixture or behavior; use repeated `--case`
+options to run relevant gameplay cases from the listing. Build a ROM with
+`make -j4` only for major changes or when requested.
 
 The geometry checks read the shipped collision arrays and check clear walking
 routes, both complete Tox Box paths, sculpture approaches and outer margins,

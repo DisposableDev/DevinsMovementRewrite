@@ -10,9 +10,17 @@
 #define MARIO_BACKFLIP_LANDING_BUFFER_FRAMES 6
 #define MARIO_WALL_KICK_INPUT_BUFFER_FRAMES 3
 #define MARIO_BURN_COIN_JUMP_BUFFER_FRAMES 6
+// The signed backwards cone wraps across 180 degrees in unsigned yaw.
+#define MARIO_HAS_BACKWARD_STICK(m)                                                                    \
+    (((m)->input & INPUT_NONZERO_ANALOG)                                                               \
+     && ((u32) ((m)->intendedYaw - (m)->faceAngle[1] - 0x471D) & 0xFFFF) <= 0x71C6)
+#define MARIO_ALLOWS_BACKWARD_MOVE(m)                                                                  \
+    (!game_options_get(GO_REQUIRE_BACKWARD_STICK) || MARIO_HAS_BACKWARD_STICK(m))
 #define MARIO_BACKWARD_LONG_JUMP_CROUCH_FRAMES 5
 #define MARIO_BURN_TIMER_LIMIT 160
-#define MARIO_BURN_DAMAGE_TOTAL (3 * 0x100)
+// Airborne burning advances this many burn-timer units per gameplay update.
+#define MARIO_BURN_AIR_TIMER_STEP 3
+#define MARIO_BURN_DAMAGE_TOTAL 3
 #define MARIO_TWIRL_COOLDOWN_FRAMES 30
 #define MARIO_WALL_TWIRL_SOUND_GAP_FRAMES 6
 #define MARIO_TWIRL_WALL_BOOST_MULTIPLIER 1.15f
@@ -23,7 +31,21 @@ enum MarioSpawnFallProtection {
     MARIO_SPAWN_FALL_PROTECTION_LANDED,
 };
 
+// Action groups used to route and clear move-buffer requests.
+enum MarioMoveBufferFamily {
+    MARIO_MOVE_BUFFER_NONE = 0,
+    MARIO_MOVE_BUFFER_POLE = 1,
+    MARIO_MOVE_BUFFER_HANGING = 2,
+    MARIO_MOVE_BUFFER_LEDGE = 3,
+    MARIO_MOVE_BUFFER_OBJECT_RECOVERY = 4,
+    MARIO_MOVE_BUFFER_TWIRL = 5,
+    MARIO_MOVE_BUFFER_BOWSER_RELEASE = 6,
+    MARIO_MOVE_BUFFER_GROUND_POUND_LAND = 7,
+    MARIO_MOVE_BUFFER_CAP_PICKUP = 8,
+};
+
 s32 mario_is_knockback_recovery(u32 action);
+// Returns the MarioMoveBufferFamily that owns requests for this action.
 s32 mario_move_buffer_family(u32 action);
 s32 mario_is_buffered_landing(u32 action);
 void mario_update_move_buffers(struct MarioState *m);
@@ -46,6 +68,8 @@ void play_mario_landing_sound_once(struct MarioState *m, u32 soundBits);
 void play_mario_heavy_landing_sound(struct MarioState *m, u32 soundBits);
 void play_mario_heavy_landing_sound_once(struct MarioState *m, u32 soundBits);
 void play_mario_sound(struct MarioState *m, s32 primarySoundBits, s32 scondarySoundBits);
+// Clamp each velocity component independently, rather than limiting vector magnitude.
+// The state form also clamps forward and stored slide speeds.
 void mario_limit_velocity_vector(Vec3f velocity);
 void mario_limit_velocity(struct MarioState *m);
 void mario_set_forward_vel(struct MarioState *m, f32 speed);
@@ -59,7 +83,7 @@ s32 mario_floor_is_steep(struct MarioState *m);
 f32 find_floor_height_relative_polar(struct MarioState *m, s16 angleFromMario, f32 distFromMario);
 s16 find_floor_slope(struct MarioState *m, s16 yawOffset);
 Bool32 set_mario_wall(struct MarioState *m, struct Surface *wall);
-Bool32 set_mario_ceil(struct MarioState *m, struct Surface *ceil,  f32 ceilHeight);
+Bool32 set_mario_ceil(struct MarioState *m, struct Surface *ceil, f32 ceilHeight);
 Bool32 set_mario_floor(struct MarioState *m, struct Surface *floor, f32 floorHeight);
 void update_mario_sound_and_camera(struct MarioState *m);
 void set_steep_jump_action(struct MarioState *m);
@@ -87,15 +111,18 @@ s32 mario_transition_underwater_shell_to_swimming(struct MarioState *m);
 s32 mario_is_low_land_pose(struct MarioState *m);
 s32 mario_is_head_underwater(struct MarioState *m);
 s32 mario_has_water_contact(struct MarioState *m, f32 waterLevel);
+s32 mario_is_in_cold_water(struct MarioState *m);
 void mario_update_forced_caps(struct MarioState *m);
 void mario_add_cap_power(struct MarioState *m, u32 flags);
 void mario_clear_cap_flags(struct MarioState *m);
 u32 mario_natural_cap_powers(struct MarioState *m);
 void mario_update_soaked_status(struct MarioState *m);
+s32 mario_is_collecting_star(const struct MarioState *m);
 s32 mario_is_soaked(struct MarioState *m);
 void mario_apply_soaked_status(struct MarioState *m);
 void mario_consume_soaked_status(struct MarioState *m);
 s32 mario_action_locks_camera(u32 action);
+void mario_buffer_forced_pause_input(void);
 s32 set_water_plunge_action(struct MarioState *m);
 void mario_ground_twirl_init(void);
 void mario_air_twirl_init(struct MarioState *m);
@@ -109,6 +136,7 @@ void mario_air_twirl_transition(struct MarioState *m, u32 action);
 // Once per Mario update before interactions: consume queued inputs, advance timers,
 // and attempt air entry or held-L ground continuation. TRUE means a twirl started.
 s32 mario_try_air_twirl(struct MarioState *m);
+s32 mario_try_butt_slide_jump_twirl(struct MarioState *m);
 s32 mario_start_air_twirl(struct MarioState *m, s32 continuation);
 s32 mario_air_twirl_action(struct MarioState *m);
 f32 mario_air_twirl_gravity_scale(struct MarioState *m);
@@ -128,6 +156,7 @@ s32 mario_ground_twirl_action(struct MarioState *m);
 s32 mario_ground_twirl_is_active(struct MarioState *m);
 s32 mario_ground_twirl_is_held_pose(struct MarioState *m);
 s32 mario_ground_twirl_loses_cap_on_damage(struct MarioState *m);
+s32 mario_ground_twirl_is_boo(struct Object *obj);
 s32 mario_ground_twirl_is_enemy(struct Object *obj);
 s32 mario_ground_twirl_is_oversized_enemy(struct Object *obj);
 s32 mario_ground_twirl_is_immune_enemy(struct Object *obj);
@@ -135,12 +164,12 @@ s32 mario_ground_twirl_is_large_enemy(struct Object *obj);
 s32 mario_ground_twirl_rebound_from_stun(struct MarioState *m, struct Object *obj);
 void mario_metal_stun_enemy_on_contact(struct MarioState *m, struct Object *obj);
 void mario_ground_pound_impact(struct MarioState *m);
-void mario_he_thicc_contact_shake(struct MarioState *m);
-s32 mario_has_rumble_contact(struct MarioState *m);
+void mario_new_brother_contact_shake(struct MarioState *m);
 void mario_ground_twirl_reset_cooldown(void);
 s32 execute_mario_action(UNUSED struct Object *obj);
+void mario_restore_normal_cap_in_current_area(void);
 void init_mario(void);
-s32 mario_has_cap_for_damage(struct MarioState *m);
+s32 mario_has_equipped_cap(struct MarioState *m);
 void mario_reset_health_regeneration(struct MarioState *m);
 s32 mario_health_after_pending_damage(struct MarioState *m);
 void mario_queue_respawn_healing(struct MarioState *m);

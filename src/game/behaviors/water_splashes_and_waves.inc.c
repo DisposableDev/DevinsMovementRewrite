@@ -5,10 +5,14 @@ struct WaterDropletParams sWaterSplashDropletParams = {
     /* Flags */ WATER_DROPLET_FLAG_RAND_ANGLE,
     /* Model */ MODEL_WHITE_PARTICLE_SMALL,
     /* Behavior */ bhvWaterDroplet,
-    /* Unused (flag-specific) */ 0, 0,
-    /* Random fvel offset, scale */ 5.0f, 3.0f,
-    /* Random yvel offset, scale */ 30.0f, 20.0f,
-    /* Random size offset, scale */ 0.5f, 1.0f
+    /* Unused (flag-specific) */ 0,
+    0,
+    /* Random fvel offset, scale */ 5.0f,
+    3.0f,
+    /* Random yvel offset, scale */ 30.0f,
+    20.0f,
+    /* Random size offset, scale */ 0.5f,
+    1.0f
 };
 
 // Water droplets from Mario jumping in shallow water.
@@ -16,10 +20,14 @@ struct WaterDropletParams gShallowWaterSplashDropletParams = {
     /* Flags */ WATER_DROPLET_FLAG_RAND_ANGLE | WATER_DROPLET_FLAG_SET_Y_TO_WATER_LEVEL,
     /* Model */ MODEL_WHITE_PARTICLE_SMALL,
     /* Behavior */ bhvWaterDroplet,
-    /* Unused (flag-specific) */ 0, 0,
-    /* Random fvel offset, scale */ 2.0f, 3.0f,
-    /* Random yvel offset, scale */ 20.0f, 20.0f,
-    /* Random size offset, scale */ 0.5f, 1.0f
+    /* Unused (flag-specific) */ 0,
+    0,
+    /* Random fvel offset, scale */ 2.0f,
+    3.0f,
+    /* Random yvel offset, scale */ 20.0f,
+    20.0f,
+    /* Random size offset, scale */ 0.5f,
+    1.0f
 };
 
 // The fish particle easter egg from Mario jumping in shallow water.
@@ -27,22 +35,30 @@ struct WaterDropletParams sWaterDropletFishParams = {
     /* Flags */ WATER_DROPLET_FLAG_RAND_ANGLE | WATER_DROPLET_FLAG_SET_Y_TO_WATER_LEVEL,
     /* Model */ MODEL_FISH,
     /* Behavior */ bhvWaterDroplet,
-    /* Unused (flag-specific) */ 0, 0,
-    /* Random fvel offset, scale */ 2.0f, 3.0f,
-    /* Random yvel offset, scale */ 20.0f, 20.0f,
-    /* Random size offset, scale */ 1.0f, 0.0f
+    /* Unused (flag-specific) */ 0,
+    0,
+    /* Random fvel offset, scale */ 2.0f,
+    3.0f,
+    /* Random yvel offset, scale */ 20.0f,
+    20.0f,
+    /* Random size offset, scale */ 1.0f,
+    0.0f
 };
 
 // Water droplets from Mario running in shallow water.
 struct WaterDropletParams gShallowWaterWaveDropletParams = {
-    /* Flags */ WATER_DROPLET_FLAG_RAND_ANGLE_INCR_BACKWARD | WATER_DROPLET_FLAG_RAND_ANGLE | WATER_DROPLET_FLAG_SET_Y_TO_WATER_LEVEL,
+    /* Flags */ WATER_DROPLET_FLAG_RAND_ANGLE_INCR_BACKWARD | WATER_DROPLET_FLAG_RAND_ANGLE
+        | WATER_DROPLET_FLAG_SET_Y_TO_WATER_LEVEL,
     /* Model */ MODEL_WHITE_PARTICLE_SMALL,
     /* Behavior */ bhvWaterDroplet,
     /* Move angle range */ 0x6000,
     /* Unused (flag-specific) */ 0,
-    /* Random fvel offset, scale */ 2.0f, 8.0f,
-    /* Random yvel offset, scale */ 10.0f, 10.0f,
-    /* Random size offset, scale */ 0.5f, 1.0f
+    /* Random fvel offset, scale */ 2.0f,
+    8.0f,
+    /* Random yvel offset, scale */ 10.0f,
+    10.0f,
+    /* Random size offset, scale */ 0.5f,
+    1.0f
 };
 
 static void spawn_shallow_water_droplets(struct WaterDropletParams *params, s32 count) {
@@ -51,6 +67,10 @@ static void spawn_shallow_water_droplets(struct WaterDropletParams *params, s32 
     s32 waterLevel = find_water_level(o->oPosX, o->oPosZ);
     count = particle_budget_burst_count(PARTICLE_PRIORITY_DROPLET, count);
     for (s32 i = 0; i < count; i++) {
+        if (params == &gShallowWaterSplashDropletParams
+            && compact_water_droplet_spawn(o, params, waterLevel)) {
+            continue;
+        }
         if (spawn_water_droplet_at_water_level(o, params, waterLevel) == NULL) {
             break;
         }
@@ -134,6 +154,10 @@ void bhv_water_splash_spawn_droplets(void) {
         s32 requested = o->oTimer == 2 ? 1 : 2;
         s32 count = particle_budget_burst_count(PARTICLE_PRIORITY_DROPLET, requested);
         for (i = 0; i < count; i++) {
+            if (o->parentObj == gMarioObject && o->behavior == segmented_to_virtual(bhvWaterSplash)
+                && compact_water_droplet_spawn(o, &sWaterSplashDropletParams, o->oPosY)) {
+                continue;
+            }
             if (spawn_water_droplet(o, &sWaterSplashDropletParams) == NULL) {
                 break;
             }
@@ -243,7 +267,7 @@ void bhv_water_droplet_splash_init(void) {
 void bhv_water_droplet_splash_fade(void) {
     if (o->oAction == WATER_DROPLET_ACT_SOAKED) {
         o->oOpacity = MAX(o->oOpacity - 30, 0);
-    } else if (o->oTimer >= 5) {
+    } else if (o->oTimer >= 6) {
         // Ordinary splashes still last six updates despite the longer dry fade.
         obj_mark_for_deletion(o);
     }

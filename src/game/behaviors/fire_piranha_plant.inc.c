@@ -19,9 +19,9 @@ struct ObjectHitbox sPiranhaPlantFireHitbox = {
     /* health:            */ 0,
     /* numLootCoins:      */ 0,
     /* radius:            */ 10,
-    /* height:            */ 20,
+    /* height:            */ 13,
     /* hurtboxRadius:     */ 10,
-    /* hurtboxHeight:     */ 20,
+    /* hurtboxHeight:     */ 13,
 };
 
 s32 sNumActiveFirePiranhaPlants;
@@ -50,8 +50,7 @@ static void fire_piranha_plant_act_hide(void) {
         o->oMoveAngleYaw += (s32) o->oFirePiranhaPlantDeathSpinVel;
         approach_f32_ptr(&o->oFirePiranhaPlantDeathSpinVel, 0.0f, 200.0f);
 
-        if (cur_obj_check_if_near_animation_end()
-            && --o->oFirePiranhaPlantDeathSpinTimer == 0) {
+        if (cur_obj_check_if_near_animation_end() && --o->oFirePiranhaPlantDeathSpinTimer == 0) {
             cur_obj_play_sound_2(SOUND_OBJ_ENEMY_DEFEAT_SHRINK);
         }
     } else if (approach_f32_ptr(&o->oFirePiranhaPlantScale, 0.0f,
@@ -70,8 +69,8 @@ static void fire_piranha_plant_act_hide(void) {
                 obj_die_if_health_non_positive();
                 set_object_respawn_info_bits(o, RESPAWN_INFO_TYPE_NORMAL);
             }
-        } else if (sNumActiveFirePiranhaPlants < 2 && o->oTimer > 100
-                   && o->oDistanceToMario > 100.0f && o->oDistanceToMario < 800.0f) {
+        } else if (sNumActiveFirePiranhaPlants < 2 && o->oTimer > 100 && o->oDistanceToMario > 100.0f
+                   && o->oDistanceToMario < 800.0f) {
             cur_obj_play_sound_2(SOUND_OBJ_PIRANHA_PLANT_APPEAR);
 
             o->oFirePiranhaPlantActive = TRUE;
@@ -101,12 +100,10 @@ static void fire_piranha_plant_act_grow(void) {
             cur_obj_rotate_yaw_toward(o->oAngleToMario, 0x400);
         } else if (obj_is_rendering_enabled() && cur_obj_check_anim_frame(56)) {
             cur_obj_play_sound_2(SOUND_OBJ_FLAME_BLOWN);
-            obj_spit_fire(0,
-                          (s32)( 30.0f * o->oFirePiranhaPlantNeutralScale),
-                          (s32)(140.0f * o->oFirePiranhaPlantNeutralScale),
-                               (  2.5f * o->oFirePiranhaPlantNeutralScale),
-                          MODEL_RED_FLAME_SHADOW,
-                          20.0f, 15.0f, 0x1000);
+            obj_spit_fire(0, (s32) (30.0f * o->oFirePiranhaPlantNeutralScale),
+                          (s32) (140.0f * o->oFirePiranhaPlantNeutralScale),
+                          (2.5f * o->oFirePiranhaPlantNeutralScale), MODEL_RED_FLAME_SHADOW, 20.0f,
+                          15.0f, 0x1000, MOVING_FLAME_BP_MOVE);
         }
     } else if (o->oFirePiranhaPlantScale > o->oFirePiranhaPlantNeutralScale / 2) {
         cur_obj_become_tangible();
@@ -126,11 +123,14 @@ void bhv_fire_piranha_plant_update(void) {
     }
 
     if (obj_check_attacks(&sFirePiranhaPlantHitbox, o->oAction)) {
-        if (--o->oHealth < 0) {
+        o->oHealth--;
+        if (o->oHealth < 0) {
             if (o->oFirePiranhaPlantActive) {
                 sNumActiveFirePiranhaPlants--;
             }
         } else {
+            // The shared attack check reports immediate kills. This plant dies after hiding.
+            player_stats_enemy_damaged(o);
             cur_obj_init_animation_with_sound(FIRE_PIRANHA_PLANT_ANIM_ATTACKED);
         }
 

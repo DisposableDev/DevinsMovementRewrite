@@ -99,6 +99,10 @@ void mario_air_twirl_transition(struct MarioState *m, u32 action) {
 
 static s32 mario_air_twirl_bounce_off_wall(struct MarioState *m);
 
+static s32 mario_is_butt_slide_jump(struct MarioState *m) {
+    return m->prevAction == ACT_BUTT_SLIDE && (m->action == ACT_JUMP || m->action == ACT_STEEP_JUMP);
+}
+
 s32 mario_start_air_twirl(struct MarioState *m, s32 continuation) {
     if (!game_options_get(GO_TWIRLS)) {
         return FALSE;
@@ -174,18 +178,32 @@ s32 mario_start_air_twirl(struct MarioState *m, s32 continuation) {
 
 static s32 mario_air_twirl_input_allowed(struct MarioState *m) {
     // Held Z is compatible with air twirls; fresh Z keeps its native action priority.
-    return game_options_get(GO_TWIRLS) && m->heldObj == NULL && m->riddenObj == NULL
-           && m->health >= 0x100
+    return game_options_get(GO_TWIRLS) && m->heldObj == NULL && m->riddenObj == NULL && m->health > 0
            && (!(m->input & INPUT_Z_DOWN)
                || ((m->action & ACT_FLAG_AIR) && !(m->input & INPUT_Z_PRESSED)))
            && !(m->input & (INPUT_STOMPED | INPUT_SQUISHED | INPUT_FIRST_PERSON));
 }
 
+s32 mario_try_butt_slide_jump_twirl(struct MarioState *m) {
+    if (!m->airTwirlJumpQueued || !mario_is_butt_slide_jump(m) || !mario_air_twirl_input_allowed(m)
+        || m->airTwirlCooldown != 0) {
+        return FALSE;
+    }
+    // The launch update can hit a wall before the regular input pass runs again.
+    m->airTwirlJumpQueued = FALSE;
+    return mario_start_air_twirl(m, FALSE);
+}
+
+// Wall-induced bonk recovery retains its existing twirl window.
+static s32 mario_air_twirl_is_wall_bonk(struct MarioState *m) {
+    return m->prevAction == ACT_AIR_HIT_WALL
+           && (m->action == ACT_SOFT_BONK || m->action == ACT_BACKWARD_AIR_KB
+               || m->action == ACT_FORWARD_AIR_KB);
+}
+
 s32 mario_try_wall_air_twirl(struct MarioState *m) {
     s32 wallContact = m->action == ACT_AIR_HIT_WALL;
-    s32 wallBonk = m->prevAction == ACT_AIR_HIT_WALL
-                   && (m->action == ACT_SOFT_BONK || m->action == ACT_BACKWARD_AIR_KB
-                       || m->action == ACT_FORWARD_AIR_KB);
+    s32 wallBonk = mario_air_twirl_is_wall_bonk(m);
     s32 validWindow = wallContact && m->actionTimer < WALL_KICK_GRACE_FRAMES;
     s32 validBonk = wallBonk && m->wallKickTimer != 0;
     // A fresh Wing twirl remains available after the wall-kick grace expires.
@@ -236,7 +254,11 @@ s32 mario_try_air_twirl(struct MarioState *m) {
     if (m->airTwirlInputFrames > 0) {
         m->airTwirlInputFrames--;
     }
-    if (m->health < 0x100 || (m->action & ACT_GROUP_MASK) == ACT_GROUP_CUTSCENE) {
+    s32 excludedAction = (m->action & ACT_FLAG_RIDING_SHELL) || m->action == ACT_SHOT_FROM_CANNON
+                         || ((m->action & ACT_FLAG_INVULNERABLE) && m->action != ACT_AIR_HIT_WALL
+                             && !mario_air_twirl_is_wall_bonk(m));
+    if (!mario_air_twirl_input_allowed(m) || excludedAction
+        || (m->action & ACT_GROUP_MASK) == ACT_GROUP_CUTSCENE) {
         m->airTwirlInputFrames = 0;
     } else if ((m->action & ACT_FLAG_AIR) && (m->controller->buttonPressed & L_TRIG)) {
         m->airTwirlInputFrames =
@@ -347,7 +369,7 @@ static s32 mario_air_twirl_bounce_off_wall(struct MarioState *m) {
             mario_set_forward_vel(m, absf(m->forwardVel));
             mario_play_wall_bonk_sound(m);
         }
-        m->particleFlags |= PARTICLE_VERTICAL_STAR;
+        m->particleFlags |= PARTICLE_VERTICAL_STAR | PARTICLE_THREE_VERTICAL_STARS;
         player_stats_wall_bonk(m);
         player_stats_twirl_wall_rebound(TRUE);
         queue_rumble_data(5, 40);

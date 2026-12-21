@@ -40,7 +40,8 @@
 #define BETTER_HANGING
 
 /**
- * Change the movement speed when hanging from a ceiling (the vanilla value is 4.0f, has no effect if BETTER_HANGING is enabled).
+ * Change the movement speed when hanging from a ceiling (the vanilla value is 4.0f, has no effect if
+ * BETTER_HANGING is enabled).
  */
 #define HANGING_SPEED 4.0f
 
@@ -61,7 +62,8 @@
 // #define NO_FALL_DAMAGE
 
 /**
- * Disables the scream that mario makes when falling off a great height (this is separate from actual fall damage).
+ * Disables the scream that mario makes when falling off a great height (this is separate from actual
+ * fall damage).
  */
 // #define NO_FALL_DAMAGE_SOUND
 
@@ -74,6 +76,10 @@
  * Fall height for double fall damage. Vanilla is 3000.0f.
  */
 #define FALL_DAMAGE_HEIGHT_LARGE 2100.0f
+
+// Wing Cap retains the original impact-height thresholds, in world units.
+#define FALL_DAMAGE_HEIGHT_WING_SMALL 1150.0f
+#define FALL_DAMAGE_HEIGHT_WING_LARGE 3000.0f
 
 /**
  * Disables Mario getting stuck in snow and sand when falling.
@@ -112,7 +118,8 @@
 #define DISABLE_GROUNDPOUND_BONK
 
 /**
- * Allows Mario to jump kick on steep surfaces that are set to be non slippery, instead of being forced to dive.
+ * Allows Mario to jump kick on steep surfaces that are set to be non slippery, instead of being forced
+ * to dive.
  */
 #define JUMP_KICK_FIX
 
@@ -122,7 +129,8 @@
 #define HANGING_FIX
 
 /**
- * The maximum angle the player can wall kick, in degrees. 0..90. To allow 45 degree wall kicks, you must supply `46` to allow 45 and under.
+ * The maximum angle the player can wall kick, in degrees. 0..90. To allow 45 degree wall kicks, you
+ * must supply `46` to allow 45 and under.
  */
 #define WALL_KICK_DEGREES 60
 
@@ -191,8 +199,8 @@
 #define MARIO_GROUND_AIR_COLLISION_MAX_STEPS 4
 #define MARIO_GROUND_AIR_COLLISION_STEP_DISTANCE 16.0f
 #define MARIO_MAX_FALL_SPEED 100.0f
-#define HE_THICC_MAX_FALL_SPEED 127.0f
-#define HE_THICC_WATER_GRAVITY_SCALE 1.25f
+#define NEW_BROTHER_MAX_FALL_SPEED 127.0f
+#define NEW_BROTHER_WATER_GRAVITY_SCALE 1.25f
 // Wind resistance begins once Mario falls faster than vanilla's 70-unit cap.
 #define FALL_DRAG_START_SPEED 70.0f
 #define FALL_DRAG_GRAVITY_REDUCTION_PER_UNIT 0.035f
@@ -202,10 +210,14 @@
 #define WALK_DEBUG_TARGET_SPEED 127.0f
 #define WALK_STICK_NEGATIVE_DECEL 6.0f
 #define WALK_WALL_HUG_MAX_ANGLE DEGREES(60)
-#define GROUND_NEUTRAL_BRAKE_DECEL 2.0f
-#define GROUND_NEUTRAL_COAST_DECEL 1.0f
-#define GROUND_NEUTRAL_ROLLOUT_BRAKE_DECEL 2.5f
-#define GROUND_NEUTRAL_ROLLOUT_COAST_DECEL 1.5f
+#define GROUND_NEUTRAL_COAST_DRAG 0.10f
+#define GROUND_NEUTRAL_COAST_STOP_SPEED 8.0f
+#define GROUND_SKID_DRAG 0.06f
+#define GROUND_SKID_FLAT_DRAG 0.8f
+#define GROUND_SKID_ICE_DRAG (GROUND_SKID_DRAG * 0.5f)
+#define GROUND_SKID_ICE_FLAT_DRAG (GROUND_SKID_FLAT_DRAG * 0.5f)
+#define GROUND_SKID_STOP_SPEED 0.5f
+#define GROUND_SKID_UNSKID_SPEED 8.0f
 #define HOLD_LIGHT_TARGET_SPEED 20.0f
 #define HOLD_HEAVY_TARGET_SPEED 8.0f
 #define CAPLESS_CAP_PICKUP_AIR_DRAG 1.0f
@@ -222,10 +234,14 @@
 #define JUMP_FORWARD_SPEED_RETENTION 0.90f
 #define TRIPLE_JUMP_SPEED_THRESHOLD 10.0f
 
-#define LONG_JUMP_SPEED_MULTIPLIER 1.2f
-#define LONG_JUMP_BOOST_CAP 52.0f
-#define FORWARD_DIVE_SPEED_BOOST 5.0f
-#define FORWARD_DIVE_BASE_AIR_DRAG 0.8f
+#define LONG_JUMP_BASE_AIR_DRAG 0.5f
+#define LONG_JUMP_AIR_ACCEL 1.5f
+#define LONG_JUMP_EXTRA_DRAG 1.1f
+#define FORWARD_DIVE_LOW_SPEED_BOOST 16.0f
+#define FORWARD_DIVE_HIGH_SPEED_BOOST 10.0f
+#define BUTT_SLIDE_DIVE_SPEED_BOOST 4.0f
+#define FORWARD_DIVE_BASE_AIR_DRAG 1.0f
+#define FORWARD_DIVE_EXTRA_DRAG 1.1f
 #define FORWARD_DIVE_EXTRA_DRAG_THRESHOLD 48.0f
 #define BACKWARD_AIR_VANILLA_DRAG_THRESHOLD -16.0f
 #define BACKWARD_AIR_DRAG_BLEND_START 20.0f
@@ -235,9 +251,22 @@
 #define BACKWARD_AIR_HELD_GAIN_AT_BLEND_START 0.5f
 #define BACKWARD_BUTT_SLIDE_JUMP_AIR_DRAG 2.0f
 #define BACKWARD_JUMP_KICK_UPHILL_DECEL 20.0f
-#define SLIDE_KICK_BASE_AIR_DRAG 0.28f
+// Divisor for jump-kick base drag and ordinary forward/backward drag terms.
+#define JUMP_KICK_AIR_MOMENTUM_RETENTION 1.2f
+// Fraction of horizontal speed retained each steep-jump update.
+#define STEEP_JUMP_AIR_MOMENTUM_RETENTION 0.98f
+// Upward speed for the three Crazy Box ride stages, in units/update.
+#define CRAZY_BOX_FIRST_JUMP_SPEED 54.0f
+#define CRAZY_BOX_SECOND_JUMP_SPEED 72.0f
+#define CRAZY_BOX_FINAL_JUMP_SPEED 120.0f
+// Additive ground-pound drift in units/update, without changing Mario's facing.
+#define GROUND_POUND_STICK_DRIFT_SCALE 0.1f
+#define GROUND_POUND_MAX_STICK_DRIFT 3.2f
+#define GROUND_POUND_FORWARD_SPEED_RETENTION 0.80f
+#define GROUND_POUND_BACKWARD_SPEED_RETENTION 0.92f
+#define SLIDE_KICK_BASE_AIR_DRAG 0.15f
 #define SLIDE_KICK_EXTRA_DRAG_THRESHOLD 64.0f
-#define SLIDE_KICK_AIR_ACCEL 0.5f
+#define SLIDE_KICK_AIR_ACCEL 0.55f
 #define SIDE_FLIP_AIR_ACCEL 2.0f
 #define SIDE_FLIP_HORIZONTAL_SPEED_CAP 40.0f
 
@@ -324,8 +353,11 @@
 #define WATER_JUMP_UPWARD_BOOST 9.0f
 #define WATER_JUMP_SPEED_SCALE 1.2f
 #define WATER_JUMP_WALL_KICK_LOCK_FRAMES 10
+// Inherited wall-contact speed when the unlocked jump cannot enter a wall-kick window.
+#define WATER_JUMP_WALL_CONTACT_SPEED 15.0f
 
-// Forward-only air acceleration without draining water-exit momentum.
+// Preserve the launch before allowing backward steering.
+#define WATER_JUMP_AIR_BACKWARD_LOCK_FRAMES 6
 #define WATER_JUMP_AIR_ACCEL 1.5f
 #define WATER_JUMP_AIR_SPEED 32.0f
 

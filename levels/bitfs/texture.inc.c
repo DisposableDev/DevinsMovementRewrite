@@ -5,7 +5,11 @@ ALIGNED8 static const Texture bitfs_seg7_texture_07000000[] = {
 
 // 0x07001000 - 0x07001800
 ALIGNED8 static const Texture bitfs_seg7_texture_07001000[] = {
-#include "levels/bitfs/1.rgba16.inc.c"
+#include "levels/bitfs/1.rgba16.lossless_ci4.inc.c"
+};
+
+ALIGNED8 static const Texture bitfs_seg7_texture_07001000_tlut[] = {
+#include "levels/bitfs/1.rgba16.lossless_ci4.pal"
 };
 
 // 0x07001800 - 0x07002000

@@ -27,7 +27,8 @@ void bhv_scuttlebug_loop(void) {
     cur_obj_update_floor_and_walls();
 
     if (o->oSubAction != 0
-        && cur_obj_set_hitbox_and_die_if_attacked(&sScuttlebugHitbox, SOUND_OBJ_DYING_ENEMY1, o->oScuttlebugHasNoLootCoins)) {
+        && cur_obj_set_hitbox_and_die_if_attacked(&sScuttlebugHitbox, SOUND_OBJ_DYING_ENEMY1,
+                                                  o->oScuttlebugHasNoLootCoins)) {
         o->oSubAction = 3;
     }
 
@@ -48,7 +49,7 @@ void bhv_scuttlebug_loop(void) {
 
         case 1:
             o->oForwardVel = 5.0f;
-            if (cur_obj_lateral_dist_from_mario_to_home() > 1000.0f) {
+            if (mario_is_using_door() || cur_obj_lateral_dist_from_mario_to_home() > 1000.0f) {
                 o->oAngleToMario = cur_obj_angle_to_home();
             } else {
                 if (o->oScuttlebugIsAtttacking == 0) {

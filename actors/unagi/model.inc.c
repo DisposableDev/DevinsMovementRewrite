@@ -498,16 +498,17 @@ const Gfx unagi_seg5_dl_0500DD08[] = {
 };
 
 // 0x0500DDE0
+// Match the four receiver triangles in the head mesh for the fogged eye decal.
 static const Vtx unagi_seg5_vertex_0500DDE0[] = {
-#include "assets/rom/generated/19b6d13da70f0e9b8100.inc.c"
-
-
-
-
-
-
-
-
+    {{{506, -68, -116}, 0, {1519, 199}, {0xff, 0xff, 0xff, 0xff}}},
+    {{{679, 53, -95}, 0, {224, 609}, {0xff, 0xff, 0xff, 0xff}}},
+    {{{700, -50, -38}, 0, {224, -160}, {0xff, 0xff, 0xff, 0xff}}},
+    {{{768, 55, 0}, 0, {-519, 232}, {0xff, 0xff, 0xff, 0xff}}},
+    {{{768, 55, 0}, 0, {-520, 232}, {0xff, 0xff, 0xff, 0xff}}},
+    {{{679, 53, 96}, 0, {223, 609}, {0xff, 0xff, 0xff, 0xff}}},
+    {{{700, -50, 39}, 0, {224, -160}, {0xff, 0xff, 0xff, 0xff}}},
+    {{{679, 53, 96}, 0, {224, 609}, {0xff, 0xff, 0xff, 0xff}}},
+    {{{506, -68, 121}, 0, {1526, 211}, {0xff, 0xff, 0xff, 0xff}}},
 };
 
 // 0x0500DE70 - 0x0500DEB8
@@ -525,7 +526,9 @@ const Gfx unagi_seg5_dl_0500DE70[] = {
 const Gfx unagi_seg5_dl_0500DEB8[] = {
     gsDPPipeSync(),
     gsDPSetCycleType(G_CYC_2CYCLE),
-    gsDPSetRenderMode(G_RM_FOG_SHADE_A, G_RM_AA_ZB_TEX_EDGE2),
+    gsDPSetRenderMode(G_RM_FOG_SHADE_A, G_RM_AA_ZB_OPA_DECAL2 | CVG_X_ALPHA),
+    gsDPSetBlendColor(0, 0, 0, 1),
+    gsDPSetAlphaCompare(G_AC_THRESHOLD),
     gsDPSetDepthSource(G_ZS_PIXEL),
     gsDPSetFogColor(5, 80, 75, 255),
     gsSPFogPosition(900, 1000),
@@ -540,6 +543,8 @@ const Gfx unagi_seg5_dl_0500DEB8[] = {
     gsSPDisplayList(unagi_seg5_dl_0500DE70),
     gsSPTexture(0xFFFF, 0xFFFF, 0, G_TX_RENDERTILE, G_OFF),
     gsDPPipeSync(),
+    gsDPSetAlphaCompare(G_AC_NONE),
+    gsDPSetBlendColor(0, 0, 0, 0),
     gsDPSetCycleType(G_CYC_1CYCLE),
     gsDPSetRenderMode(G_RM_AA_ZB_TEX_EDGE, G_RM_NOOP2),
     gsSPClearGeometryMode(G_FOG),

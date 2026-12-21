@@ -8,11 +8,13 @@
  * -- COIN --
  **************/
 
-/**
- * The distance from Mario at which coin formations spawn their coins. Vanilla is 2000.0f.
- * Set this to o->oDrawingDistance for a more reasonable range at the cost of performance.
- */
-#define COIN_FORMATION_DISTANCE 2000.0f
+// Red coins are exempt from the 3D draw distance from Mario.
+#define COIN_DRAW_DISTANCE 4000.0f
+// Capture 512-unit horizontal cells at pickup time and reuse them for drawing.
+#define COIN_GRID_CELL(coord) ((s32) (coord) >> 9)
+#define COIN_GRID_DRAW_RANGE 4
+// A five-coin line reaches 320 units either side of its spawner.
+#define COIN_FORMATION_DISTANCE (COIN_DRAW_DISTANCE + 320.0f)
 
 /**
  * Moving Coins flicker and disappear when they hit lava instead of being instantly deleted.
@@ -25,9 +27,10 @@
 // #define BLUE_COIN_SWITCH_RETRY
 
 /**
- * Allow previewing blue coin locations from a blue coin switch when Mario is standing on the blue coin switch.
+ * Allow previewing blue coin locations from a blue coin switch when Mario is standing on the blue coin
+ * switch.
  */
-// #define BLUE_COIN_SWITCH_PREVIEW
+#define BLUE_COIN_SWITCH_PREVIEW
 
 /****************
  * -- GOOMBA --
@@ -39,8 +42,9 @@
 // #define TINY_GOOMBA_ALWAYS_DROPS_COIN
 
 /**
- * Floombas! These fellas sport custom behaviors (bhvFloomba, bhvFloombaTripletSpawner) and of course the iconic Floomba texture.
- * Also supports macros (macro_floomba, macro_huge_floomba, macro_tiny_floomba, macro_floomba_triplet_spawner, macro_floomba_quintuplet_spawner).
+ * Floombas! These fellas sport custom behaviors (bhvFloomba, bhvFloombaTripletSpawner) and of course
+ * the iconic Floomba texture. Also supports macros (macro_floomba, macro_huge_floomba,
+ * macro_tiny_floomba, macro_floomba_triplet_spawner, macro_floomba_quintuplet_spawner).
  */
 #define FLOOMBAS
 
@@ -119,7 +123,7 @@
 /**
  * The number of parts Pokey has, including the head. Vanilla is 5, max is 30.
  */
-#define POKEY_NUM_SEGMENTS       5
+#define POKEY_NUM_SEGMENTS 5
 
 /*****************
  * -- WIGGLER --
@@ -128,4 +132,4 @@
 /**
  * The number of segments Wiggler has, not including the head. Vanilla is 4.
  */
-#define WIGGLER_NUM_SEGMENTS     4
+#define WIGGLER_NUM_SEGMENTS 4

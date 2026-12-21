@@ -1,4 +1,7 @@
+// This translation unit also owns the behavior fragments included below;
+// feature headers here provide declarations used by those fragments.
 #include "game_options_runtime.h"
+#include "game_timing.h"
 #include "game/bowser_arena.h"
 #include "player_stats.h"
 #include <PR/ultratypes.h>
@@ -27,7 +30,7 @@
 #include "levels/bob/header.h"
 #include "levels/ttm/header.h"
 #include "mario.h"
-#include "mario_he_thicc.h"
+#include "mario_new_brother.h"
 #include "mario_actions_cutscene.h"
 #include "mario_misc.h"
 #include "memory.h"
@@ -81,50 +84,15 @@ void set_yoshi_as_not_dead(void) {
 }
 
 /**
- * An unused geo function. Bears strong similarity to geo_bits_bowser_coloring, and relates something
- * of the opacity of an object to something else. Perhaps like, giving a parent object the same
- * opacity?
- */
-Gfx UNUSED *geo_obj_transparency_something(s32 callContext, struct GraphNode *node, UNUSED Mat4 *mtx) {
-    Gfx *gfxHead = NULL;
-    Gfx *gfx;
-
-    if (callContext == GEO_CONTEXT_RENDER) {
-        struct Object *heldObject = (struct Object *) gCurGraphNodeObject;
-        struct Object *obj = (struct Object *) node;
-
-
-        if (gCurGraphNodeHeldObject != NULL) {
-            heldObject = gCurGraphNodeHeldObject->objNode;
-        }
-
-        gfxHead = alloc_display_list(3 * sizeof(Gfx));
-        gfx = gfxHead;
-        SET_GRAPH_NODE_LAYER(obj->header.gfx.node.flags, LAYER_TRANSPARENT);
-
-        gDPSetEnvColor(gfx++, 255, 255, 255, heldObject->oOpacity);
-
-        gSPEndDisplayList(gfx);
-    }
-
-    return gfxHead;
-}
-
-/**
- * Backwards compatibility, used to be a duplicate function
- */
-#define absf_2 absf
-
-/**
  * Turns an object away from floors/walls that it runs into.
  */
 void turn_obj_away_from_surface(f32 velX, f32 velZ, f32 nX, UNUSED f32 nY, f32 nZ, f32 *objYawX,
-                            f32 *objYawZ) {
-    *objYawX = (nZ * nZ - nX * nX) * velX / (nX * nX + nZ * nZ)
-               - 2 * velZ * (nX * nZ) / (nX * nX + nZ * nZ);
+                                f32 *objYawZ) {
+    *objYawX =
+        (nZ * nZ - nX * nX) * velX / (nX * nX + nZ * nZ) - 2 * velZ * (nX * nZ) / (nX * nX + nZ * nZ);
 
-    *objYawZ = (nX * nX - nZ * nZ) * velZ / (nX * nX + nZ * nZ)
-               - 2 * velX * (nX * nZ) / (nX * nX + nZ * nZ);
+    *objYawZ =
+        (nX * nX - nZ * nZ) * velZ / (nX * nX + nZ * nZ) - 2 * velX * (nX * nZ) / (nX * nX + nZ * nZ);
 }
 
 /**
@@ -140,7 +108,8 @@ s8 obj_find_wall(f32 objNewX, f32 objY, f32 objNewZ, f32 objVelX, f32 objVelZ) {
     hitbox.offsetY = o->hitboxHeight / 2;
     hitbox.radius = o->hitboxRadius;
 
-    s32 wallCount = find_wall_collisions(&hitbox);
+    s32 wallCount = o->oInteractType == INTERACT_COIN ? find_coin_wall_collisions(&hitbox)
+                                                      : find_wall_collisions(&hitbox);
     // Edge and containment pushes can have no interactive wall reference.
     if (wallCount != 0 || hitbox.x != objNewX || hitbox.z != objNewZ) {
         o->oPosX = hitbox.x;
@@ -191,7 +160,8 @@ s8 turn_obj_away_from_steep_floor(struct Surface *objFloor, f32 floorY, f32 objV
     if (floor_nY < 0.5f && floorY > o->oPosY) {
         objVelXCopy = objVelX;
         objVelZCopy = objVelZ;
-        turn_obj_away_from_surface(objVelXCopy, objVelZCopy, floor_nX, floor_nY, floor_nZ, &objYawX, &objYawZ);
+        turn_obj_away_from_surface(objVelXCopy, objVelZCopy, floor_nX, floor_nY, floor_nZ, &objYawX,
+                                   &objYawZ);
         o->oMoveAngleYaw = atan2s(objYawZ, objYawX);
         return FALSE;
     }
@@ -273,8 +243,12 @@ void calc_new_obj_vel_and_pos_y(struct Surface *objFloor, f32 objFloorY, f32 obj
         objVelX += floor_nX * vel;
         objVelZ += floor_nZ * vel;
 
-        if (objVelX < NEAR_ZERO && objVelX > -NEAR_ZERO) objVelX = 0;
-        if (objVelZ < NEAR_ZERO && objVelZ > -NEAR_ZERO) objVelZ = 0;
+        if (objVelX < NEAR_ZERO && objVelX > -NEAR_ZERO) {
+            objVelX = 0;
+        }
+        if (objVelZ < NEAR_ZERO && objVelZ > -NEAR_ZERO) {
+            objVelZ = 0;
+        }
 
         if (objVelX != 0 || objVelZ != 0) {
             o->oMoveAngleYaw = atan2s(objVelZ, objVelX);
@@ -285,7 +259,8 @@ void calc_new_obj_vel_and_pos_y(struct Surface *objFloor, f32 objFloorY, f32 obj
     }
 }
 
-void calc_new_obj_vel_and_pos_y_underwater(struct Surface *objFloor, f32 floorY, f32 objVelX, f32 objVelZ, f32 waterY) {
+void calc_new_obj_vel_and_pos_y_underwater(struct Surface *objFloor, f32 floorY, f32 objVelX,
+                                           f32 objVelZ, f32 waterY) {
     object_platform_motion_before_step(o);
     f32 floor_nX = objFloor->normal.x;
     f32 floor_nY = objFloor->normal.y;
@@ -329,8 +304,12 @@ void calc_new_obj_vel_and_pos_y_underwater(struct Surface *objFloor, f32 floorY,
         objVelZ += floor_nZ * velm;
     }
 
-    if (objVelX < NEAR_ZERO && objVelX > -NEAR_ZERO) objVelX = 0;
-    if (objVelZ < NEAR_ZERO && objVelZ > -NEAR_ZERO) objVelZ = 0;
+    if (objVelX < NEAR_ZERO && objVelX > -NEAR_ZERO) {
+        objVelX = 0;
+    }
+    if (objVelZ < NEAR_ZERO && objVelZ > -NEAR_ZERO) {
+        objVelZ = 0;
+    }
 
     if (o->oVelY < NEAR_ZERO && o->oVelY > -NEAR_ZERO) {
         o->oVelY = 0;
@@ -362,7 +341,7 @@ void obj_splash(s32 waterY, s32 objY) {
     u32 globalTimer = gGlobalTimer;
 
     // Spawns waves if near surface of water and plays a noise if entering.
-    if ((f32)(waterY + 30) > o->oPosY && o->oPosY > (f32)(waterY - 30)) {
+    if ((f32) (waterY + 30) > o->oPosY && o->oPosY > (f32) (waterY - 30)) {
         // A cap can rest on the surface for many updates; its generic object
         // step should not leave a continuous trail of surface waves.
         if (!obj_has_behavior(o, bhvNormalCap) && !obj_has_behavior(o, bhvWingCap)
@@ -407,7 +386,7 @@ s16 object_step(void) {
 
     floorY = find_floor(objX + objVelX, objY, objZ + objVelZ, &sObjFloor);
 
-    o->oFloor       = sObjFloor;
+    o->oFloor = sObjFloor;
     o->oFloorHeight = floorY;
 
     if (turn_obj_away_from_steep_floor(sObjFloor, floorY, objVelX, objVelZ) == 1) {
@@ -420,8 +399,7 @@ s16 object_step(void) {
         }
     } else {
         // Treat any awkward floors similar to a wall.
-        collisionFlags +=
-            ((collisionFlags & OBJ_COL_FLAG_HIT_WALL) ^ OBJ_COL_FLAG_HIT_WALL);
+        collisionFlags += ((collisionFlags & OBJ_COL_FLAG_HIT_WALL) ^ OBJ_COL_FLAG_HIT_WALL);
     }
 
     obj_update_pos_vel_xz();
@@ -530,11 +508,11 @@ void obj_return_and_displace_home(struct Object *obj, f32 homeX, UNUSED f32 home
     s16 angleToNewHome;
     f32 homeDistX, homeDistZ;
 
-    if ((s32)(random_float() * 50.0f) == 0) {
+    if (rng_bounded(RNG_ENEMY, 50) == 0) {
         obj->oHomeX =
-            (f32) (homeJitterHalfWidth * 2) * random_float() - (f32) homeJitterHalfWidth + homeX;
+            (f32) (homeJitterHalfWidth * 2) * rng_float(RNG_ENEMY) - (f32) homeJitterHalfWidth + homeX;
         obj->oHomeZ =
-            (f32) (homeJitterHalfWidth * 2) * random_float() - (f32) homeJitterHalfWidth + homeZ;
+            (f32) (homeJitterHalfWidth * 2) * rng_float(RNG_ENEMY) - (f32) homeJitterHalfWidth + homeZ;
     }
 
     homeDistX = obj->oHomeX - obj->oPosX;
@@ -601,7 +579,7 @@ void obj_spawn_yellow_coins(struct Object *obj, s8 nCoins) {
     for (count = 0; count < nCoins; count++) {
         coin = spawn_object(obj, MODEL_YELLOW_COIN, bhvMovingYellowCoin);
         coin->oForwardVel = 10.0f;
-        coin->oVelY = random_float() * 40 + 20;
+        coin->oVelY = rng_float(RNG_GAMEPLAY) * 40 + 20;
         coin->oMoveAngleYaw = obj_angle_to_object(coin, gMarioObject);
     }
 }
@@ -703,8 +681,6 @@ void obj_check_floor_death(s16 collisionFlags, struct Surface *floor) {
  * audio, and eventually despawning it. Returns TRUE when the obj is dead.
  */
 s32 obj_lava_death(void) {
-    struct Object *deathSmoke;
-
     if (o->oTimer > 30) {
         player_stats_enemy_defeated(o);
         o->activeFlags = ACTIVE_FLAG_DEACTIVATED;
@@ -716,11 +692,15 @@ s32 obj_lava_death(void) {
 
     if ((o->oTimer % 8) == 0) {
         cur_obj_play_sound_2(SOUND_OBJ_BULLY_EXPLODE_LAVA);
-        deathSmoke = spawn_object(o, MODEL_SMOKE, bhvBobombBullyDeathSmoke);
-        deathSmoke->oPosX += random_float() * 20.0f;
-        deathSmoke->oPosY += random_float() * 20.0f;
-        deathSmoke->oPosZ += random_float() * 20.0f;
-        deathSmoke->oForwardVel = random_float() * 10.0f;
+        struct Object *deathSmoke =
+            try_spawn_particle(o, MODEL_SMOKE, bhvBobombBullyDeathSmoke, PARTICLE_PRIORITY_MIST);
+        if (deathSmoke != NULL) {
+            deathSmoke->bowserArenaOwner = o->bowserArenaOwner;
+            deathSmoke->oPosX += random_float() * 20.0f;
+            deathSmoke->oPosY += random_float() * 20.0f;
+            deathSmoke->oPosZ += random_float() * 20.0f;
+            deathSmoke->oForwardVel = random_float() * 10.0f;
+        }
     }
 
     return FALSE;
@@ -731,12 +711,21 @@ s32 obj_lava_death(void) {
  */
 void spawn_orange_number(s8 behParam, s16 relX, s16 relY, s16 relZ) {
 #ifdef DIALOG_INDICATOR
-    if (behParam > ORANGE_NUMBER_F) return;
+    if (behParam > ORANGE_NUMBER_F) {
+        return;
+    }
 #else
-    if (behParam > ORANGE_NUMBER_9) return;
+    if (behParam > ORANGE_NUMBER_9) {
+        return;
+    }
 #endif
 
-    struct Object *orangeNumber = spawn_object_relative(behParam, relX, relY, relZ, o, MODEL_NUMBER, bhvOrangeNumber);
+    struct Object *orangeNumber = try_spawn_particle_relative(
+        behParam, relX, relY, relZ, 1.0f, o, MODEL_NUMBER, bhvOrangeNumber, PARTICLE_PRIORITY_FEEDBACK);
+    if (orangeNumber == NULL) {
+        return;
+    }
+    orangeNumber->bowserArenaOwner = o->bowserArenaOwner;
     orangeNumber->oPosY += 25.0f;
     orangeNumber->oOrangeNumberOffset = relX;
     orangeNumber->oHomeX = o->oPosX;
@@ -763,7 +752,7 @@ UNUSED s32 debug_sequence_tracker(s16 debugInputSequence[]) {
     if (debugInputSequence[sDebugSequenceTracker] & gPlayer1Controller->buttonPressed) {
         sDebugSequenceTracker++;
         sDebugTimer = 0;
-    // If wrong input or timer reaches 10, reset sequence progress.
+        // If wrong input or timer reaches 10, reset sequence progress.
     } else if (sDebugTimer == 10 || gPlayer1Controller->buttonPressed != 0) {
         sDebugSequenceTracker = 0;
         sDebugTimer = 0;

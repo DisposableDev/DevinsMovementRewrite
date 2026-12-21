@@ -4,6 +4,12 @@
  * Main loop of the hour and minute hands of the Tick Tock Clock painting.
  */
 void bhv_rotating_clock_arm_loop(void) {
+    s16 *angle = cur_obj_has_behavior(bhvClockMinuteHand) ? &gCastleClock.minute : &gCastleClock.hour;
+    if (gCastleClock.broken && !gCastleClock.blocked) {
+        o->oFaceAngleRoll = *angle;
+        gTTCSpeedSetting = TTC_SPEED_STOPPED;
+        return;
+    }
     struct Surface *marioSurface = gMarioState->floor;
     u16 rollAngle = o->oFaceAngleRoll;
     o->oFloorHeight = gMarioState->floorHeight;
@@ -13,7 +19,7 @@ void bhv_rotating_clock_arm_loop(void) {
     // Probably a safety check for when you leave the level through the painting
     //   to make sure the setting isn't accidentally locked in as you fly out.
     if (o->oAction == 0) {
-        if (marioSurface->type == SURFACE_DEFAULT && o->oTimer >= 4) {
+        if (marioSurface != NULL && marioSurface->type == SURFACE_DEFAULT && o->oTimer >= 4) {
             o->oAction++;
         }
     } else if (o->oAction == 1) {
@@ -49,4 +55,5 @@ void bhv_rotating_clock_arm_loop(void) {
     if (o->oAction < 2) {
         cur_obj_rotate_face_angle_using_vel();
     }
+    *angle = o->oFaceAngleRoll;
 }

@@ -50,7 +50,9 @@ static s32 find_wall_collisions_from_list(struct SurfaceQueryIterator candidates
 
         // Determine if checking for the camera or not.
         if (gCollisionFlags & COLLISION_FLAG_CAMERA) {
-            if (surf->flags & SURFACE_FLAG_NO_CAM_COLLISION) {
+            if ((surf->flags & SURFACE_FLAG_NO_CAM_COLLISION)
+                || (type == SURFACE_BBH_CAROUSEL_WALL
+                    && (gCollisionFlags & COLLISION_FLAG_BBH_CAROUSEL_CAMERA))) {
                 continue;
             }
         } else {
@@ -75,11 +77,39 @@ static s32 find_wall_collisions_from_list(struct SurfaceQueryIterator candidates
 
         // Walls sharing a plane may be far apart in a large partition cell.
         // The edge solver's margin can grow after earlier wall pushes.
-        f32 reach = MAX(radius, margin_radius) + 1.0f;
-        if (pos[0] < MIN(surf->vertex1[0], MIN(surf->vertex2[0], surf->vertex3[0])) - reach
-            || pos[0] > MAX(surf->vertex1[0], MAX(surf->vertex2[0], surf->vertex3[0])) + reach
-            || pos[2] < MIN(surf->vertex1[2], MIN(surf->vertex2[2], surf->vertex3[2])) - reach
-            || pos[2] > MAX(surf->vertex1[2], MAX(surf->vertex2[2], surf->vertex3[2])) + reach) {
+        const f32 boundsPadding = 1.0f;
+        f32 reach = MAX(radius, margin_radius) + boundsPadding;
+        s32 minX, maxX, minZ, maxZ;
+#if !WALL_HEIGHT_GROUP_SCAN
+        if (gCurrLevelNum == LEVEL_BOWSER_3 && (surf->flags & SURFACE_FLAG_DYNAMIC)) {
+            static struct {
+                struct Surface *surface;
+                u32 frame;
+                s16 minX, maxX, minZ, maxZ;
+            } cache[32];
+            u32 slot = ((unsigned long) surf >> 3) & 31;
+            if (cache[slot].surface != surf || cache[slot].frame != gGlobalTimer) {
+                cache[slot].surface = surf;
+                cache[slot].frame = gGlobalTimer;
+                cache[slot].minX = MIN(surf->vertex1[0], MIN(surf->vertex2[0], surf->vertex3[0]));
+                cache[slot].maxX = MAX(surf->vertex1[0], MAX(surf->vertex2[0], surf->vertex3[0]));
+                cache[slot].minZ = MIN(surf->vertex1[2], MIN(surf->vertex2[2], surf->vertex3[2]));
+                cache[slot].maxZ = MAX(surf->vertex1[2], MAX(surf->vertex2[2], surf->vertex3[2]));
+            }
+            minX = cache[slot].minX;
+            maxX = cache[slot].maxX;
+            minZ = cache[slot].minZ;
+            maxZ = cache[slot].maxZ;
+        } else
+#endif
+        {
+            minX = MIN(surf->vertex1[0], MIN(surf->vertex2[0], surf->vertex3[0]));
+            maxX = MAX(surf->vertex1[0], MAX(surf->vertex2[0], surf->vertex3[0]));
+            minZ = MIN(surf->vertex1[2], MIN(surf->vertex2[2], surf->vertex3[2]));
+            maxZ = MAX(surf->vertex1[2], MAX(surf->vertex2[2], surf->vertex3[2]));
+        }
+        if (pos[0] < minX - reach || pos[0] > maxX + reach || pos[2] < minZ - reach
+            || pos[2] > maxZ + reach) {
             continue;
         }
 
@@ -127,6 +157,7 @@ static s32 find_wall_collisions_from_list(struct SurfaceQueryIterator candidates
             if (cache != NULL
                 && (pos[0] < cache->minX || pos[0] > cache->maxX || pos[2] < cache->minZ
                     || pos[2] > cache->maxZ)) {
+                // The caller discards partial results and restarts from the original query.
                 *leftCache = TRUE;
                 return numCols;
             }
@@ -142,6 +173,7 @@ static s32 find_wall_collisions_from_list(struct SurfaceQueryIterator candidates
             if (cache != NULL
                 && (pos[0] < cache->minX || pos[0] > cache->maxX || pos[2] < cache->minZ
                     || pos[2] > cache->maxZ)) {
+                // The caller discards partial results and restarts from the original query.
                 *leftCache = TRUE;
                 return numCols;
             }

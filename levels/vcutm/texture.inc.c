@@ -1,6 +1,10 @@
 // 0x07000000 - 0x07000800
 ALIGNED8 static const Texture vcutm_seg7_texture_07000000[] = {
-#include "levels/vcutm/0.rgba16.inc.c"
+#include "levels/vcutm/0.rgba16.lossless_ci8.inc.c"
+};
+
+ALIGNED8 static const Texture vcutm_seg7_texture_07000000_tlut[] = {
+#include "levels/vcutm/0.rgba16.lossless_ci8.pal"
 };
 
 // 0x07000800 - 0x07001800
@@ -10,7 +14,11 @@ ALIGNED8 static const Texture vcutm_seg7_texture_07000800[] = {
 
 // 0x07001800 - 0x07002800
 ALIGNED8 static const Texture vcutm_seg7_texture_07001800[] = {
-#include "levels/vcutm/2.rgba16.inc.c"
+#include "levels/vcutm/2.rgba16.lossless_ci8.inc.c"
+};
+
+ALIGNED8 static const Texture vcutm_seg7_texture_07001800_tlut[] = {
+#include "levels/vcutm/2.rgba16.lossless_ci8.pal"
 };
 
 // 0x07002800 - 0x07003000

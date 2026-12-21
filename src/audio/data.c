@@ -10,9 +10,10 @@ extern struct OSMesgQueue OSMesgQueue1;
 extern struct OSMesgQueue OSMesgQueue2;
 extern struct OSMesgQueue OSMesgQueue3;
 
-// Since the audio session is just one now, the reverb settings are duplicated to match the original audio setting scenario.
-// It's a bit hacky but whatever lol. Index range must be defined, since it's needed by the compiler.
-// To increase reverb window sizes beyond 64, please increase the REVERB_WINDOW_SIZE_MAX in heap.c by a factor of 0x40.
+// Since the audio session is just one now, the reverb settings are duplicated to match the original
+// audio setting scenario. It's a bit hacky but whatever lol. Index range must be defined, since it's
+// needed by the compiler. To increase reverb window sizes beyond 64, please increase the
+// REVERB_WINDOW_SIZE_MAX in heap.c by a factor of 0x40.
 #ifdef VERSION_EU
 struct ReverbSettingsEU sReverbSettings[8] = {
     { /*Downsample Rate*/ 1, /*Window Size*/ 64, /*Gain*/ 0x2FFF },
@@ -48,52 +49,92 @@ struct AudioSessionSettingsEU gAudioSessionPresets[] = {
 #ifdef BETTER_REVERB
 // Each entry represents an array of variable audio buffer sizes / delays for each respective filter.
 u32 sReverbDelaysArr[][NUM_ALLPASS] = {
-    { /* 0 */ 
-        4, 4, 4,
-        4, 4, 4,
-        4, 4, 4,
-        4, 4, 4,
+    {
+        /* 0 */
+        4,
+        4,
+        4,
+        4,
+        4,
+        4,
+        4,
+        4,
+        4,
+        4,
+        4,
+        4,
     },
-    { /* 1 */ 
-        1080, 1352, 1200,
-        1200, 1232, 1432,
-        1384, 1048, 1352,
-         928, 1504, 1512,
+    {
+        /* 1 */
+        1080,
+        1352,
+        1200,
+        1200,
+        1232,
+        1432,
+        1384,
+        1048,
+        1352,
+        928,
+        1504,
+        1512,
     },
-    { /* 2 */ 
-        1384, 1352, 1048,
-         928, 1512, 1504,
-        1080, 1200, 1352,
-        1200, 1432, 1232,
+    {
+        /* 2 */
+        1384,
+        1352,
+        1048,
+        928,
+        1512,
+        1504,
+        1080,
+        1200,
+        1352,
+        1200,
+        1432,
+        1232,
     },
 };
 
 // Each entry represents an array of multipliers applied to the final output of each group of 3 filters.
 u8 sReverbMultsArr[][NUM_ALLPASS / 3] = {
-    /* 0 */ {0x00, 0x00, 0x00, 0x00},
-    /* 1 */ {0xD7, 0x6F, 0x36, 0x22},
-    /* 2 */ {0xCF, 0x73, 0x38, 0x1F},
+    /* 0 */ { 0x00, 0x00, 0x00, 0x00 },
+    /* 1 */ { 0xD7, 0x6F, 0x36, 0x22 },
+    /* 2 */ { 0xCF, 0x73, 0x38, 0x1F },
 };
 
 /**
  * Format:
- * - useLightweightSettings (Reduce some runtime configurability options in favor of a significant speed boost during processing; Light configurability settings are found in synthesis.h)
- * - downsampleRate         (Higher values exponentially reduce the number of input samples to process, improving perfomance at cost of quality; number <= 0 signifies use of vanilla reverb)
- * - isMono                 (Only process reverb on the left channel and share it with the right channel, improving performance at cost of quality)
- * - filterCount            (Number of filters to process data with; in general, more filters means higher quality at the cost of performance demand; always 3 with light settings)
- * 
- * - windowSize             (Size of circular reverb buffer; higher values work better for a more open soundscape, lower is better for a more compact sound; value of 0 disables all reverb)
- * - gain                   (Amount of audio retransmitted into the circular reverb buffer, emulating decay; higher values represent a lengthier decay period)
- * - gainIndex              (Advanced parameter; used to tune the outputs of every first two of three filters; overridden when using light settings)
- * - reverbIndex            (Advanced parameter; used to tune the incoming output of every third filter; overridden when using light settings)
- * 
- * - *delaysL               (Advanced parameter; array of variable audio buffer sizes / delays for each respective filter [left channel])
- * - *delaysR               (Advanced parameter; array of variable audio buffer sizes / delays for each respective filter [right channel])
- * - *reverbMultsL          (Advanced parameter; array of multipliers applied to the final output of each group of 3 filters [left channel]; unused when using light settings)
- * - *reverbMultsR          (Advanced parameter; array of multipliers applied to the final output of each group of 3 filters [right channel]; unused when using light settings)
- * 
- * NOTE: The first entry will always be used by default when not using the level commands to specify a preset.
- * Please reference the HackerSM64 Wiki for more descriptive documentation of these parameters and usage of BETTER_REVERB in general.
+ * - useLightweightSettings (Reduce some runtime configurability options in favor of a significant speed
+ * boost during processing; Light configurability settings are found in synthesis.h)
+ * - downsampleRate         (Higher values exponentially reduce the number of input samples to process,
+ * improving perfomance at cost of quality; number <= 0 signifies use of vanilla reverb)
+ * - isMono                 (Only process reverb on the left channel and share it with the right
+ * channel, improving performance at cost of quality)
+ * - filterCount            (Number of filters to process data with; in general, more filters means
+ * higher quality at the cost of performance demand; always 3 with light settings)
+ *
+ * - windowSize             (Size of circular reverb buffer; higher values work better for a more open
+ * soundscape, lower is better for a more compact sound; value of 0 disables all reverb)
+ * - gain                   (Amount of audio retransmitted into the circular reverb buffer, emulating
+ * decay; higher values represent a lengthier decay period)
+ * - gainIndex              (Advanced parameter; used to tune the outputs of every first two of three
+ * filters; overridden when using light settings)
+ * - reverbIndex            (Advanced parameter; used to tune the incoming output of every third filter;
+ * overridden when using light settings)
+ *
+ * - *delaysL               (Advanced parameter; array of variable audio buffer sizes / delays for each
+ * respective filter [left channel])
+ * - *delaysR               (Advanced parameter; array of variable audio buffer sizes / delays for each
+ * respective filter [right channel])
+ * - *reverbMultsL          (Advanced parameter; array of multipliers applied to the final output of
+ * each group of 3 filters [left channel]; unused when using light settings)
+ * - *reverbMultsR          (Advanced parameter; array of multipliers applied to the final output of
+ * each group of 3 filters [right channel]; unused when using light settings)
+ *
+ * NOTE: The first entry will always be used by default when not using the level commands to specify a
+ * preset. Please reference the HackerSM64 Wiki for more descriptive documentation of these parameters
+ * and usage of BETTER_REVERB in general.
  */
 struct BetterReverbSettings gBetterReverbSettings[] = {
     // Keep console-friendly better reverb first so levels without an explicit preset use it by default.
@@ -154,7 +195,8 @@ struct BetterReverbSettings gBetterReverbSettings[] = {
 #ifdef PUPPYPRINT_DEBUG
 // Used for A/B comparisons and preset configuration debugging alongside Puppyprint Debug
 struct BetterReverbSettings gDebugBetterReverbSettings[2] = {
-    { /* Preset A */
+    {
+        /* Preset A */
         .useLightweightSettings = FALSE,
         .downsampleRate = 2,
         .isMono = FALSE,
@@ -170,7 +212,8 @@ struct BetterReverbSettings gDebugBetterReverbSettings[2] = {
         .reverbMultsL = sReverbMultsArr[1],
         .reverbMultsR = sReverbMultsArr[2],
     },
-    { /* Preset B */
+    {
+        /* Preset B */
         .useLightweightSettings = FALSE,
         .downsampleRate = 2,
         .isMono = FALSE,
@@ -210,24 +253,11 @@ STATIC_ASSERT(ARRAY_COUNT(sReverbMultsArr) > 0, "sReverbMultsArr must not be emp
 // To increase reverb window sizes beyond 0x1000, please increase the REVERB_WINDOW_SIZE_MAX in heap.c.
 #if defined(VERSION_JP) || defined(VERSION_US)
 struct ReverbSettingsUS gReverbSettings[18] = {
-    { 1, 0x0C00, 0x2FFF },
-    { 1, 0x0A00, 0x47FF },
-    { 1, 0x1000, 0x2FFF },
-    { 1, 0x0E00, 0x3FFF },
-    { 1, 0x0C00, 0x4FFF },
-    { 1, 0x0C00, 0x2FFF },
-    { 1, 0x0A00, 0x47FF },
-    { 1, 0x0800, 0x37FF },
-    { 1, 0x0800, 0x2FFF },
-    { 1, 0x0800, 0x3FFF },
-    { 1, 0x1000, 0x3FFF },
-    { 1, 0x1000, 0x2FFF },
-    { 1, 0x0C00, 0x3FFF },
-    { 1, 0x0800, 0x4FFF },
-    { 1, 0x0800, 0x2FFF },
-    { 1, 0x0800, 0x2FFF },
-    { 1, 0x0800, 0x2FFF },
-    { 1, 0x0800, 0x2FFF },
+    { 1, 0x0C00, 0x2FFF }, { 1, 0x0A00, 0x47FF }, { 1, 0x1000, 0x2FFF }, { 1, 0x0E00, 0x3FFF },
+    { 1, 0x0C00, 0x4FFF }, { 1, 0x0C00, 0x2FFF }, { 1, 0x0A00, 0x47FF }, { 1, 0x0800, 0x37FF },
+    { 1, 0x0800, 0x2FFF }, { 1, 0x0800, 0x3FFF }, { 1, 0x1000, 0x3FFF }, { 1, 0x1000, 0x2FFF },
+    { 1, 0x0C00, 0x3FFF }, { 1, 0x0800, 0x4FFF }, { 1, 0x0800, 0x2FFF }, { 1, 0x0800, 0x2FFF },
+    { 1, 0x0800, 0x2FFF }, { 1, 0x0800, 0x2FFF },
 };
 
 struct AudioSessionSettings gAudioSessionSettings = {
@@ -246,9 +276,9 @@ u16 gAudioCosineTable[128] = {
     26220,  25975, 25726, 25473, 25216, 24956, 24691, 24423, 24151, 23875, 23596, 23313, 23026,
     22736,  22442, 22145, 21845, 21541, 21234, 20924, 20610, 20294, 19974, 19651, 19325, 18997,
     18665,  18331, 17993, 17653, 17310, 16965, 16617, 16266, 15913, 15558, 15200, 14840, 14477,
-    14113,  13746, 13377, 13006, 12633, 12258, 11881, 11503, 11122, 10740, 10357,  9971,  9584,
-     9196,   8806,  8415,  8023,  7630,  7235,  6839,  6442,  6044,  5646,  5246,  4845,  4444,
-     4042,   3640,  3237,  2833,  2429,  2025,  1620,  1216,   810,   405,     0,
+    14113,  13746, 13377, 13006, 12633, 12258, 11881, 11503, 11122, 10740, 10357, 9971,  9584,
+    9196,   8806,  8415,  8023,  7630,  7235,  6839,  6442,  6044,  5646,  5246,  4845,  4444,
+    4042,   3640,  3237,  2833,  2429,  2025,  1620,  1216,  810,   405,   0,
 };
 #endif
 
@@ -333,39 +363,35 @@ struct AdsrEnvelope gDefaultEnvelope[] = {
 
 #ifdef VERSION_EU
 struct NoteSubEu gZeroNoteSub = { 0 };
-struct NoteSubEu gDefaultNoteSub = { 1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, { NULL } };
+struct NoteSubEu gDefaultNoteSub = {
+    1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, { NULL }
+};
 #endif
 
 #if defined(VERSION_EU) || defined(VERSION_SH)
 s16 sSawtoothWaves[256] = {
-    0,       1023,   2047,    3071,   4095,    5119,   6143,    7167,   8191,    9215,   10239,
-    11263,   0x2FFF, 13311,   0x37FF, 15359,   0x3FFF, 17407,   0x47FF, 19455,   0x4FFF, 21503,
-    22527,   23551,  24575,   25599,  26623,   27647,  28671,   29695,  30719,   31743,  -0x7FFF,
-    -31743,  -30719, -29695,  -28671, -27647,  -26623, -25599,  -24575, -23551,  -22527, -21503,
-    -0x4FFF, -19455, -0x47FF, -17407, -0x3FFF, -15359, -0x37FF, -13311, -0x2FFF, -11263, -10239,
-    -9215,   -8191,  -7167,   -6143,  -5119,   -4095,  -3071,   -2047,  -1023,
-    0,      0x7FF,  0xFFF,  0x17FF, 0x1FFF, 0x27FF, 0x2FFF, 0x37FF, 0x3FFF, 0x47FF, 0x4FFF,
-    0x57FF, 0x5FFF, 0x67FF, 0x6FFF, 0x77FF, 0x8001, 0x8801, 0x9001, 0x9801, 0xa001, 0xa801,
-    0xb001, 0xb801, 0xc001, 0xc801, 0xd001, 0xd801, 0xe001, 0xe801, 0xf001, 0xf801, 0x0000,
-    0x07ff, 0x0fff, 0x17ff, 0x1fff, 0x27ff, 0x2fff, 0x37ff, 0x3fff, 0x47ff, 0x4fff, 0x57ff,
-    0x5fff, 0x67ff, 0x6fff, 0x77ff, 0x8001, 0x8801, 0x9001, 0x9801, 0xa001, 0xa801, 0xb001,
-    0xb801, 0xc001, 0xc801, 0xd001, 0xd801, 0xe001, 0xe801, 0xf001, 0xf801,
-    0x0000, 0x0fff, 0x1fff, 0x2fff, 0x3fff, 0x4fff, 0x5fff, 0x6fff,
-    0x8001, 0x9001, 0xa001, 0xb001, 0xc001, 0xd001, 0xe001, 0xf001,
-    0x0000, 0x0fff, 0x1fff, 0x2fff, 0x3fff, 0x4fff, 0x5fff, 0x6fff,
-    0x8001, 0x9001, 0xa001, 0xb001, 0xc001, 0xd001, 0xe001, 0xf001,
-    0x0000, 0x0fff, 0x1fff, 0x2fff, 0x3fff, 0x4fff, 0x5fff, 0x6fff,
-    0x8001, 0x9001, 0xa001, 0xb001, 0xc001, 0xd001, 0xe001, 0xf001,
-    0x0000, 0x0fff, 0x1fff, 0x2fff, 0x3fff, 0x4fff, 0x5fff, 0x6fff,
-    0x8001, 0x9001, 0xa001, 0xb001, 0xc001, 0xd001, 0xe001, 0xf001,
-    0x0000, 0x1fff, 0x3fff, 0x5fff, 0x8001, 0xa001, 0xc001, 0xe001,
-    0x0000, 0x1fff, 0x3fff, 0x5fff, 0x8001, 0xa001, 0xc001, 0xe001,
-    0x0000, 0x1fff, 0x3fff, 0x5fff, 0x8001, 0xa001, 0xc001, 0xe001,
-    0x0000, 0x1fff, 0x3fff, 0x5fff, 0x8001, 0xa001, 0xc001, 0xe001,
-    0x0000, 0x1fff, 0x3fff, 0x5fff, 0x8001, 0xa001, 0xc001, 0xe001,
-    0x0000, 0x1fff, 0x3fff, 0x5fff, 0x8001, 0xa001, 0xc001, 0xe001,
-    0x0000, 0x1fff, 0x3fff, 0x5fff, 0x8001, 0xa001, 0xc001, 0xe001,
-    0x0000, 0x1fff, 0x3fff, 0x5fff, 0x8001, 0xa001, 0xc001, 0xe001
+    0,       1023,   2047,    3071,   4095,    5119,   6143,   7167,   8191,    9215,   10239,   11263,
+    0x2FFF,  13311,  0x37FF,  15359,  0x3FFF,  17407,  0x47FF, 19455,  0x4FFF,  21503,  22527,   23551,
+    24575,   25599,  26623,   27647,  28671,   29695,  30719,  31743,  -0x7FFF, -31743, -30719,  -29695,
+    -28671,  -27647, -26623,  -25599, -24575,  -23551, -22527, -21503, -0x4FFF, -19455, -0x47FF, -17407,
+    -0x3FFF, -15359, -0x37FF, -13311, -0x2FFF, -11263, -10239, -9215,  -8191,   -7167,  -6143,   -5119,
+    -4095,   -3071,  -2047,   -1023,  0,       0x7FF,  0xFFF,  0x17FF, 0x1FFF,  0x27FF, 0x2FFF,  0x37FF,
+    0x3FFF,  0x47FF, 0x4FFF,  0x57FF, 0x5FFF,  0x67FF, 0x6FFF, 0x77FF, 0x8001,  0x8801, 0x9001,  0x9801,
+    0xa001,  0xa801, 0xb001,  0xb801, 0xc001,  0xc801, 0xd001, 0xd801, 0xe001,  0xe801, 0xf001,  0xf801,
+    0x0000,  0x07ff, 0x0fff,  0x17ff, 0x1fff,  0x27ff, 0x2fff, 0x37ff, 0x3fff,  0x47ff, 0x4fff,  0x57ff,
+    0x5fff,  0x67ff, 0x6fff,  0x77ff, 0x8001,  0x8801, 0x9001, 0x9801, 0xa001,  0xa801, 0xb001,  0xb801,
+    0xc001,  0xc801, 0xd001,  0xd801, 0xe001,  0xe801, 0xf001, 0xf801, 0x0000,  0x0fff, 0x1fff,  0x2fff,
+    0x3fff,  0x4fff, 0x5fff,  0x6fff, 0x8001,  0x9001, 0xa001, 0xb001, 0xc001,  0xd001, 0xe001,  0xf001,
+    0x0000,  0x0fff, 0x1fff,  0x2fff, 0x3fff,  0x4fff, 0x5fff, 0x6fff, 0x8001,  0x9001, 0xa001,  0xb001,
+    0xc001,  0xd001, 0xe001,  0xf001, 0x0000,  0x0fff, 0x1fff, 0x2fff, 0x3fff,  0x4fff, 0x5fff,  0x6fff,
+    0x8001,  0x9001, 0xa001,  0xb001, 0xc001,  0xd001, 0xe001, 0xf001, 0x0000,  0x0fff, 0x1fff,  0x2fff,
+    0x3fff,  0x4fff, 0x5fff,  0x6fff, 0x8001,  0x9001, 0xa001, 0xb001, 0xc001,  0xd001, 0xe001,  0xf001,
+    0x0000,  0x1fff, 0x3fff,  0x5fff, 0x8001,  0xa001, 0xc001, 0xe001, 0x0000,  0x1fff, 0x3fff,  0x5fff,
+    0x8001,  0xa001, 0xc001,  0xe001, 0x0000,  0x1fff, 0x3fff, 0x5fff, 0x8001,  0xa001, 0xc001,  0xe001,
+    0x0000,  0x1fff, 0x3fff,  0x5fff, 0x8001,  0xa001, 0xc001, 0xe001, 0x0000,  0x1fff, 0x3fff,  0x5fff,
+    0x8001,  0xa001, 0xc001,  0xe001, 0x0000,  0x1fff, 0x3fff, 0x5fff, 0x8001,  0xa001, 0xc001,  0xe001,
+    0x0000,  0x1fff, 0x3fff,  0x5fff, 0x8001,  0xa001, 0xc001, 0xe001, 0x0000,  0x1fff, 0x3fff,  0x5fff,
+    0x8001,  0xa001, 0xc001,  0xe001
 };
 s16 sTriangleWaves[256] = {
     0x0000, 0x07ff, 0x0fff, 0x17ff, 0x1fff, 0x27ff, 0x2fff, 0x37ff, 0x3fff, 0x47ff, 0x4fff, 0x57ff,
@@ -487,7 +513,8 @@ s16 gEuUnknownWave7[256] = {
     0x0000, 0x8d2e, 0x4e20, 0xe14e, 0x0000, 0x1eb2, 0xb1e0, 0x72d2, 0x0000, 0x8d2e, 0x4e20, 0xe14e,
     0x0000, 0x1eb2, 0xb1e0, 0x72d2,
 };
-s16 *gWaveSamples[6] = { sSawtoothWaves, sTriangleWaves, sSineWaves, sSquareWaves, sEuUnknownWave6, gEuUnknownWave7 };
+s16 *gWaveSamples[6] = { sSawtoothWaves, sTriangleWaves,  sSineWaves,
+                         sSquareWaves,   sEuUnknownWave6, gEuUnknownWave7 };
 
 #else
 // !VERSION_EU
@@ -526,16 +553,11 @@ s16 sSawtoothWave[0x40] = {
     -0x4FFF, -19455, -0x47FF, -17407, -0x3FFF, -15359, -0x37FF, -13311, -0x2FFF, -11263, -10239,
     -9215,   -8191,  -7167,   -6143,  -5119,   -4095,  -3071,   -2047,  -1023,
 };
-s16 *gWaveSamples[4] = {
-    sSawtoothWave,
-    sTriangleWave,
-    sSineWave,
-    sSquareWave
-};
+s16 *gWaveSamples[4] = { sSawtoothWave, sTriangleWave, sSineWave, sSquareWave };
 #endif
 
 #ifdef VERSION_SH
-s32 unk_sh_data_0[2] = {0, 0};
+s32 unk_sh_data_0[2] = { 0, 0 };
 f32 gPitchBendFrequencyScale[256] = {
     0.5f,      0.5f,      0.502736f, 0.505488f, 0.508254f, 0.511036f, 0.513833f, 0.516645f, 0.519472f,
     0.522315f, 0.525174f, 0.528048f, 0.530938f, 0.533843f, 0.536765f, 0.539702f, 0.542656f, 0.545626f,
@@ -571,38 +593,35 @@ f32 gPitchBendFrequencyScale[256] = {
 
 #ifdef VERSION_SH
 f32 unk_sh_data_1[] = {
-  0.890899f,  0.890899f,  0.89171f,   0.892521f,  0.893333f,  0.894146f,  0.89496f,   0.895774f,
-  0.89659f,   0.897406f,  0.898222f,  0.89904f,   0.899858f,  0.900677f,  0.901496f,  0.902317f,
-  0.903138f,  0.90396f,   0.904783f,  0.905606f,  0.90643f,   0.907255f,  0.908081f,  0.908907f,
-  0.909734f,  0.910562f,  0.911391f,  0.91222f,   0.91305f,   0.913881f,  0.914713f,  0.915545f,
-  0.916379f,  0.917213f,  0.918047f,  0.918883f,  0.919719f,  0.920556f,  0.921394f,  0.922232f,
-  0.923072f,  0.923912f,  0.924752f,  0.925594f,  0.926436f,  0.927279f,  0.928123f,  0.928968f,
-  0.929813f,  0.93066f,   0.931507f,  0.932354f,  0.933203f,  0.934052f,  0.934902f,  0.935753f,
-  0.936604f,  0.937457f,  0.93831f,   0.939164f,  0.940019f,  0.940874f,  0.94173f,   0.942587f,
-  0.943445f,  0.944304f,  0.945163f,  0.946023f,  0.946884f,  0.947746f,  0.948608f,  0.949472f,
-  0.950336f,  0.951201f,  0.952066f,  0.952933f,  0.9538f,    0.954668f,  0.955537f,  0.956406f,
-  0.957277f,  0.958148f,  0.95902f,   0.959893f,  0.960766f,  0.961641f,  0.962516f,  0.963392f,
-  0.964268f,  0.965146f,  0.966024f,  0.966903f,  0.967783f,  0.968664f,  0.969546f,  0.970428f,
-  0.971311f,  0.972195f,  0.97308f,   0.973965f,  0.974852f,  0.975739f,  0.976627f,  0.977516f,
-  0.978405f,  0.979296f,  0.980187f,  0.981079f,  0.981972f,  0.982865f,  0.98376f,   0.984655f,
-  0.985551f,  0.986448f,  0.987346f,  0.988244f,  0.989144f,  0.990044f,  0.990945f,  0.991847f,
-  0.992749f,  0.993653f,  0.994557f,  0.995462f,  0.996368f,  0.997275f,  0.998182f,  0.999091f,
-  1.0f,       1.00091f,   1.001821f,  1.002733f,  1.003645f,  1.004559f,  1.005473f,  1.006388f,
-  1.007304f,  1.00822f,   1.009138f,  1.010056f,  1.010975f,  1.011896f,  1.012816f,  1.013738f,
-  1.014661f,  1.015584f,  1.016508f,  1.017433f,  1.018359f,  1.019286f,  1.020214f,  1.021142f,
-  1.022071f,  1.023002f,  1.023933f,  1.024864f,  1.025797f,  1.026731f,  1.027665f,  1.0286f,
-  1.029536f,  1.030473f,  1.031411f,  1.03235f,   1.033289f,  1.03423f,   1.035171f,  1.036113f,
-  1.037056f,  1.038f,     1.038944f,  1.03989f,   1.040836f,  1.041783f,  1.042731f,  1.04368f,
-  1.04463f,   1.045581f,  1.046532f,  1.047485f,  1.048438f,  1.049392f,  1.050347f,  1.051303f,
-  1.05226f,   1.053217f,  1.054176f,  1.055135f,  1.056095f,  1.057056f,  1.058018f,  1.058981f,
-  1.059945f,  1.06091f,   1.061875f,  1.062842f,  1.063809f,  1.064777f,  1.065746f,  1.066716f,
-  1.067687f,  1.068658f,  1.069631f,  1.070604f,  1.071578f,  1.072554f,  1.07353f,   1.074507f,
-  1.075485f,  1.076463f,  1.077443f,  1.078424f,  1.079405f,  1.080387f,  1.08137f,   1.082355f,
-  1.08334f,   1.084325f,  1.085312f,  1.0863f,    1.087289f,  1.088278f,  1.089268f,  1.09026f,
-  1.091252f,  1.092245f,  1.093239f,  1.094234f,  1.09523f,   1.096226f,  1.097224f,  1.098223f,
-  1.099222f,  1.100222f,  1.101224f,  1.102226f,  1.103229f,  1.104233f,  1.105238f,  1.106244f,
-  1.10725f,   1.108258f,  1.109267f,  1.110276f,  1.111287f,  1.112298f,  1.11331f,   1.114323f,
-  1.115337f,  1.116352f,  1.117368f,  1.118385f,  1.119403f,  1.120422f,  1.121441f,  1.122462f,
+    0.890899f, 0.890899f, 0.89171f,  0.892521f, 0.893333f, 0.894146f, 0.89496f,  0.895774f, 0.89659f,
+    0.897406f, 0.898222f, 0.89904f,  0.899858f, 0.900677f, 0.901496f, 0.902317f, 0.903138f, 0.90396f,
+    0.904783f, 0.905606f, 0.90643f,  0.907255f, 0.908081f, 0.908907f, 0.909734f, 0.910562f, 0.911391f,
+    0.91222f,  0.91305f,  0.913881f, 0.914713f, 0.915545f, 0.916379f, 0.917213f, 0.918047f, 0.918883f,
+    0.919719f, 0.920556f, 0.921394f, 0.922232f, 0.923072f, 0.923912f, 0.924752f, 0.925594f, 0.926436f,
+    0.927279f, 0.928123f, 0.928968f, 0.929813f, 0.93066f,  0.931507f, 0.932354f, 0.933203f, 0.934052f,
+    0.934902f, 0.935753f, 0.936604f, 0.937457f, 0.93831f,  0.939164f, 0.940019f, 0.940874f, 0.94173f,
+    0.942587f, 0.943445f, 0.944304f, 0.945163f, 0.946023f, 0.946884f, 0.947746f, 0.948608f, 0.949472f,
+    0.950336f, 0.951201f, 0.952066f, 0.952933f, 0.9538f,   0.954668f, 0.955537f, 0.956406f, 0.957277f,
+    0.958148f, 0.95902f,  0.959893f, 0.960766f, 0.961641f, 0.962516f, 0.963392f, 0.964268f, 0.965146f,
+    0.966024f, 0.966903f, 0.967783f, 0.968664f, 0.969546f, 0.970428f, 0.971311f, 0.972195f, 0.97308f,
+    0.973965f, 0.974852f, 0.975739f, 0.976627f, 0.977516f, 0.978405f, 0.979296f, 0.980187f, 0.981079f,
+    0.981972f, 0.982865f, 0.98376f,  0.984655f, 0.985551f, 0.986448f, 0.987346f, 0.988244f, 0.989144f,
+    0.990044f, 0.990945f, 0.991847f, 0.992749f, 0.993653f, 0.994557f, 0.995462f, 0.996368f, 0.997275f,
+    0.998182f, 0.999091f, 1.0f,      1.00091f,  1.001821f, 1.002733f, 1.003645f, 1.004559f, 1.005473f,
+    1.006388f, 1.007304f, 1.00822f,  1.009138f, 1.010056f, 1.010975f, 1.011896f, 1.012816f, 1.013738f,
+    1.014661f, 1.015584f, 1.016508f, 1.017433f, 1.018359f, 1.019286f, 1.020214f, 1.021142f, 1.022071f,
+    1.023002f, 1.023933f, 1.024864f, 1.025797f, 1.026731f, 1.027665f, 1.0286f,   1.029536f, 1.030473f,
+    1.031411f, 1.03235f,  1.033289f, 1.03423f,  1.035171f, 1.036113f, 1.037056f, 1.038f,    1.038944f,
+    1.03989f,  1.040836f, 1.041783f, 1.042731f, 1.04368f,  1.04463f,  1.045581f, 1.046532f, 1.047485f,
+    1.048438f, 1.049392f, 1.050347f, 1.051303f, 1.05226f,  1.053217f, 1.054176f, 1.055135f, 1.056095f,
+    1.057056f, 1.058018f, 1.058981f, 1.059945f, 1.06091f,  1.061875f, 1.062842f, 1.063809f, 1.064777f,
+    1.065746f, 1.066716f, 1.067687f, 1.068658f, 1.069631f, 1.070604f, 1.071578f, 1.072554f, 1.07353f,
+    1.074507f, 1.075485f, 1.076463f, 1.077443f, 1.078424f, 1.079405f, 1.080387f, 1.08137f,  1.082355f,
+    1.08334f,  1.084325f, 1.085312f, 1.0863f,   1.087289f, 1.088278f, 1.089268f, 1.09026f,  1.091252f,
+    1.092245f, 1.093239f, 1.094234f, 1.09523f,  1.096226f, 1.097224f, 1.098223f, 1.099222f, 1.100222f,
+    1.101224f, 1.102226f, 1.103229f, 1.104233f, 1.105238f, 1.106244f, 1.10725f,  1.108258f, 1.109267f,
+    1.110276f, 1.111287f, 1.112298f, 1.11331f,  1.114323f, 1.115337f, 1.116352f, 1.117368f, 1.118385f,
+    1.119403f, 1.120422f, 1.121441f, 1.122462f,
 };
 
 // Shindou moved these variables down here. :/
@@ -639,20 +658,17 @@ struct AdsrEnvelope gDefaultEnvelope[] = {
 u8 unk_sh_data2[4] = { 0, 0, 0, 0 };
 
 struct NoteSubEu gZeroNoteSub = { 0 };
-struct NoteSubEu gDefaultNoteSub = {
-    1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, { NULL },
+struct NoteSubEu gDefaultNoteSub = { 1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, { NULL },
 #ifdef VERSION_SH
-    0
+                                     0
 #endif
 };
 
 u16 gHeadsetPanQuantization[0x40] = {
-0x3C, 0x3A, 0x38, 0x36, 0x34, 0x32, 0x30, 0x2E,
-0x2C, 0x2A, 0x28, 0x26, 0x24, 0x22, 0x20, 0x1E,
-0x1C, 0x1A, 0x18, 0x16, 0x14, 0x12, 0x10, 0x0E,
-0x0C, 0x0A, 0x08, 0x06, 0x04, 0x02,
-0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
-0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+    0x3C, 0x3A, 0x38, 0x36, 0x34, 0x32, 0x30, 0x2E, 0x2C, 0x2A, 0x28, 0x26, 0x24, 0x22, 0x20, 0x1E,
+    0x1C, 0x1A, 0x18, 0x16, 0x14, 0x12, 0x10, 0x0E, 0x0C, 0x0A, 0x08, 0x06, 0x04, 0x02, 0,    0,
+    0,    0,    0,    0,    0,    0,    0,    0,    0,    0,    0,    0,    0,    0,    0,    0,
+    0,    0,    0,    0,    0,    0,    0,    0,    0,    0,    0,    0,    0,    0,    0,    0,
 };
 #endif
 
@@ -669,8 +685,9 @@ u16 gHeadsetPanQuantization[10] = { 0x40, 0x30, 0x20, 0x10, 0, 0, 0, 0, 0, 0 };
 
 #if defined(VERSION_EU) || defined(VERSION_SH)
 s16 euUnknownData_80301950[64] = {
-    0, 0, 0,   0, 0, 0, 0, 0, 0, 0,   0, 0, 0, 0, 0, 0, 0, 0, 0,   0, 0, 0, 0, 0, 0, 0, 0,   0, 0, 0, 0, 0,
-    0, 0, 0, 500, 0, 0, 0, 0, 0, 0, 0, 500, 0, 0, 0, 0, 0, 0, 0, 500, 0, 0, 0, 0, 0, 0, 0, 500, 0, 0, 0, 0,
+    0, 0, 0, 0, 0, 0, 0, 0,   0, 0, 0, 0, 0, 0,   0, 0,   0, 0, 0, 0, 0, 0,
+    0, 0, 0, 0, 0, 0, 0, 0,   0, 0, 0, 0, 0, 500, 0, 0,   0, 0, 0, 0, 0, 500,
+    0, 0, 0, 0, 0, 0, 0, 500, 0, 0, 0, 0, 0, 0,   0, 500, 0, 0, 0, 0,
 };
 #endif
 
@@ -753,165 +770,69 @@ u16 unk_sh_data_3[] = {
     // C D
     // C B
     // A E
-    0x1000, 0x1000,
-    0x1000, 0x1000,
-    0x1000, 0x1000,
-    0x1000, 0x1000,
+    0x1000, 0x1000, 0x1000, 0x1000, 0x1000, 0x1000, 0x1000, 0x1000,
 
-    0x0E6F, 0x1091,
-    0x11EF, 0x1267,
-    0x11EF, 0x1091,
-    0x0E6F, 0x0BB8,
+    0x0E6F, 0x1091, 0x11EF, 0x1267, 0x11EF, 0x1091, 0x0E6F, 0x0BB8,
 
-    0x0C1D, 0x111D,
-    0x1494, 0x15D2,
-    0x1494, 0x111D,
-    0x0C1D, 0x068E,
+    0x0C1D, 0x111D, 0x1494, 0x15D2, 0x1494, 0x111D, 0x0C1D, 0x068E,
 
-    0x0838, 0x116E,
-    0x18A6, 0x1B61,
-    0x18A6, 0x116E,
-    0x0838, 0x0001,
+    0x0838, 0x116E, 0x18A6, 0x1B61, 0x18A6, 0x116E, 0x0838, 0x0001,
 
-    0x0227, 0x0F42,
-    0x1B75, 0x206B,
-    0x1B75, 0x0F42,
-    0x0227, 0xFA2B,
+    0x0227, 0x0F42, 0x1B75, 0x206B, 0x1B75, 0x0F42, 0x0227, 0xFA2B,
 
-    0xFC28, 0x0AAE,
-    0x1BE7, 0x2394,
-    0x1BE7, 0x0AAE,
-    0xFC28, 0xF874,
+    0xFC28, 0x0AAE, 0x1BE7, 0x2394, 0x1BE7, 0x0AAE, 0xFC28, 0xF874,
 
-    0xF809, 0x0582,
-    0x1C36, 0x2788,
-    0x1C36, 0x0582,
-    0xF809, 0xFAEB,
+    0xF809, 0x0582, 0x1C36, 0x2788, 0x1C36, 0x0582, 0xF809, 0xFAEB,
 
-    0xF5F0, 0x0001,
-    0x1E34, 0x2F71,
-    0x1E34, 0x0001,
-    0xF5F0, 0x0000,
+    0xF5F0, 0x0001, 0x1E34, 0x2F71, 0x1E34, 0x0001, 0xF5F0, 0x0000,
 
-    0xF8AD, 0xFAF3,
-    0x19ED, 0x2EB6,
-    0x19ED, 0xFAF3,
-    0xF8AD, 0x04AC,
+    0xF8AD, 0xFAF3, 0x19ED, 0x2EB6, 0x19ED, 0xFAF3, 0xF8AD, 0x04AC,
 
-    0xFCC0, 0xF6FF,
-    0x178B, 0x3207,
-    0x178B, 0xF6FF,
-    0xFCC0, 0x065F,
+    0xFCC0, 0xF6FF, 0x178B, 0x3207, 0x178B, 0xF6FF, 0xFCC0, 0x065F,
 
-    0x01A5, 0xF44E,
-    0x1510, 0x36B4,
-    0x1510, 0xF44E,
-    0x01A5, 0x047B,
+    0x01A5, 0xF44E, 0x1510, 0x36B4, 0x1510, 0xF44E, 0x01A5, 0x047B,
 
-    0x05C1, 0xF3CC,
-    0x1145, 0x3988,
-    0x1145, 0xF3CC,
-    0x05C1, 0x0001,
+    0x05C1, 0xF3CC, 0x1145, 0x3988, 0x1145, 0xF3CC, 0x05C1, 0x0001,
 
-    0x07B9, 0xF517,
-    0x0D20, 0x3C4C,
-    0x0D20, 0xF517,
-    0x07B9, 0xFBD4,
+    0x07B9, 0xF517, 0x0D20, 0x3C4C, 0x0D20, 0xF517, 0x07B9, 0xFBD4,
 
-    0x07C0, 0xF71C,
-    0x09A1, 0x4528,
-    0x09A1, 0xF71C,
-    0x07C0, 0xF9B7,
+    0x07C0, 0xF71C, 0x09A1, 0x4528, 0x09A1, 0xF71C, 0x07C0, 0xF9B7,
 
-    0x058F, 0xFA43,
-    0x05DC, 0x585F,
-    0x05DC, 0xFA43,
-    0x058F, 0xFAB3,
+    0x058F, 0xFA43, 0x05DC, 0x585F, 0x05DC, 0xFA43, 0x058F, 0xFAB3,
 };
 
-u16 unk_sh_data_4[] = {
-    0xFA73, 0xFA42,
-    0xFA27, 0x5866,
-    0xFA27, 0xFA42,
-    0xFA73, 0xFAB2,
+u16 unk_sh_data_4[] = { 0xFA73, 0xFA42, 0xFA27, 0x5866, 0xFA27, 0xFA42, 0xFA73, 0xFAB2,
 
-    0xF842, 0xF71B,
-    0xF661, 0x452B,
-    0xF661, 0xF71B,
-    0xF842, 0xF9B5,
+                        0xF842, 0xF71B, 0xF661, 0x452B, 0xF661, 0xF71B, 0xF842, 0xF9B5,
 
-    0xF848, 0xF516,
-    0xF2E1, 0x3C4D,
-    0xF2E1, 0xF516,
-    0xF848, 0xFBD2,
+                        0xF848, 0xF516, 0xF2E1, 0x3C4D, 0xF2E1, 0xF516, 0xF848, 0xFBD2,
 
-    0xFA3F, 0xF3CA,
-    0xEEBD, 0x3989,
-    0xEEBD, 0xF3CA,
-    0xFA3F, 0xFFFF,
+                        0xFA3F, 0xF3CA, 0xEEBD, 0x3989, 0xEEBD, 0xF3CA, 0xFA3F, 0xFFFF,
 
-    0xFE5B, 0xF44C,
-    0xEAF2, 0x36B5,
-    0xEAF2, 0xF44C,
-    0xFE5B, 0x0479,
+                        0xFE5B, 0xF44C, 0xEAF2, 0x36B5, 0xEAF2, 0xF44C, 0xFE5B, 0x0479,
 
-    0x0340, 0xF6FD,
-    0xE877, 0x3207,
-    0xE877, 0xF6FD,
-    0x0340, 0x065E,
+                        0x0340, 0xF6FD, 0xE877, 0x3207, 0xE877, 0xF6FD, 0x0340, 0x065E,
 
-    0x0753, 0xFAF1,
-    0xE615, 0x2EB5,
-    0xE615, 0xFAF1,
-    0x0753, 0x04AB,
+                        0x0753, 0xFAF1, 0xE615, 0x2EB5, 0xE615, 0xFAF1, 0x0753, 0x04AB,
 
-    0x0A12, 0xFFFF,
-    0xE1CD, 0x2F71,
-    0xE1CD, 0xFFFF,
-    0x0A12, 0x0000,
+                        0x0A12, 0xFFFF, 0xE1CD, 0x2F71, 0xE1CD, 0xFFFF, 0x0A12, 0x0000,
 
-    0x07FA, 0x057F,
-    0xE3CA, 0x2789,
-    0xE3CA, 0x057F,
-    0x07FA, 0xFAEA,
+                        0x07FA, 0x057F, 0xE3CA, 0x2789, 0xE3CA, 0x057F, 0x07FA, 0xFAEA,
 
-    0x03DB, 0x0AAC,
-    0xE41A, 0x2394,
-    0xE41A, 0x0AAC,
-    0x03DB, 0xF873,
+                        0x03DB, 0x0AAC, 0xE41A, 0x2394, 0xE41A, 0x0AAC, 0x03DB, 0xF873,
 
-    0xFDDC, 0x0F41,
-    0xE489, 0x206E,
-    0xE489, 0x0F41,
-    0xFDDC, 0xFA28,
+                        0xFDDC, 0x0F41, 0xE489, 0x206E, 0xE489, 0x0F41, 0xFDDC, 0xFA28,
 
-    0xF7CA, 0x116E,
-    0xE758, 0x1B63,
-    0xE758, 0x116E,
-    0xF7CA, 0xFFFF,
+                        0xF7CA, 0x116E, 0xE758, 0x1B63, 0xE758, 0x116E, 0xF7CA, 0xFFFF,
 
-    0xF3E4, 0x111D,
-    0xEB6A, 0x15D4,
-    0xEB6A, 0x111D,
-    0xF3E4, 0x068B,
+                        0xF3E4, 0x111D, 0xEB6A, 0x15D4, 0xEB6A, 0x111D, 0xF3E4, 0x068B,
 
-    0xF192, 0x1092,
-    0xEE11, 0x1268,
-    0xEE11, 0x1092,
-    0xF192, 0x0BB6,
+                        0xF192, 0x1092, 0xEE11, 0x1268, 0xEE11, 0x1092, 0xF192, 0x0BB6,
 
-    0xF05F, 0x1026,
-    0xEF89, 0x1093,
-    0xEF89, 0x1026,
-    0xF05F, 0x0EEB,
+                        0xF05F, 0x1026, 0xEF89, 0x1093, 0xEF89, 0x1026, 0xF05F, 0x0EEB,
 
-    0x0000, 0x0000,
-    0x0000, 0x0000,
-    0x7FFF, 0xD001,
-    0x3FFF, 0xF001,
-    0x5FFF, 0x9001,
-    0x7FFF, 0x8001
-};
+                        0x0000, 0x0000, 0x0000, 0x0000, 0x7FFF, 0xD001, 0x3FFF, 0xF001,
+                        0x5FFF, 0x9001, 0x7FFF, 0x8001 };
 #endif
 
 #ifndef VERSION_SH
@@ -926,12 +847,7 @@ u8 bufferDelete2[12] = { 0 };
 u8 D_EU_80302010 = 0;
 u8 D_EU_80302014 = 0;
 
-struct OSMesgQueue *OSMesgQueues[4] = {
-    &OSMesgQueue0,
-    &OSMesgQueue1,
-    &OSMesgQueue2,
-    &OSMesgQueue3
-};
+struct OSMesgQueue *OSMesgQueues[4] = { &OSMesgQueue0, &OSMesgQueue1, &OSMesgQueue2, &OSMesgQueue3 };
 #endif
 
 // .bss

@@ -53,11 +53,10 @@ static f32 mesh_benchmark_stock_floor(f32 xPos, f32 yPos, f32 zPos) {
     if (is_outside_level_bounds(x, z)) {
         return FLOOR_LOWER_LIMIT;
     }
-    struct SurfaceNode *node =
-        gStaticSurfacePartition[GET_CELL_COORD(z)][GET_CELL_COORD(x)][SPATIAL_PARTITION_FLOORS];
-    while (node != NULL) {
-        struct Surface *surface = node->surface;
-        node = node->next;
+    struct SurfaceQueryIterator iterator = surface_query_cell(
+        GET_CELL_COORD(x), GET_CELL_COORD(z), SPATIAL_PARTITION_FLOORS, SURFACE_QUERY_STATIC);
+    for (struct Surface *surface = surface_query_next(&iterator); surface != NULL;
+         surface = surface_query_next(&iterator)) {
         if (surface->object != NULL || surface->type == SURFACE_CAMERA_BOUNDARY
             || surface->type == SURFACE_INTANGIBLE) {
             continue;

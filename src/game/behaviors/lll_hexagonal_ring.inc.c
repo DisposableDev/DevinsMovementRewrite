@@ -4,11 +4,11 @@ void hexagonal_ring_spawn_flames(void) {
     struct Object *flameObj = spawn_object(o, MODEL_RED_FLAME, bhvVolcanoFlames);
 
     flameObj->oPosY += 550.0f;
-    flameObj->oMoveAngleYaw = (s16) random_u16();
-    flameObj->oForwardVel = random_float() * 40.0f + 20.0f;
-    flameObj->oVelY = random_float() * 50.0f + 10.0f;
+    flameObj->oMoveAngleYaw = (s16) rng_u16(RNG_ENVIRONMENT);
+    flameObj->oForwardVel = rng_float(RNG_ENVIRONMENT) * 40.0f + 20.0f;
+    flameObj->oVelY = rng_float(RNG_ENVIRONMENT) * 50.0f + 10.0f;
 
-    f32 size = random_float() * 6.0f + 3.0f;
+    f32 size = rng_float(RNG_ENVIRONMENT) * 6.0f + 3.0f;
 
     obj_scale(flameObj, size);
 

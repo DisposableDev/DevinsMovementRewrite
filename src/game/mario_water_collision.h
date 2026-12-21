@@ -24,4 +24,10 @@ u32 mario_water_collision_step(struct MarioState *m, Vec3f displacement, Vec3f v
 u32 mario_water_collision_step_with_floor(struct MarioState *m, Vec3f displacement, Vec3f velocity,
                                           Vec3f floorNormal);
 
+// Also project optional new-stroke velocity through the same contacts. This
+// vector excludes existing momentum and currents; cancellation clears it.
+// stroke must not alias any of the other vectors.
+u32 mario_water_collision_step_with_stroke(struct MarioState *m, Vec3f displacement, Vec3f velocity,
+                                           Vec3f floorNormal, Vec3f stroke);
+
 #endif

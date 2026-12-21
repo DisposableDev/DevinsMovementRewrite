@@ -11,7 +11,6 @@ const u16 gInputHistoryButtons[INPUT_HISTORY_CHANNELS] = {
     [INPUT_L] = L_TRIG,          [INPUT_START] = START_BUTTON, [INPUT_A] = A_BUTTON,
     [INPUT_C_UP] = U_CBUTTONS,   [INPUT_C_RIGHT] = R_CBUTTONS, [INPUT_C_DOWN] = D_CBUTTONS,
     [INPUT_C_LEFT] = L_CBUTTONS, [INPUT_Z] = Z_TRIG,           [INPUT_R] = R_TRIG,
-
 };
 
 static u32 input_history_increment(u32 frames) {
@@ -24,7 +23,7 @@ void input_history_reset(struct InputHistory *history) {
 }
 
 void input_history_update(struct InputHistory *history, u16 buttons, u8 sector) {
-    struct InputHistoryEntry next = history->entries[0];
+    struct InputHistoryEntry next = history->entries[history->head];
     u32 i;
     s32 changed;
 
@@ -53,16 +52,14 @@ void input_history_update(struct InputHistory *history, u16 buttons, u8 sector) 
 
     // Freeze the pre-change sample; the updated sample becomes the new head.
     if (changed) {
-        for (i = INPUT_HISTORY_LENGTH - 1; i > 0; i--) {
-            history->entries[i] = history->entries[i - 1];
-        }
+        history->head = history->head == 0 ? INPUT_HISTORY_LENGTH - 1 : history->head - 1;
         if (history->length < INPUT_HISTORY_LENGTH) {
             history->length++;
         }
     } else if (history->length == 0) {
         history->length = 1;
     }
-    history->entries[0] = next;
+    history->entries[history->head] = next;
 }
 
 u8 input_history_channels(const struct InputHistoryEntry *entry, u8 *channels) {

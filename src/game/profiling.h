@@ -9,26 +9,22 @@
 #if defined(USE_PROFILER) && defined(PUPPYPRINT_DEBUG)
 /**
  * Toggle this define to enable verbose audio profiling with Pupprprint Debug.
-*/
+ */
 #define AUDIO_PROFILING
 #endif
 
-#define OS_GET_COUNT_INLINE(x) asm volatile("mfc0 %0, $9" : "=r"(x): )
+#define OS_GET_COUNT_INLINE(x) asm volatile("mfc0 %0, $9" : "=r"(x) :)
 
 #define PROFILING_BUFFER_SIZE 15
 
-#define AUDIO_SUBSET_ENTRIES \
-    PROFILER_TIME_SUB_AUDIO_START, \
-    PROFILER_TIME_SUB_AUDIO_SEQUENCES = PROFILER_TIME_SUB_AUDIO_START, \
-    PROFILER_TIME_SUB_AUDIO_SEQUENCES_SCRIPT, \
-    PROFILER_TIME_SUB_AUDIO_SEQUENCES_RECLAIM, \
-    PROFILER_TIME_SUB_AUDIO_SEQUENCES_PROCESSING, \
-    PROFILER_TIME_SUB_AUDIO_SYNTHESIS, \
-    PROFILER_TIME_SUB_AUDIO_SYNTHESIS_PROCESSING, \
-    PROFILER_TIME_SUB_AUDIO_SYNTHESIS_ENVELOPE_REVERB, \
-    PROFILER_TIME_SUB_AUDIO_SYNTHESIS_DMA, \
-    PROFILER_TIME_SUB_AUDIO_UPDATE, \
-    PROFILER_TIME_SUB_AUDIO_END
+#define AUDIO_SUBSET_ENTRIES                                                                           \
+    PROFILER_TIME_SUB_AUDIO_START,                                                                     \
+        PROFILER_TIME_SUB_AUDIO_SEQUENCES = PROFILER_TIME_SUB_AUDIO_START,                             \
+        PROFILER_TIME_SUB_AUDIO_SEQUENCES_SCRIPT, PROFILER_TIME_SUB_AUDIO_SEQUENCES_RECLAIM,           \
+        PROFILER_TIME_SUB_AUDIO_SEQUENCES_PROCESSING, PROFILER_TIME_SUB_AUDIO_SYNTHESIS,               \
+        PROFILER_TIME_SUB_AUDIO_SYNTHESIS_PROCESSING,                                                  \
+        PROFILER_TIME_SUB_AUDIO_SYNTHESIS_ENVELOPE_REVERB, PROFILER_TIME_SUB_AUDIO_SYNTHESIS_DMA,      \
+        PROFILER_TIME_SUB_AUDIO_UPDATE, PROFILER_TIME_SUB_AUDIO_END
 
 enum ProfilerTime {
     PROFILER_TIME_FPS,
@@ -65,11 +61,7 @@ enum ProfilerTime {
     PROFILER_TIME_COUNT,
 };
 
-enum ProfilerRSPTime {
-    PROFILER_RSP_GFX,
-    PROFILER_RSP_AUDIO,
-    PROFILER_RSP_COUNT
-};
+enum ProfilerRSPTime { PROFILER_RSP_GFX, PROFILER_RSP_AUDIO, PROFILER_RSP_COUNT };
 
 enum ProfilerDeltaTime {
     PROFILER_DELTA_COLLISION,
@@ -95,13 +87,18 @@ extern ProfileTimeData all_profiling_data[PROFILER_TIME_COUNT];
 
 void profiler_update(enum ProfilerTime which, u32 delta);
 void profiler_print_times();
+// Prepare before the render heap takes the free pool; reset before area reclamation.
+void profiler_prepare_panel(void);
+void profiler_reset_panel(void);
 void profiler_frame_setup();
-void profiler_count_object(s32 sleeping);
+// Add a batch of object visits. Bits 0-15 count updates and bits 16-31 count sleepers.
+void profiler_add_object_counts(u32 counts);
 void profiler_rsp_started(enum ProfilerRSPTime which);
 void profiler_rsp_completed(enum ProfilerRSPTime which);
 void profiler_rsp_resumed();
 void profiler_audio_started();
 void profiler_audio_completed();
+// Exclude elapsed hardware Count ticks spent waiting for sample DMA.
 void profiler_audio_waited(u32 ticks);
 #ifdef PUPPYPRINT_DEBUG
 u32 profiler_collision_clock(void);
@@ -131,8 +128,10 @@ static ALWAYS_INLINE void profiler_rsp_yielded() {
 #define PROFILER_GET_SNAPSHOT()
 #define PROFILER_GET_SNAPSHOT_TYPE(type)
 #define profiler_update(which, delta)
+#define profiler_prepare_panel() ((void) 0)
+#define profiler_reset_panel() ((void) 0)
 #define profiler_print_times()
-#define profiler_count_object(sleeping)
+#define profiler_add_object_counts(counts) ((void) (counts))
 #define profiler_frame_setup()
 #define profiler_rsp_started(which)
 #define profiler_rsp_completed(which)
@@ -157,7 +156,8 @@ static ALWAYS_INLINE void profiler_rsp_yielded() {
 extern u32 audio_subset_starts[AUDIO_SUBSET_SIZE];
 extern u32 audio_subset_tallies[AUDIO_SUBSET_SIZE];
 
-static ALWAYS_INLINE void profiler_audio_subset_switch_func(enum ProfilerTime complete, enum ProfilerTime start) {
+static ALWAYS_INLINE void profiler_audio_subset_switch_func(enum ProfilerTime complete,
+                                                            enum ProfilerTime start) {
     u32 time;
     OS_GET_COUNT_INLINE(time);
 
@@ -165,7 +165,9 @@ static ALWAYS_INLINE void profiler_audio_subset_switch_func(enum ProfilerTime co
     audio_subset_starts[start] = time;
 }
 
-static ALWAYS_INLINE void profiler_audio_subset_complete_and_switch_func(enum ProfilerTime complete1, enum ProfilerTime complete2, enum ProfilerTime start) {
+static ALWAYS_INLINE void profiler_audio_subset_complete_and_switch_func(enum ProfilerTime complete1,
+                                                                         enum ProfilerTime complete2,
+                                                                         enum ProfilerTime start) {
     u32 time;
     OS_GET_COUNT_INLINE(time);
 
@@ -174,7 +176,8 @@ static ALWAYS_INLINE void profiler_audio_subset_complete_and_switch_func(enum Pr
     audio_subset_starts[start] = time;
 }
 
-static ALWAYS_INLINE void profiler_audio_subset_start_shared_func(enum ProfilerTime first, enum ProfilerTime new) {
+static ALWAYS_INLINE void profiler_audio_subset_start_shared_func(enum ProfilerTime first,
+                                                                  enum ProfilerTime new) {
     audio_subset_starts[new] = audio_subset_starts[first];
 }
 
@@ -189,23 +192,31 @@ static ALWAYS_INLINE void profiler_audio_subset_complete_func(enum ProfilerTime 
     audio_subset_tallies[index] += time - audio_subset_starts[index];
 }
 
-#define AUDIO_PROFILER_SWITCH(complete, begin) profiler_audio_subset_switch_func(complete - PROFILER_TIME_SUB_AUDIO_START, begin - PROFILER_TIME_SUB_AUDIO_START)
-#define AUDIO_PROFILER_COMPLETE_AND_SWITCH(complete1, complete2, begin) profiler_audio_subset_complete_and_switch_func(complete1 - PROFILER_TIME_SUB_AUDIO_START, \
-    complete2 - PROFILER_TIME_SUB_AUDIO_START, begin - PROFILER_TIME_SUB_AUDIO_START)
-#define AUDIO_PROFILER_START_SHARED(first, new) profiler_audio_subset_start_shared_func(first - PROFILER_TIME_SUB_AUDIO_START, new - PROFILER_TIME_SUB_AUDIO_START)
+#define AUDIO_PROFILER_SWITCH(complete, begin)                                                         \
+    profiler_audio_subset_switch_func(complete - PROFILER_TIME_SUB_AUDIO_START,                        \
+                                      begin - PROFILER_TIME_SUB_AUDIO_START)
+#define AUDIO_PROFILER_COMPLETE_AND_SWITCH(complete1, complete2, begin)                                \
+    profiler_audio_subset_complete_and_switch_func(complete1 - PROFILER_TIME_SUB_AUDIO_START,          \
+                                                   complete2 - PROFILER_TIME_SUB_AUDIO_START,          \
+                                                   begin - PROFILER_TIME_SUB_AUDIO_START)
+#define AUDIO_PROFILER_START_SHARED(first, new)                                                        \
+    profiler_audio_subset_start_shared_func(first - PROFILER_TIME_SUB_AUDIO_START,                     \
+                                            new - PROFILER_TIME_SUB_AUDIO_START)
 
-// These two are unused by the default audio profiler; left in for cases of manual profiling of smaller functions as needed
-#define AUDIO_PROFILER_START(which) profiler_audio_subset_start_func(which - PROFILER_TIME_SUB_AUDIO_START)
-#define AUDIO_PROFILER_COMPLETE(which) profiler_audio_subset_complete_func(which - PROFILER_TIME_SUB_AUDIO_START)
+// These two are unused by the default audio profiler; left in for cases of manual profiling of smaller
+// functions as needed
+#define AUDIO_PROFILER_START(which)                                                                    \
+    profiler_audio_subset_start_func(which - PROFILER_TIME_SUB_AUDIO_START)
+#define AUDIO_PROFILER_COMPLETE(which)                                                                 \
+    profiler_audio_subset_complete_func(which - PROFILER_TIME_SUB_AUDIO_START)
 #else // AUDIO_PROFILING
-enum ProfilerTimeAudioUnused {
-    AUDIO_SUBSET_ENTRIES
-};
+enum ProfilerTimeAudioUnused { AUDIO_SUBSET_ENTRIES };
 #define AUDIO_PROFILER_SWITCH(complete, begin)
 #define AUDIO_PROFILER_COMPLETE_AND_SWITCH(complete1, complete2, begin)
 #define AUDIO_PROFILER_START_SHARED(first, new)
 
-// These two are unused by the default audio profiler; left in for cases of manual profiling of smaller functions as needed
+// These two are unused by the default audio profiler; left in for cases of manual profiling of smaller
+// functions as needed
 #define AUDIO_PROFILER_START(which)
 #define AUDIO_PROFILER_COMPLETE(which)
 #endif // AUDIO_PROFILING

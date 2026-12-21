@@ -12,7 +12,9 @@
 #include "engine/level_script.h"
 #include "engine/math_util.h"
 #include "game_init.h"
+#include "boot_prompt.h"
 #include "game_options.h"
+#include "game_options_menu.h"
 #include "game_options_runtime.h"
 #include "game_options_input.h"
 #include "ingame_menu.h"
@@ -71,7 +73,7 @@ OSMesg gGfxMesgBuf[1];
 struct VblankHandler gGameVblankHandler;
 
 // Buffers
-uintptr_t gPhysicalFramebuffers[3];
+uintptr_t gPhysicalFramebuffers[FRAMEBUFFER_COUNT];
 uintptr_t gPhysicalZBuffer;
 
 // Mario Anims and Demo allocation
@@ -82,21 +84,65 @@ struct DmaHandlerList gDemoInputsBuf;
 
 // General timer that runs as the game starts
 u32 gGlobalTimer = 0;
-u8 *gAreaSkyboxStart[AREA_COUNT];
-u8 *gAreaSkyboxEnd[AREA_COUNT];
 
-// Framebuffer rendering values (max 3)
+#ifndef RNG_SEED
+static u32 sInputTiming;
+#endif
+static s32 sRngStarted;
+
+void game_start_rng_session(void) {
+    if (sRngStarted) {
+        return;
+    }
+    sRngStarted = TRUE;
+#ifdef RNG_SEED
+    rng_seed(RNG_SEED);
+#else
+    rng_seed(sInputTiming ^ osGetCount() ^ (gGlobalTimer * 0x9e3779b9u));
+#endif
+}
+#if JRB_PERF_TRIALS
+volatile u32 gJrbDeadlineTrace = FALSE;
+volatile u32 gJrbTraceIndices[JRB_TRACE_EVENT_COUNT];
+struct JrbTraceRecord gJrbTraceStart[JRB_TRACE_LENGTH];
+struct JrbTraceRecord gJrbTraceWait[JRB_TRACE_LENGTH];
+struct JrbTraceRecord gJrbTraceSubmit[JRB_TRACE_LENGTH];
+struct JrbTraceRecord gJrbTraceEnd[JRB_TRACE_LENGTH];
+struct JrbTraceRecord gJrbTraceRetrace[JRB_TRACE_LENGTH];
+struct JrbTraceRecord gJrbTraceDone[JRB_TRACE_LENGTH];
+struct JrbTraceRecord gJrbTraceAudioStart[JRB_TRACE_LENGTH];
+struct JrbTraceRecord gJrbTraceAudioEnd[JRB_TRACE_LENGTH];
+
+void jrb_perf_trace(enum JrbTraceEvent event, struct JrbTraceRecord *ring, u32 detail) {
+    if (!gJrbDeadlineTrace) {
+        return;
+    }
+
+    // Each event has one producer. Publish the index after the complete record so
+    // a debugger can safely bound its read to the most recent ring-length entries.
+    u32 index = gJrbTraceIndices[event];
+    struct JrbTraceRecord *record = &ring[index % JRB_TRACE_LENGTH];
+    record->clock = osGetCount();
+    record->frame = gGlobalTimer;
+    record->vi = *(volatile u32 *) &gNumVblanks;
+    record->detail = detail;
+    gJrbTraceIndices[event] = index + 1;
+}
+#endif
+
+// Indices of the presented and next render buffers.
 u16 sRenderedFramebuffer = 0;
 u16 sRenderingFramebuffer = 0;
+u8 gFrameGammaDither[FRAMEBUFFER_COUNT];
 
 // Goddard Vblank Function Caller
 void (*gGoddardVblankCallback)(void) = NULL;
 
 // Defined player slots. Anything above MAX_NUM_PLAYERS should not be used.
-struct Controller* const gPlayer1Controller = &gControllers[0];
-struct Controller* const gPlayer2Controller = &gControllers[1];
-struct Controller* const gPlayer3Controller = &gControllers[2];
-struct Controller* const gPlayer4Controller = &gControllers[3];
+struct Controller *const gPlayer1Controller = &gControllers[0];
+struct Controller *const gPlayer2Controller = &gControllers[1];
+struct Controller *const gPlayer3Controller = &gControllers[2];
+struct Controller *const gPlayer4Controller = &gControllers[3];
 
 // Title Screen Demo Handler
 struct DemoInput *gCurrDemoInput = NULL;
@@ -168,7 +214,11 @@ void my_rsp_init(void) {
  * Initialize the z buffer for the current frame.
  */
 void init_z_buffer(s32 resetZB) {
+    if (!resetZB) {
+        return;
+    }
     Gfx *tempGfxHead = gDisplayListHead;
+    const u32 clearDepth = GPACK_ZDZ(G_MAXFBZ, 0);
 
     gDPPipeSync(tempGfxHead++);
 
@@ -176,10 +226,7 @@ void init_z_buffer(s32 resetZB) {
     gDPSetDepthImage(tempGfxHead++, gPhysicalZBuffer);
 
     gDPSetColorImage(tempGfxHead++, G_IM_FMT_RGBA, G_IM_SIZ_16b, SCREEN_WIDTH, gPhysicalZBuffer);
-    if (!resetZB)
-        return;
-    gDPSetFillColor(tempGfxHead++,
-                    GPACK_ZDZ(G_MAXFBZ, 0) << 16 | GPACK_ZDZ(G_MAXFBZ, 0));
+    gDPSetFillColor(tempGfxHead++, (clearDepth << 16) | clearDepth);
 
     gDPFillRectangle(tempGfxHead++, 0, gBorderHeight, SCREEN_WIDTH - 1,
                      SCREEN_HEIGHT - 1 - gBorderHeight);
@@ -188,7 +235,7 @@ void init_z_buffer(s32 resetZB) {
 }
 
 /**
- * Tells the RDP which of the three framebuffers it shall draw to.
+ * Set the RDP color target and scissor for the current frame.
  */
 void select_framebuffer(void) {
     Gfx *tempGfxHead = gDisplayListHead;
@@ -217,8 +264,7 @@ void clear_framebuffer(s32 color) {
     gDPSetCycleType(tempGfxHead++, G_CYC_FILL);
 
     gDPSetFillColor(tempGfxHead++, color);
-    gDPFillRectangle(tempGfxHead++,
-                     GFX_DIMENSIONS_RECT_FROM_LEFT_EDGE(0), gBorderHeight,
+    gDPFillRectangle(tempGfxHead++, GFX_DIMENSIONS_RECT_FROM_LEFT_EDGE(0), gBorderHeight,
                      GFX_DIMENSIONS_RECT_FROM_RIGHT_EDGE(0) - 1, SCREEN_HEIGHT - gBorderHeight - 1);
 
     gDPPipeSync(tempGfxHead++);
@@ -275,10 +321,10 @@ void draw_screen_borders(void) {
 
     if (gBorderHeight) {
         gDPFillRectangle(tempGfxHead++, GFX_DIMENSIONS_RECT_FROM_LEFT_EDGE(0), 0,
-                        GFX_DIMENSIONS_RECT_FROM_RIGHT_EDGE(0) - 1, gBorderHeight - 1);
-        gDPFillRectangle(tempGfxHead++,
-                        GFX_DIMENSIONS_RECT_FROM_LEFT_EDGE(0), SCREEN_HEIGHT - gBorderHeight,
-                        GFX_DIMENSIONS_RECT_FROM_RIGHT_EDGE(0) - 1, SCREEN_HEIGHT - 1);
+                         GFX_DIMENSIONS_RECT_FROM_RIGHT_EDGE(0) - 1, gBorderHeight - 1);
+        gDPFillRectangle(tempGfxHead++, GFX_DIMENSIONS_RECT_FROM_LEFT_EDGE(0),
+                         SCREEN_HEIGHT - gBorderHeight, GFX_DIMENSIONS_RECT_FROM_RIGHT_EDGE(0) - 1,
+                         SCREEN_HEIGHT - 1);
     }
 
     gDisplayListHead = tempGfxHead;
@@ -306,9 +352,20 @@ static s32 video_low_latency_enabled(void) {
 #endif
 }
 
+// The VI can add a one-bit colour variation even to pure black. Change the
+// setting with the presented buffer, which can lag behind the game thread.
+static void queue_framebuffer(u16 framebuffer) {
+    static u8 gammaDither;
+    if (gammaDither != gFrameGammaDither[framebuffer]) {
+        gammaDither = gFrameGammaDither[framebuffer];
+        osViSetSpecialFeatures(gammaDither ? OS_VI_GAMMA_DITHER_ON : OS_VI_GAMMA_DITHER_OFF);
+    }
+    osViSwapBuffer((void *) PHYSICAL_TO_VIRTUAL(gPhysicalFramebuffers[framebuffer]));
+}
+
 // Only the DP-complete handler may publish a buffer that the RDP has finished.
 void game_present_completed_frame(u16 framebuffer) {
-    osViSwapBuffer((void *) PHYSICAL_TO_VIRTUAL(gPhysicalFramebuffers[framebuffer]));
+    queue_framebuffer(framebuffer);
     sRenderedFramebuffer = framebuffer;
 }
 
@@ -327,37 +384,45 @@ void create_gfx_task_structure(void) {
     gGfxSPTask->task.t.ucode_boot = rspbootTextStart;
     gGfxSPTask->task.t.ucode_boot_size = ((u8 *) rspbootTextEnd - (u8 *) rspbootTextStart);
     gGfxSPTask->task.t.flags = (OS_TASK_LOADABLE | OS_TASK_DP_WAIT);
-#ifdef  L3DEX2_ALONE
+#ifdef L3DEX2_ALONE
     gGfxSPTask->task.t.ucode = gspL3DEX2_fifoTextStart;
     gGfxSPTask->task.t.ucode_data = gspL3DEX2_fifoDataStart;
     gGfxSPTask->task.t.ucode_size = ((u8 *) gspL3DEX2_fifoTextEnd - (u8 *) gspL3DEX2_fifoTextStart);
-    gGfxSPTask->task.t.ucode_data_size = ((u8 *) gspL3DEX2_fifoDataEnd - (u8 *) gspL3DEX2_fifoDataStart);
-#elif  F3DZEX_GBI_2
+    gGfxSPTask->task.t.ucode_data_size =
+        ((u8 *) gspL3DEX2_fifoDataEnd - (u8 *) gspL3DEX2_fifoDataStart);
+#elif F3DZEX_GBI_2
     gGfxSPTask->task.t.ucode = gspF3DZEX2_PosLight_fifoTextStart;
     gGfxSPTask->task.t.ucode_data = gspF3DZEX2_PosLight_fifoDataStart;
-    gGfxSPTask->task.t.ucode_size = ((u8 *) gspF3DZEX2_PosLight_fifoTextEnd - (u8 *) gspF3DZEX2_PosLight_fifoTextStart);
-    gGfxSPTask->task.t.ucode_data_size = ((u8 *) gspF3DZEX2_PosLight_fifoDataEnd - (u8 *) gspF3DZEX2_PosLight_fifoDataStart);
-#elif  F3DZEX_NON_GBI_2
+    gGfxSPTask->task.t.ucode_size =
+        ((u8 *) gspF3DZEX2_PosLight_fifoTextEnd - (u8 *) gspF3DZEX2_PosLight_fifoTextStart);
+    gGfxSPTask->task.t.ucode_data_size =
+        ((u8 *) gspF3DZEX2_PosLight_fifoDataEnd - (u8 *) gspF3DZEX2_PosLight_fifoDataStart);
+#elif F3DZEX_NON_GBI_2
     gGfxSPTask->task.t.ucode = gspF3DZEX2_NoN_PosLight_fifoTextStart;
     gGfxSPTask->task.t.ucode_data = gspF3DZEX2_NoN_PosLight_fifoDataStart;
-    gGfxSPTask->task.t.ucode_size = ((u8 *) gspF3DZEX2_NoN_PosLight_fifoTextEnd - (u8 *) gspF3DZEX2_NoN_PosLight_fifoTextStart);
-    gGfxSPTask->task.t.ucode_data_size = ((u8 *) gspF3DZEX2_NoN_PosLight_fifoDataEnd - (u8 *) gspF3DZEX2_NoN_PosLight_fifoDataStart);
-#elif   F3DEX2PL_GBI
+    gGfxSPTask->task.t.ucode_size =
+        ((u8 *) gspF3DZEX2_NoN_PosLight_fifoTextEnd - (u8 *) gspF3DZEX2_NoN_PosLight_fifoTextStart);
+    gGfxSPTask->task.t.ucode_data_size =
+        ((u8 *) gspF3DZEX2_NoN_PosLight_fifoDataEnd - (u8 *) gspF3DZEX2_NoN_PosLight_fifoDataStart);
+#elif F3DEX2PL_GBI
     gGfxSPTask->task.t.ucode = gspF3DEX2_PosLight_fifoTextStart;
     gGfxSPTask->task.t.ucode_data = gspF3DEX2_PosLight_fifoDataStart;
-    gGfxSPTask->task.t.ucode_size = ((u8 *) gspF3DEX2_PosLight_fifoTextEnd - (u8 *) gspF3DEX2_PosLight_fifoTextStart);
-    gGfxSPTask->task.t.ucode_data_size = ((u8 *) gspF3DEX2_PosLight_fifoDataEnd - (u8 *) gspF3DEX2_PosLight_fifoDataStart);
-#elif   F3DEX_GBI_2
+    gGfxSPTask->task.t.ucode_size =
+        ((u8 *) gspF3DEX2_PosLight_fifoTextEnd - (u8 *) gspF3DEX2_PosLight_fifoTextStart);
+    gGfxSPTask->task.t.ucode_data_size =
+        ((u8 *) gspF3DEX2_PosLight_fifoDataEnd - (u8 *) gspF3DEX2_PosLight_fifoDataStart);
+#elif F3DEX_GBI_2
     gGfxSPTask->task.t.ucode = gspF3DEX2_fifoTextStart;
     gGfxSPTask->task.t.ucode_data = gspF3DEX2_fifoDataStart;
     gGfxSPTask->task.t.ucode_size = ((u8 *) gspF3DEX2_fifoTextEnd - (u8 *) gspF3DEX2_fifoTextStart);
-    gGfxSPTask->task.t.ucode_data_size = ((u8 *) gspF3DEX2_fifoDataEnd - (u8 *) gspF3DEX2_fifoDataStart);
-#elif   F3DEX_GBI
+    gGfxSPTask->task.t.ucode_data_size =
+        ((u8 *) gspF3DEX2_fifoDataEnd - (u8 *) gspF3DEX2_fifoDataStart);
+#elif F3DEX_GBI
     gGfxSPTask->task.t.ucode = gspF3DEX_fifoTextStart;
     gGfxSPTask->task.t.ucode_data = gspF3DEX_fifoDataStart;
     gGfxSPTask->task.t.ucode_size = ((u8 *) gspF3DEX_fifoTextEnd - (u8 *) gspF3DEX_fifoTextStart);
     gGfxSPTask->task.t.ucode_data_size = ((u8 *) gspF3DEX_fifoDataEnd - (u8 *) gspF3DEX_fifoDataStart);
-#elif   SUPER3D_GBI
+#elif SUPER3D_GBI
     gGfxSPTask->task.t.ucode = gspSuper3DTextStart;
     gGfxSPTask->task.t.ucode_data = gspSuper3DDataStart;
     gGfxSPTask->task.t.ucode_size = ((u8 *) gspSuper3DTextEnd - (u8 *) gspSuper3DTextStart);
@@ -366,20 +431,23 @@ void create_gfx_task_structure(void) {
     gGfxSPTask->task.t.ucode = gspFast3D_fifoTextStart;
     gGfxSPTask->task.t.ucode_data = gspFast3D_fifoDataStart;
     gGfxSPTask->task.t.ucode_size = ((u8 *) gspFast3D_fifoTextEnd - (u8 *) gspFast3D_fifoTextStart);
-    gGfxSPTask->task.t.ucode_data_size = ((u8 *) gspFast3D_fifoDataEnd - (u8 *) gspFast3D_fifoDataStart);
+    gGfxSPTask->task.t.ucode_data_size =
+        ((u8 *) gspFast3D_fifoDataEnd - (u8 *) gspFast3D_fifoDataStart);
 #endif
     gGfxSPTask->task.t.dram_stack = (u64 *) gGfxSPTaskStack;
     gGfxSPTask->task.t.dram_stack_size = SP_DRAM_STACK_SIZE8;
     gGfxSPTask->task.t.output_buff = gGfxSPTaskOutputBuffer;
     gGfxSPTask->task.t.output_buff_size =
-        (u64 *)((u8 *) gGfxSPTaskOutputBuffer + sizeof(gGfxSPTaskOutputBuffer));
+        (u64 *) ((u8 *) gGfxSPTaskOutputBuffer + sizeof(gGfxSPTaskOutputBuffer));
     gGfxSPTask->task.t.data_ptr = (u64 *) &gGfxPool->buffer;
     gGfxSPTask->task.t.data_size = entries * sizeof(Gfx);
     gGfxSPTask->task.t.yield_data_ptr = (u64 *) gGfxSPTaskYieldBuffer;
     gGfxSPTask->task.t.yield_data_size = OS_YIELD_DATA_SIZE;
 
-    // NOTE: 'entries' is not representative of the right-side allocations coming from the GFX pool; do not use that variable here.
-    assertf((u8*) gDisplayListHead <= gGfxPoolEnd, "GFX pool exceeded: %d command(s) over!", ((s32) gGfxPoolEnd - (s32) gDisplayListHead) / sizeof(Gfx));
+    // NOTE: 'entries' is not representative of the right-side allocations coming from the GFX pool; do
+    // not use that variable here.
+    assertf((u8 *) gDisplayListHead <= gGfxPoolEnd, "GFX pool exceeded: %d command(s) over!",
+            ((s32) gGfxPoolEnd - (s32) gDisplayListHead) / sizeof(Gfx));
 }
 
 /**
@@ -393,15 +461,43 @@ void init_rcp(s32 resetZB) {
     select_framebuffer();
 }
 
-// Six RGBA16 rows use 3840 of TMEM's 4096 bytes at the 320-pixel screen width.
-// Reserve for the longer load-tile macro variant
-// and the three-command texture rectangle, plus setup/restore commands.
-#define PAUSE_BLEND_STRIP_HEIGHT 6
-#define PAUSE_BLEND_STRIP_COUNT                                                                        \
-    ((SCREEN_HEIGHT + PAUSE_BLEND_STRIP_HEIGHT - 1) / PAUSE_BLEND_STRIP_HEIGHT)
-#define PAUSE_BLEND_DRAW_COMMANDS (PAUSE_BLEND_STRIP_COUNT * 24 + 32)
-#define PAUSE_BLEND_COPY_COMMANDS (PAUSE_BLEND_STRIP_COUNT * 12 + 32)
-#define PAUSE_BLEND_TAIL_COMMANDS 16
+// TMEM has 512 words and each RGBA16 row starts on a word boundary.
+#define PAUSE_BLEND_LINE_WORDS(width) (((width) * G_IM_SIZ_16b_BYTES + 7) / 8)
+#define PAUSE_BLEND_STRIP_HEIGHT(width) (512 / PAUSE_BLEND_LINE_WORDS(width))
+#define PAUSE_BLEND_STRIP_COUNT(width)                                                                 \
+    ((SCREEN_HEIGHT + PAUSE_BLEND_STRIP_HEIGHT(width) - 1) / PAUSE_BLEND_STRIP_HEIGHT(width))
+#define PAUSE_BLEND_REGION_COMMANDS(width, height)                                                     \
+    (18 + 7 * (((height) + PAUSE_BLEND_STRIP_HEIGHT(width) - 1) / PAUSE_BLEND_STRIP_HEIGHT(width)))
+// Each image has 17 setup commands, seven per strip and a final pipe sync.
+#define PAUSE_BLEND_IMAGE_COMMANDS(width) (18 + 7 * PAUSE_BLEND_STRIP_COUNT(width))
+#define PAUSE_BLEND_RESTORE_COMMANDS 5
+#define PAUSE_BLEND_FRAME_COMMANDS                                                                     \
+    (PAUSE_BLEND_IMAGE_COMMANDS(SCREEN_WIDTH) + PAUSE_BLEND_RESTORE_COMMANDS)
+#define PAUSE_BLEND_SAVE_COMMANDS (PAUSE_BLEND_FRAME_COMMANDS + 3)
+
+// Round each cached list up to a 16-byte boundary for writeback.
+#define INPUT_BACKDROP_SETUP_COMMANDS 18
+#define INPUT_BACKDROP_BAND_COMMANDS 8
+#define PAUSE_BLEND_BACKGROUND_COMMANDS                                                                \
+    (INPUT_BACKDROP_SETUP_COMMANDS                                                                     \
+     + PAUSE_BLEND_STRIP_COUNT(INPUT_DISPLAY_BACKGROUND_WIDTH) * INPUT_BACKDROP_BAND_COMMANDS)
+#ifdef INPUT_DISPLAY
+#if FRAMEBUFFER_COUNT == 2
+#define INPUT_DISPLAY_BACKGROUND_COUNT 1
+#else
+#define INPUT_DISPLAY_BACKGROUND_COUNT 2
+#endif
+struct InputDisplayBuffers {
+    // Two-framebuffer fades bake the clean strip into their saved image before it is overwritten.
+    u16 *backgrounds[INPUT_DISPLAY_BACKGROUND_COUNT];
+    ALIGNED16 Gfx backgroundCopy[FRAMEBUFFER_COUNT][PAUSE_BLEND_BACKGROUND_COMMANDS];
+    s32 backgroundTop;
+    s32 backgroundCopyWidth;
+    s32 cacheRequested;
+};
+static struct InputDisplayBuffers *sInputDisplayBuffers;
+static s32 sInputDisplayAreaReady;
+#endif
 
 static struct {
     struct Area *area;
@@ -412,35 +508,50 @@ static struct {
     u16 previousFramebuffer;
     Gfx *displayList;
     Gfx *copyCall;
+    Gfx *drawCall;
+    Gfx *worldCall;
     u16 source;
     s32 pending;
     s32 active;
     u32 startedFrame;
     u8 alpha;
 #ifdef INPUT_DISPLAY
-    // Preserve the clean background under the live overlay, including interrupted fades.
-    union {
-        u64 alignment;
-        u16 pixels[SCREEN_HEIGHT][INPUT_DISPLAY_BACKGROUND_WIDTH];
-    } inputBackgrounds[2] __attribute__((aligned(16)));
-    // Latest capture is distinct from the source pinned during an active fade.
+    s32 optionsVisible;
     u32 inputBackgroundFrame;
     s32 latestInputBackgroundValid;
     s32 inputBlendSourceValid;
+    s32 inputBackgroundUnavailable;
     u8 latestInputBackground;
+    u8 latestGapTop, latestGapBottom;
+    u8 sourceGapTop, sourceGapBottom;
+    u8 latestInputBackgroundWidth;
+    u8 inputBlendWidth;
     u8 inputBlendSource;
 #endif
 } sPauseBlend;
 
-static Gfx *pause_blend_draw_image(Gfx *dl, const void *image, s32 width, s32 left, s32 right, s32 copy,
-                                   u8 alpha) {
-    s32 y;
-    s32 bottom;
+static Gfx *pause_blend_emit_strip(Gfx *dl, s32 left, s32 right, s32 top, s32 y, s32 bottom, s32 copy) {
+    gDPLoadSync(dl++);
+    gDPLoadTile(dl++, G_TX_LOADTILE, left << 2, y << 2, (right - 1) << 2, (bottom - 1) << 2);
+    gDPPipeSync(dl++);
+    gDPSetTileSize(dl++, G_TX_RENDERTILE, left << 2, y << 2, (right - 1) << 2, (bottom - 1) << 2);
+    // Copy includes its lower/right edges; one-cycle drawing excludes them.
+    gSPTextureRectangle(dl++, left << 2, (y + top) << 2, (right - copy) << 2,
+                        (bottom + top - copy) << 2, G_TX_RENDERTILE, left << 5, y << 5,
+                        (copy ? 4 : 1) << 10, 1 << 10);
+    return dl;
+}
+
+static Gfx *pause_blend_draw_region_gap(Gfx *dl, const void *image, s32 width, s32 left, s32 right,
+                                        s32 top, s32 height, s32 copy, u8 alpha, s32 skipTop,
+                                        s32 skipBottom) {
+    s32 lineWords = PAUSE_BLEND_LINE_WORDS(right - left);
+    s32 stripHeight = 512 / lineWords;
 
     gDPPipeSync(dl++);
     gDPSetScissor(dl++, G_SC_NON_INTERLACE, 0, 0, SCREEN_WIDTH, SCREEN_HEIGHT);
     gDPSetCycleType(dl++, copy ? G_CYC_COPY : G_CYC_1CYCLE);
-    gDPSetRenderMode(dl++, G_RM_XLU_SURF, G_RM_XLU_SURF2);
+    gDPSetRenderMode(dl++, copy ? G_RM_NOOP : G_RM_XLU_SURF, copy ? G_RM_NOOP2 : G_RM_XLU_SURF2);
     gDPSetTexturePersp(dl++, G_TP_NONE);
     gDPSetTextureFilter(dl++, G_TF_POINT);
     gDPSetTextureLOD(dl++, G_TL_TILE);
@@ -452,37 +563,128 @@ static Gfx *pause_blend_draw_image(Gfx *dl, const void *image, s32 width, s32 le
     // Framebuffer alpha stores coverage, so use a constant blend weight instead.
     gDPSetCombineLERP(dl++, 0, 0, 0, TEXEL0, 0, 0, 0, PRIMITIVE, 0, 0, 0, TEXEL0, 0, 0, 0, PRIMITIVE);
     gDPSetPrimColor(dl++, 0, 0, 255, 255, 255, alpha);
+    // The source and tile descriptors are constant across every strip of this image.
+    gDPSetTextureImage(dl++, G_IM_FMT_RGBA, G_IM_SIZ_16b, width, image);
+    gDPSetTile(dl++, G_IM_FMT_RGBA, G_IM_SIZ_16b, lineWords, 0, G_TX_LOADTILE, 0, G_TX_CLAMP,
+               G_TX_NOMASK, G_TX_NOLOD, G_TX_CLAMP, G_TX_NOMASK, G_TX_NOLOD);
+    gDPSetTile(dl++, G_IM_FMT_RGBA, G_IM_SIZ_16b, lineWords, 0, G_TX_RENDERTILE, 0, G_TX_CLAMP,
+               G_TX_NOMASK, G_TX_NOLOD, G_TX_CLAMP, G_TX_NOMASK, G_TX_NOLOD);
 
-    for (y = 0; y < SCREEN_HEIGHT; y += PAUSE_BLEND_STRIP_HEIGHT) {
-        bottom = MIN(y + PAUSE_BLEND_STRIP_HEIGHT, SCREEN_HEIGHT);
-        gDPLoadTextureTile(dl++, image, G_IM_FMT_RGBA, G_IM_SIZ_16b, width, SCREEN_HEIGHT, left, y,
-                           right - 1, bottom - 1, 0, G_TX_CLAMP, G_TX_CLAMP, G_TX_NOMASK, G_TX_NOMASK,
-                           G_TX_NOLOD, G_TX_NOLOD);
-        // Copy includes its lower/right edges; one-cycle drawing excludes them.
-        gSPTextureRectangle(dl++, left << 2, y << 2, (right - copy) << 2, (bottom - copy) << 2,
-                            G_TX_RENDERTILE, left << 5, y << 5, (copy ? 4 : 1) << 10, 1 << 10);
+    for (s32 y = 0; y < height;) {
+        if (y == skipTop) {
+            y = skipBottom;
+            if (y >= height) {
+                break;
+            }
+        }
+        s32 bottom = MIN(y + stripHeight, y < skipTop ? skipTop : height);
+        dl = pause_blend_emit_strip(dl, left, right, top, y, bottom, copy);
+        y = bottom;
     }
     gDPPipeSync(dl++);
     return dl;
 }
 
-static Gfx *pause_blend_draw_framebuffer(Gfx *dl, u16 source, s32 copy, u8 alpha) {
-    s32 left = 0;
-#ifdef INPUT_DISPLAY
-    if (!copy && sPauseBlend.inputBlendSourceValid) {
-        left = MAX(0, GFX_DIMENSIONS_RECT_FROM_LEFT_EDGE(INPUT_DISPLAY_BACKGROUND_WIDTH));
+static Gfx *pause_blend_draw_region(Gfx *dl, const void *image, s32 width, s32 left, s32 right, s32 top,
+                                    s32 height, s32 copy, u8 alpha) {
+    return pause_blend_draw_region_gap(dl, image, width, left, right, top, height, copy, alpha, 0, 0);
+}
+
+static Gfx *pause_blend_draw_image(Gfx *dl, const void *image, s32 width, s32 left, s32 right, s32 copy,
+                                   u8 alpha) {
+    return pause_blend_draw_region(dl, image, width, left, right, 0, SCREEN_HEIGHT, copy, alpha);
+}
+
+static void *sPauseImage;
+
+static void release_pause_image(void) {
+    if (sPauseImage != NULL) {
+        wait_for_graphics_task();
+        if (main_pool_free_pause_image(sPauseImage)) {
+            sPauseImage = NULL;
+        }
+    }
+}
+
+static s32 framebuffer_in_use_by_vi(u16 index) {
+    void *target = (void *) PHYSICAL_TO_VIRTUAL(gPhysicalFramebuffers[index]);
+    // Check next first so a retrace moving the buffer to current cannot hide it.
+    return osViGetNextFramebuffer() == target || osViGetCurrentFramebuffer() == target;
+}
+
+static u16 pause_blend_copy_target(void) {
+#if FRAMEBUFFER_COUNT == 3
+    u16 spare = (sRenderingFramebuffer + 1) % FRAMEBUFFER_COUNT;
+    // Only the preceding task can still publish, and it renders to a different buffer.
+    if (!framebuffer_in_use_by_vi(spare)) {
+        return spare;
     }
 #endif
-    dl = pause_blend_draw_image(dl, (const void *) gPhysicalFramebuffers[source], SCREEN_WIDTH, left,
-                                SCREEN_WIDTH, copy, alpha);
+    return FRAMEBUFFER_COUNT;
+}
+
+static uintptr_t pause_blend_source_address(u16 source) {
+    if (source == FRAMEBUFFER_COUNT) {
+        return VIRTUAL_TO_PHYSICAL(sPauseImage);
+    }
+    return gPhysicalFramebuffers[source];
+}
+
+static Gfx *pause_blend_draw_framebuffer(Gfx *dl, u16 source, s32 left, s32 copy, u8 alpha) {
+    dl = pause_blend_draw_image(dl, (const void *) pause_blend_source_address(source), SCREEN_WIDTH,
+                                left, SCREEN_WIDTH, copy, alpha);
 #ifdef INPUT_DISPLAY
     if (left > 0) {
-        dl = pause_blend_draw_image(dl,
-                                    sPauseBlend.inputBackgrounds[sPauseBlend.inputBlendSource].pixels,
-                                    INPUT_DISPLAY_BACKGROUND_WIDTH, 0, left, FALSE, alpha);
+        s32 top = sInputDisplayBuffers->backgroundTop;
+        if (top > 0) {
+            dl = pause_blend_draw_region(dl, (const void *) pause_blend_source_address(source),
+                                         SCREEN_WIDTH, 0, left, 0, top, copy, alpha);
+        }
+        s32 gapTop = MAX(top, sPauseBlend.sourceGapTop);
+        s32 gapBottom = MAX(top, sPauseBlend.sourceGapBottom);
+        dl = pause_blend_draw_region_gap(
+            dl, sInputDisplayBuffers->backgrounds[sPauseBlend.inputBlendSource],
+            INPUT_DISPLAY_BACKGROUND_WIDTH, 0, left, top, SCREEN_HEIGHT - top, copy, alpha,
+            gapTop - top, gapBottom - top);
+        if (gapTop < gapBottom) {
+            const void *gapImage = (const void *) (pause_blend_source_address(source)
+                                                   + gapTop * SCREEN_WIDTH * sizeof(u16));
+            dl = pause_blend_draw_region(dl, gapImage, SCREEN_WIDTH, 0, left, gapTop,
+                                         gapBottom - gapTop, copy, alpha);
+        }
     }
 #endif
     return dl;
+}
+
+#ifdef INPUT_DISPLAY
+static s32 pause_blend_input_width(void) {
+    return MAX(0, MIN(INPUT_DISPLAY_BACKGROUND_WIDTH,
+                      GFX_DIMENSIONS_RECT_FROM_LEFT_EDGE(input_display_background_right())));
+}
+#endif
+
+static u32 pause_blend_frame_commands(s32 left) {
+    u32 commands = PAUSE_BLEND_FRAME_COMMANDS;
+#ifdef INPUT_DISPLAY
+    if (left > 0) {
+        s32 top = sInputDisplayBuffers->backgroundTop;
+        commands = PAUSE_BLEND_IMAGE_COMMANDS(SCREEN_WIDTH - left)
+                   + PAUSE_BLEND_REGION_COMMANDS(left, SCREEN_HEIGHT - top)
+                   + PAUSE_BLEND_RESTORE_COMMANDS;
+        s32 gapHeight = (s32) sPauseBlend.sourceGapBottom - sPauseBlend.sourceGapTop;
+        if (gapHeight > 0) {
+            // A gap can also force one extra strip on the clean source.
+            commands += PAUSE_BLEND_REGION_COMMANDS(left, gapHeight) + 7;
+        }
+        if (top > 0) {
+            commands += PAUSE_BLEND_REGION_COMMANDS(left, top);
+        }
+    }
+#else
+    (void) left;
+#endif
+    return commands;
 }
 
 static void pause_blend_end_display_list(Gfx *dl) {
@@ -495,26 +697,37 @@ static void pause_blend_end_display_list(Gfx *dl) {
 }
 
 void render_pause_world_native(s32 normalViewport) {
-    Gfx *dl;
-    u32 size = PAUSE_BLEND_COPY_COMMANDS * sizeof(Gfx);
     if (!(gEmulator & EMU_PARALLEL_LAUNCHER) || sCurrPlayMode != PLAY_MODE_PAUSED
-        || gWarpTransition.isActive || !normalViewport) {
+        || gWarpTransition.isActive || !normalViewport || sPauseBlend.worldCall != NULL
+        || gGfxPoolEnd - (u8 *) gDisplayListHead
+               < (s32) ((PAUSE_BLEND_FRAME_COMMANDS + 1) * sizeof(Gfx))) {
         return;
     }
-    if (gGfxPoolEnd - (u8 *) gDisplayListHead
-        < (s32) (size + PAUSE_BLEND_TAIL_COMMANDS * sizeof(Gfx))) {
+    // Keep execution before the HUD, but let the complete frame claim graphics space first.
+    sPauseBlend.worldCall = gDisplayListHead++;
+    gDPNoOp(sPauseBlend.worldCall);
+}
+
+static void finish_pause_world_native(void) {
+    Gfx *call = sPauseBlend.worldCall;
+    if (call == NULL) {
         return;
     }
-    dl = alloc_display_list(size);
+    sPauseBlend.worldCall = NULL;
+    Gfx *dl = alloc_display_list(PAUSE_BLEND_FRAME_COMMANDS * sizeof(Gfx));
     if (dl == NULL) {
         return;
     }
-    gSPDisplayList(gDisplayListHead++, dl);
+    gSPDisplayList(call, dl);
     // Sampling the world back into its own framebuffer resolves ParaLLEl's
     // enhanced samples to native pixels. Draw HUD and menu only after this pass.
     dl = pause_blend_draw_image(dl, (const void *) gPhysicalFramebuffers[sRenderingFramebuffer],
                                 SCREEN_WIDTH, 0, SCREEN_WIDTH, TRUE, 255);
     pause_blend_end_display_list(dl);
+}
+
+s32 pause_screen_blend_active(void) {
+    return sPauseBlend.active;
 }
 
 void prepare_pause_screen_blend(s32 normalViewport) {
@@ -539,18 +752,30 @@ void prepare_pause_screen_blend(s32 normalViewport) {
     }
     if (changed) {
 #ifdef INPUT_DISPLAY
+        // A previous frame drawn without a clean strip cannot be blended without ghosting.
+        sPauseBlend.active = !sPauseBlend.inputBackgroundUnavailable;
         sPauseBlend.inputBlendSourceValid = sPauseBlend.latestInputBackgroundValid
                                             && sPauseBlend.inputBackgroundFrame == sPauseBlend.frame;
         sPauseBlend.inputBlendSource = sPauseBlend.latestInputBackground;
+        sPauseBlend.sourceGapTop = sPauseBlend.latestGapTop;
+        sPauseBlend.sourceGapBottom = sPauseBlend.latestGapBottom;
+        sPauseBlend.inputBlendWidth = sPauseBlend.latestInputBackgroundWidth;
+#else
+        sPauseBlend.active = TRUE;
 #endif
         sPauseBlend.source = sPauseBlend.previousFramebuffer;
         sPauseBlend.startedFrame = gGlobalTimer;
-        sPauseBlend.active = TRUE;
     }
     elapsed = (u32) (gGlobalTimer - sPauseBlend.startedFrame);
     if (elapsed >= PAUSE_BLEND_FRAMES) {
         sPauseBlend.active = FALSE;
     }
+#ifdef INPUT_DISPLAY
+    // Start closes Options after its text has been drawn. Keep the input strip hidden
+    // while that page is on screen, including every frame that samples it during resume.
+    sPauseBlend.optionsVisible =
+        gOptionsMenu.open || (sPauseBlend.active && sPauseBlend.optionsVisible);
+#endif
     sPauseBlend.pending = sPauseBlend.active;
     sPauseBlend.alpha =
         sPauseBlend.active ? 255 * (PAUSE_BLEND_FRAMES - elapsed) / (PAUSE_BLEND_FRAMES + 1) : 0;
@@ -561,10 +786,16 @@ void prepare_pause_screen_blend(s32 normalViewport) {
     sPauseBlend.wasPaused = paused;
     sPauseBlend.previousFramebuffer = sRenderingFramebuffer;
     if (!sPauseBlend.pending) {
+        release_pause_image();
         return;
     }
 
-    if (sPauseBlend.source == sRenderingFramebuffer) {
+    s32 copy = sPauseBlend.source == sRenderingFramebuffer;
+#if defined(INPUT_DISPLAY) && FRAMEBUFFER_COUNT == 2
+    // Read the previous clean strip before this frame's capture replaces it.
+    copy |= changed && sPauseBlend.inputBlendSourceValid;
+#endif
+    if (copy) {
         // Fill this call after scene construction, when its remaining graphics
         // space is known. The RDP will still execute the copy before scene drawing.
         sPauseBlend.copyCall = gDisplayListHead++;
@@ -573,51 +804,75 @@ void prepare_pause_screen_blend(s32 normalViewport) {
 }
 
 void render_pause_screen_blend(void) {
-    Gfx *storage;
-    Gfx *dl;
-    u16 source = sPauseBlend.source;
-    s32 copy = sPauseBlend.copyCall != NULL;
-    u32 drawCommands = PAUSE_BLEND_COPY_COMMANDS;
-    u32 tailCommands = PAUSE_BLEND_TAIL_COMMANDS;
-    u32 size;
-
-#ifdef INPUT_DISPLAY
-    if (input_display_enabled()) {
-        tailCommands += INPUT_DISPLAY_GFX_RESERVE + INPUT_DISPLAY_BACKGROUND_GFX_RESERVE;
+    if (sPauseBlend.pending && sPauseBlend.drawCall == NULL) {
+        // Leave the call in scene order, but allocate the fade after the overlay is emitted.
+        sPauseBlend.drawCall = gDisplayListHead++;
+        gDPNoOp(sPauseBlend.drawCall);
+    } else if (sPauseBlend.displayList != NULL) {
+        gSPDisplayList(gDisplayListHead++, sPauseBlend.displayList);
     }
-    if (sPauseBlend.inputBlendSourceValid) {
-        drawCommands = PAUSE_BLEND_DRAW_COMMANDS;
-    }
-#endif
-    size = (drawCommands + (copy ? PAUSE_BLEND_COPY_COMMANDS : 0)) * sizeof(Gfx);
+}
 
-    if (!sPauseBlend.pending) {
-        if (sPauseBlend.displayList != NULL) {
-            gSPDisplayList(gDisplayListHead++, sPauseBlend.displayList);
-        }
+static void finish_pause_screen_blend(void) {
+    Gfx *call = sPauseBlend.drawCall;
+    if (call == NULL) {
         return;
     }
+    sPauseBlend.drawCall = NULL;
     sPauseBlend.pending = FALSE;
 
-    // Leave room for this call, screen borders and the master list's sync/end.
-    if (gGfxPoolEnd - (u8 *) gDisplayListHead < (s32) (size + tailCommands * sizeof(Gfx))) {
+    s32 copy = sPauseBlend.copyCall != NULL;
+    s32 left = 0;
+#ifdef INPUT_DISPLAY
+    if (sPauseBlend.inputBlendSourceValid) {
+        left = sPauseBlend.inputBlendWidth;
+    }
+#endif
+    u32 copyCommands = PAUSE_BLEND_SAVE_COMMANDS;
+    s32 copyLeft = 0;
+#if defined(INPUT_DISPLAY) && FRAMEBUFFER_COUNT == 2
+    if (copy) {
+        copyLeft = left;
+        copyCommands = pause_blend_frame_commands(copyLeft) + 3;
+        left = 0;
+    }
+#endif
+    u32 drawCommands = pause_blend_frame_commands(left);
+    u32 size = (drawCommands + (copy ? copyCommands : 0)) * sizeof(Gfx);
+    if (gGfxPoolEnd - (u8 *) gDisplayListHead < (s32) size) {
         sPauseBlend.active = FALSE;
         return;
     }
-    storage = alloc_display_list(size);
+    u16 source = copy ? pause_blend_copy_target() : sPauseBlend.source;
+    if (copy && source == FRAMEBUFFER_COUNT && sPauseImage == NULL) {
+        sPauseImage = main_pool_alloc_pause_image(sizeof(gFramebuffers[0]));
+        if (sPauseImage == NULL) {
+            sPauseBlend.active = FALSE;
+            return;
+        }
+        if (gEmulator & (EMU_MUPEN | EMU_PROJECT64)) {
+            // GLideN64 compares RDRAM against its cached color target. Level loads
+            // reuse this block for compressed data, so give every snapshot the
+            // same backing bytes before the RDP copies the previous screen.
+            bzero(sPauseImage, sizeof(gFramebuffers[0]));
+            osWritebackDCache(sPauseImage, sizeof(gFramebuffers[0]));
+        } else {
+            osInvalDCache(sPauseImage, sizeof(gFramebuffers[0]));
+        }
+    }
+    Gfx *storage = alloc_display_list(size);
     if (storage == NULL) {
         sPauseBlend.active = FALSE;
         return;
     }
+    Gfx *dl;
     if (copy) {
-        // Instant-input emulators redraw one buffer. Save it with the RDP before
-        // the scene clears it; this also works without CPU framebuffer emulation.
-        source = (sRenderingFramebuffer + 1) % 3;
+        // Keep the old frame before rendering reuses its buffer.
         dl = storage;
         gDPPipeSync(dl++);
         gDPSetColorImage(dl++, G_IM_FMT_RGBA, G_IM_SIZ_16b, SCREEN_WIDTH,
-                         gPhysicalFramebuffers[source]);
-        dl = pause_blend_draw_framebuffer(dl, sRenderingFramebuffer, TRUE, 255);
+                         pause_blend_source_address(source));
+        dl = pause_blend_draw_framebuffer(dl, sPauseBlend.source, copyLeft, TRUE, 255);
         gDPSetColorImage(dl++, G_IM_FMT_RGBA, G_IM_SIZ_16b, SCREEN_WIDTH,
                          gPhysicalFramebuffers[sRenderingFramebuffer]);
         pause_blend_end_display_list(dl);
@@ -625,11 +880,15 @@ void render_pause_screen_blend(void) {
         // Retain the original image for the remaining blend frames, preserving
         // it again if framebuffer rotation reaches its buffer before we finish.
         sPauseBlend.source = source;
+#if defined(INPUT_DISPLAY) && FRAMEBUFFER_COUNT == 2
+        // The saved image now includes the clean background and no longer reads the live strip.
+        sPauseBlend.inputBlendSourceValid = FALSE;
+#endif
     }
-    sPauseBlend.displayList = storage + (copy ? PAUSE_BLEND_COPY_COMMANDS : 0);
-    dl = pause_blend_draw_framebuffer(sPauseBlend.displayList, source, FALSE, sPauseBlend.alpha);
+    sPauseBlend.displayList = storage + (copy ? copyCommands : 0);
+    dl = pause_blend_draw_framebuffer(sPauseBlend.displayList, source, left, FALSE, sPauseBlend.alpha);
     pause_blend_end_display_list(dl);
-    gSPDisplayList(gDisplayListHead++, sPauseBlend.displayList);
+    gSPDisplayList(call, sPauseBlend.displayList);
 }
 
 #ifdef INPUT_DISPLAY
@@ -651,45 +910,264 @@ void prepare_debug_overlay(void) {
     gSPBranchList(skip, gDisplayListHead);
 }
 
-static void capture_input_display_background(void) {
-    s32 right = MAX(0, GFX_DIMENSIONS_RECT_FROM_LEFT_EDGE(INPUT_DISPLAY_BACKGROUND_WIDTH));
-    u8 target;
-    if (!input_display_enabled() || !sPauseBlend.historyValid || sPauseBlend.frame != gGlobalTimer
-        || right == 0) {
-        sPauseBlend.latestInputBackgroundValid = FALSE;
+static void release_input_display_buffers(void) {
+    if (sInputDisplayBuffers != NULL) {
+        wait_for_graphics_task();
+        if (main_pool_free_resident(sInputDisplayBuffers)) {
+            input_display_set_history_cache(NULL, NULL);
+            input_display_set_finished_cache(NULL);
+            sInputDisplayBuffers = NULL;
+            sPauseBlend.inputBlendSourceValid = FALSE;
+            sPauseBlend.latestInputBackgroundValid = FALSE;
+        }
+    }
+}
+
+static void update_input_display_buffers(s32 enabled) {
+    if (!enabled) {
+        // An active fade can still use a strip from before the overlay was disabled.
+        if (!sPauseBlend.active || !sPauseBlend.inputBlendSourceValid) {
+            if (sPauseImage != NULL) {
+                return;
+            }
+            release_input_display_buffers();
+        }
         return;
+    }
+    s32 top = input_display_background_top();
+    s32 cache = input_display_history_cache_enabled();
+    if (sInputDisplayBuffers != NULL
+        && (sInputDisplayBuffers->backgroundTop != top || sInputDisplayBuffers->cacheRequested != cache)
+        && !sPauseBlend.active) {
+        release_input_display_buffers();
+    }
+    if (!sInputDisplayAreaReady || sInputDisplayBuffers != NULL) {
+        return;
+    }
+    if (sPauseImage != NULL) {
+        return;
+    }
+    // Both the strips and the pause image directly below this block are RDP color targets.
+    u32 headerSize = ALIGN64(sizeof(*sInputDisplayBuffers));
+    u32 stripSize = ALIGN64((SCREEN_HEIGHT - top) * INPUT_DISPLAY_BACKGROUND_WIDTH * sizeof(u16));
+    u32 glyphSize = ALIGN16(ARRAY_COUNT(gGfxPools) * sizeof(struct InputHistoryGlyphs));
+    u32 digitSize = INPUT_HISTORY_DIGIT_RUNS * sizeof(struct InputHistoryDigitCommands);
+    u32 finishedOffset = ALIGN16(glyphSize + digitSize);
+    u32 cacheSize = cache ? ALIGN64(finishedOffset + input_display_finished_cache_size()) : 0;
+    u32 backgroundsSize = INPUT_DISPLAY_BACKGROUND_COUNT * stripSize;
+    // Leave room for the pause snapshot before reserving optional history commands.
+    u32 required = headerSize + backgroundsSize;
+    if (cacheSize && main_pool_available() < required + cacheSize + sizeof(gFramebuffers[0])) {
+        cacheSize = 0;
+    }
+    // Optional pause strips must leave space for next frame's master lists.
+    // The live overlay still draws when background capture is unavailable.
+    if (main_pool_available() < required + cacheSize + 12 * 1024) {
+        return;
+    }
+    sInputDisplayBuffers = main_pool_alloc_resident(required + cacheSize);
+    if (sInputDisplayBuffers == NULL) {
+        // A later frame can have more free memory or a smaller overlay.
+        return;
+    }
+    // The RDP writes these strips. Invalidate any CPU cache lines from prior use.
+    u8 *payload = (u8 *) sInputDisplayBuffers + headerSize;
+    for (s32 i = 0; i < INPUT_DISPLAY_BACKGROUND_COUNT; i++) {
+        sInputDisplayBuffers->backgrounds[i] = (u16 *) (payload + i * stripSize);
+    }
+    sInputDisplayBuffers->cacheRequested = cache;
+    sInputDisplayBuffers->backgroundTop = top;
+    osInvalDCache(payload, backgroundsSize);
+    sInputDisplayBuffers->backgroundCopyWidth = 0;
+    u8 *historyCache = payload + backgroundsSize;
+    input_display_set_history_cache(cacheSize ? (void *) historyCache : NULL,
+                                    cacheSize ? (void *) (historyCache + glyphSize) : NULL);
+    input_display_set_finished_cache(cacheSize ? historyCache + finishedOffset : NULL);
+}
+
+// Band lists use fixed framebuffer addresses and never need in-flight edits.
+static void prepare_input_background_copy(s32 width) {
+    s32 top = sInputDisplayBuffers->backgroundTop;
+    s32 height = SCREEN_HEIGHT - top;
+    s32 bandHeight = PAUSE_BLEND_STRIP_HEIGHT(width);
+
+    for (s32 source = 0; source < FRAMEBUFFER_COUNT; source++) {
+        Gfx *setup = sInputDisplayBuffers->backgroundCopy[source];
+        const void *image =
+            (const void *) (gPhysicalFramebuffers[source] + top * SCREEN_WIDTH * sizeof(u16));
+        // A zero-height copy emits the 17 setup commands and a trailing pipe sync.
+        Gfx *dl = pause_blend_draw_region(setup, image, SCREEN_WIDTH, 0, width, 0, 0, TRUE, 255);
+        gSPEndDisplayList(dl - 1);
+        for (s32 y = 0; y < height; y += bandHeight) {
+            dl = pause_blend_emit_strip(dl, 0, width, 0, y, MIN(y + bandHeight, height), TRUE);
+            gSPEndDisplayList(dl++);
+        }
+        osWritebackDCache(setup, (dl - setup) * sizeof(Gfx));
+    }
+    sInputDisplayBuffers->backgroundCopyWidth = width;
+}
+
+static s32 input_background_band_commands(s32 first, s32 end, s32 height, s32 bandHeight) {
+    if (first == end) {
+        return 0;
+    }
+
+    s32 firstBand = first / bandHeight;
+    s32 lastBand = (end - 1) / bandHeight;
+    s32 commands = lastBand - firstBand + 1;
+    if (first != firstBand * bandHeight) {
+        commands += INPUT_BACKDROP_BAND_COMMANDS - 2;
+        if (firstBand == lastBand) {
+            return commands;
+        }
+    }
+    if (end != MIN((lastBand + 1) * bandHeight, height)) {
+        commands += INPUT_BACKDROP_BAND_COMMANDS - 2;
+    }
+    return commands;
+}
+
+static void capture_input_background_band_region(Gfx *setup, s32 width, s32 height, s32 first,
+                                                 s32 end) {
+    s32 bandHeight = PAUSE_BLEND_STRIP_HEIGHT(width);
+    for (s32 y = first; y < end;) {
+        s32 band = y / bandHeight;
+        s32 boundary = MIN((band + 1) * bandHeight, height);
+        s32 bottom = MIN(boundary, end);
+        if (y == band * bandHeight && bottom == boundary) {
+            Gfx *commands = setup + INPUT_BACKDROP_SETUP_COMMANDS + band * INPUT_BACKDROP_BAND_COMMANDS;
+            gSPDisplayList(gDisplayListHead++, VIRTUAL_TO_PHYSICAL(commands));
+        } else {
+            gDisplayListHead = pause_blend_emit_strip(gDisplayListHead, 0, width, 0, y, bottom, TRUE);
+        }
+        y = bottom;
+    }
+}
+
+static s32 capture_input_display_background(s32 overlayCommands) {
+    s32 enabled = !sPauseBlend.optionsVisible && !gOptionsMenu.open && input_display_enabled();
+    s32 right = pause_blend_input_width();
+    u8 target;
+    sPauseBlend.inputBackgroundUnavailable = FALSE;
+    if (!gfx_pool_has_commands(gDisplayListHead, overlayCommands + MASTER_END_COMMANDS)) {
+        sPauseBlend.latestInputBackgroundValid = FALSE;
+        return FALSE;
+    }
+    update_input_display_buffers(enabled);
+    if (!enabled || !sPauseBlend.historyValid || sPauseBlend.frame != gGlobalTimer || right == 0) {
+        sPauseBlend.latestInputBackgroundValid = FALSE;
+        return TRUE;
+    }
+    if (sInputDisplayBuffers == NULL
+        || sInputDisplayBuffers->backgroundTop > input_display_background_top()) {
+        sPauseBlend.latestInputBackgroundValid = FALSE;
+        sPauseBlend.inputBackgroundUnavailable = TRUE;
+        return TRUE;
     }
     if (sPauseBlend.latestInputBackgroundValid && sPauseBlend.inputBackgroundFrame == gGlobalTimer) {
-        return;
+        return TRUE;
     }
-    // Preserve the active blend source while newer clean strips are captured.
+
+    s32 top = sInputDisplayBuffers->backgroundTop;
+    s32 height = SCREEN_HEIGHT - top;
+    s32 gapTop, gapBottom;
+    input_display_background_gap(&gapTop, &gapBottom);
+    s32 firstEnd = MIN(height, MAX(0, gapTop - top));
+    s32 secondStart = MIN(height, MAX(0, gapBottom - top));
+    s32 cached = sInputDisplayBuffers->backgroundCopyWidth == 0
+                 || sInputDisplayBuffers->backgroundCopyWidth == right;
+    s32 commands;
+    if (cached) {
+        s32 bandHeight = PAUSE_BLEND_STRIP_HEIGHT(right);
+        // Target setup, cached setup call and framebuffer restoration surround the strips.
+        commands = 6 + input_background_band_commands(0, firstEnd, height, bandHeight)
+                   + input_background_band_commands(secondStart, height, height, bandHeight);
+    } else {
+        // The two ranges share one setup and pipe sync, plus four target commands.
+        commands = PAUSE_BLEND_REGION_COMMANDS(right, firstEnd)
+                   + PAUSE_BLEND_REGION_COMMANDS(right, height - secondStart)
+                   - PAUSE_BLEND_REGION_COMMANDS(right, 0) + 4;
+    }
+    if (!gfx_pool_has_commands(gDisplayListHead, commands + overlayCommands + MASTER_END_COMMANDS)) {
+        sPauseBlend.latestInputBackgroundValid = FALSE;
+        return FALSE;
+    }
+#if FRAMEBUFFER_COUNT == 2
+    target = 0;
+#else
+    // The three-framebuffer path keeps its source strip until framebuffer rotation saves it.
     target =
         1 - (sPauseBlend.active ? sPauseBlend.inputBlendSource : sPauseBlend.latestInputBackground);
+#endif
     gDPPipeSync(gDisplayListHead++);
     gDPSetColorImage(gDisplayListHead++, G_IM_FMT_RGBA, G_IM_SIZ_16b, INPUT_DISPLAY_BACKGROUND_WIDTH,
-                     sPauseBlend.inputBackgrounds[target].pixels);
-    gDisplayListHead = pause_blend_draw_image(
-        gDisplayListHead, (const void *) gPhysicalFramebuffers[sRenderingFramebuffer], SCREEN_WIDTH, 0,
-        right, TRUE, 255);
-    gDPSetColorImage(gDisplayListHead++, G_IM_FMT_RGBA, G_IM_SIZ_16b, SCREEN_WIDTH,
-                     gPhysicalFramebuffers[sRenderingFramebuffer]);
-    gSPDisplayList(gDisplayListHead++, init_rdp);
+                     sInputDisplayBuffers->backgrounds[target]);
+    if (sInputDisplayBuffers->backgroundCopyWidth == 0) {
+        prepare_input_background_copy(right);
+    }
+    if (cached) {
+        Gfx *setup = sInputDisplayBuffers->backgroundCopy[sRenderingFramebuffer];
+        gSPDisplayList(gDisplayListHead++, VIRTUAL_TO_PHYSICAL(setup));
+        capture_input_background_band_region(setup, right, height, 0, firstEnd);
+        capture_input_background_band_region(setup, right, height, secondStart, height);
+        gDPPipeSync(gDisplayListHead++);
+        gDPSetColorImage(gDisplayListHead++, G_IM_FMT_RGBA, G_IM_SIZ_16b, SCREEN_WIDTH,
+                         gPhysicalFramebuffers[sRenderingFramebuffer]);
+        gSPDisplayList(gDisplayListHead++, init_rdp);
+    } else {
+        // Preserve width changes without rewriting a list still owned by the RSP.
+        const void *image = (const void *) (gPhysicalFramebuffers[sRenderingFramebuffer]
+                                            + top * SCREEN_WIDTH * sizeof(u16));
+        gDisplayListHead =
+            pause_blend_draw_region_gap(gDisplayListHead, image, SCREEN_WIDTH, 0, right, 0,
+                                        SCREEN_HEIGHT - top, TRUE, 255, firstEnd, secondStart);
+        gDPSetColorImage(gDisplayListHead++, G_IM_FMT_RGBA, G_IM_SIZ_16b, SCREEN_WIDTH,
+                         gPhysicalFramebuffers[sRenderingFramebuffer]);
+        gSPDisplayList(gDisplayListHead++, init_rdp);
+    }
     sPauseBlend.latestInputBackground = target;
+    sPauseBlend.latestGapTop = gapTop;
+    sPauseBlend.latestGapBottom = gapBottom;
+    sPauseBlend.latestInputBackgroundWidth = right;
     sPauseBlend.inputBackgroundFrame = gGlobalTimer;
     sPauseBlend.latestInputBackgroundValid = TRUE;
+    return TRUE;
 }
 #endif
+
+void game_render_set_area_ready(s32 ready) {
+#ifdef INPUT_DISPLAY
+    sInputDisplayAreaReady = ready;
+#endif
+    if (!ready) {
+        bzero(&sPauseBlend, sizeof(sPauseBlend));
+        release_pause_image();
+#ifdef INPUT_DISPLAY
+        release_input_display_buffers();
+#endif
+    }
+}
+
 /**
- * End the master display list and initialize the graphics task structure for the next frame to be rendered.
+ * End the master display list and initialize the graphics task structure for the next frame to be
+ * rendered.
  */
 void end_master_display_list(void) {
-    draw_screen_borders();
+    if (gfx_pool_has_commands(gDisplayListHead, (gBorderHeight ? 7 : 5) + MASTER_END_COMMANDS)) {
+        draw_screen_borders();
+    }
 
 #ifdef INPUT_DISPLAY
-    capture_input_display_background();
-    render_input_display();
+    if (!gCastleVoidFrame) {
+        s32 overlayCommands = sPauseBlend.optionsVisible ? 0 : input_display_render_commands();
+        if (capture_input_display_background(overlayCommands) && overlayCommands > 0) {
+            render_input_display();
+        }
+    }
     if (sDebugOverlayDisplayList != NULL) {
-        gSPDisplayList(gDisplayListHead++, sDebugOverlayDisplayList);
+        if (gfx_pool_has_commands(gDisplayListHead, 1 + MASTER_END_COMMANDS)) {
+            gSPDisplayList(gDisplayListHead++, sDebugOverlayDisplayList);
+        }
         sDebugOverlayDisplayList = NULL;
     }
 #endif
@@ -697,22 +1175,115 @@ void end_master_display_list(void) {
     gDPFullSync(gDisplayListHead++);
     gSPEndDisplayList(gDisplayListHead++);
 
+    finish_pause_screen_blend();
+    finish_pause_world_native();
     create_gfx_task_structure();
+}
+
+#ifndef UNLOCK_FPS
+// The previous update-to-submit interval predicts how much drawing work remains.
+// Allow 12 ms of overlap and cap the response to a single unusually slow frame.
+#define RENDER_OVERLAP_US 12000
+#define RENDER_RESERVE_MAX_US 10000
+
+static u32 sFrameRetraceTarget;
+static u32 sRenderSampleStart;
+static s32 sRenderSampleActive;
+static s32 sRenderReserve;
+static s32 sFrameRetraceTargetValid;
+
+static u32 frame_retrace_sequence(void) {
+    // The interrupt thread advances this independently of queued notifications.
+    return *(volatile u32 *) &gNumVblanks;
+}
+
+static void frame_retrace_begin(void) {
+    if (!sFrameRetraceTargetValid) {
+        sFrameRetraceTarget = frame_retrace_sequence() + 2;
+        sFrameRetraceTargetValid = TRUE;
+    }
+}
+
+static void frame_retrace_wait_until(u32 target) {
+    // A pending queue token may describe an old retrace; only the sequence is time.
+    while ((s32) (frame_retrace_sequence() - target) < 0) {
+        osRecvMesg(&gGameVblankQueue, &gMainReceivedMesg, OS_MESG_BLOCK);
+    }
+}
+
+static void frame_retrace_finish(void) {
+    u32 now = frame_retrace_sequence();
+    // Keep the phase while on time. A missed target starts a fresh two-retrace
+    // interval, avoiding bursts of catch-up game updates after long stalls.
+    if ((s32) (now - sFrameRetraceTarget) > 0) {
+        sFrameRetraceTarget = now;
+    }
+    sFrameRetraceTarget += 2;
+}
+#endif
+
+s32 frame_retrace_ticks_remaining(u32 *sample) {
+#ifdef UNLOCK_FPS
+    (void) sample;
+    return 0x7fffffff;
+#else
+    const u32 ticksPerRetrace = gPal50 ? OS_CPU_COUNTER / 50 : OS_CPU_COUNTER / 60;
+    u32 sequence, start, now;
+    if (!sFrameRetraceTargetValid) {
+        return 0x7fffffff;
+    }
+    // Retry if the interrupt thread published a new retrace during the sample.
+    do {
+        sequence = frame_retrace_sequence();
+        start = gLastVblankTick;
+        now = osGetCount();
+    } while (sequence != frame_retrace_sequence());
+    // Subtract unsigned counters before interpreting overdue time as negative.
+    u32 budget = (sFrameRetraceTarget - sequence) * ticksPerRetrace;
+    *sample = now;
+    return (s32) (budget - (now - start));
+#endif
+}
+
+s32 frame_retrace_budget_low(s32 reserveTicks) {
+#ifdef UNLOCK_FPS
+    (void) reserveTicks;
+    return FALSE;
+#else
+    u32 now;
+    s32 remaining = frame_retrace_ticks_remaining(&now);
+    if (remaining == 0x7fffffff) {
+        return FALSE;
+    }
+    sRenderSampleStart = now;
+    sRenderSampleActive = TRUE;
+    if (sRenderReserve > reserveTicks) {
+        reserveTicks = sRenderReserve;
+    }
+    return remaining < reserveTicks;
+#endif
 }
 
 /**
  * Draw the bars that appear when the N64 is soft reset.
  */
 void draw_reset_bars(void) {
+#ifndef UNLOCK_FPS
+    sFrameRetraceTargetValid = FALSE;
+#endif
     s32 width, height;
     s32 fbNum;
     u64 *fbPtr;
 
     if (gResetTimer != 0 && gNmiResetBarsTimer < 15) {
-        if (video_low_latency_enabled()) {
+        // Queue the VI change one step before the final rows go black.
+        if (gNmiResetBarsTimer == 13) {
+            osViSetSpecialFeatures(OS_VI_GAMMA_DITHER_OFF);
+        }
+        if (video_low_latency_enabled() || (gEmulator & INSTANT_INPUT_WHITELIST)) {
             fbNum = sRenderedFramebuffer;
         } else if (sRenderedFramebuffer == 0) {
-            fbNum = 2;
+            fbNum = FRAMEBUFFER_COUNT - 1;
         } else {
             fbNum = sRenderedFramebuffer - 1;
         }
@@ -733,28 +1304,112 @@ void draw_reset_bars(void) {
     osRecvMesg(&gGameVblankQueue, &gMainReceivedMesg, OS_MESG_BLOCK);
 }
 
-/**
- * Check if we are emulating the framebuffer
- * 
- * s32 frameIndex:
- *  0: Write to the framebuffer, wait to process displaylist
- *  1: Check whether the framebuffer write persisted
- */
-static void check_fbe(s32 frameIndex) {
-    // NOTE: For whatever reason, checking against pixel index 12 fails on some versions of GlideN64 (pain).
-    // So apparently, this value being set to 13 actually matters...???
-    const s32 fbePixelOffset = 13;
-    const u16 fbePixelVal = 0xFF01;
+#define VIDEO_PROBE_X (SCREEN_WIDTH / 2)
+#define VIDEO_PROBE_Y (SCREEN_HEIGHT / 2)
+#define VIDEO_PROBE_OFFSET (VIDEO_PROBE_Y * SCREEN_WIDTH + VIDEO_PROBE_X)
+#define VIDEO_PROBE_FILL 0xffe8fff0u
+#define VIDEO_PROBE_CLEAR GPACK_ZDZ(G_MAXFBZ, 0)
 
-    if (frameIndex == 0) {
-        // Write pixel to the framebuffer
-        gFramebuffers[sRenderingFramebuffer][fbePixelOffset] = fbePixelVal;
-    } else {
-        // Check if pixel persisted in the framebuffer after executing the display list
-        //  that clears it (but before updating sRenderingFramebuffer!)
-        if (gFramebuffers[sRenderingFramebuffer][fbePixelOffset] != fbePixelVal) {
-            gSystemCapabilities |= SUPPORTS_SOFTWARE_FRAMEBUFFER;
+static s32 probe_project64_video(void) {
+    return (gEmulator & (EMU_PROJECT64_3 | EMU_PROJECT64_4)) && gProject64Edition == PROJECT64_STANDARD
+           && !gBootedFromSoftReset
+           && !(gSystemCapabilities & (SUPPORTS_SOFTWARE_FRAMEBUFFER | FRAMEBUFFER_EMULATION_DISABLED));
+}
+
+// Project64 Video's framebuffer pass remembers which color images were bound
+// as depth. With it off, rdp_fillrect only mirrors the first fill to RDRAM.
+// The fill target stays on Z throughout. The spare buffer is never drawn to.
+static void draw_project64_video_probe(void) {
+    for (s32 i = 0; i < 4; i++) {
+        gZBuffer[VIDEO_PROBE_OFFSET + i] = 0;
+    }
+    gDPPipeSync(gDisplayListHead++);
+    gDPSetCycleType(gDisplayListHead++, G_CYC_FILL);
+    gDPSetColorImage(gDisplayListHead++, G_IM_FMT_RGBA, G_IM_SIZ_16b, SCREEN_WIDTH, gPhysicalZBuffer);
+    gDPSetFillColor(gDisplayListHead++, VIDEO_PROBE_FILL);
+    gDPFillRectangle(gDisplayListHead++, VIDEO_PROBE_X, VIDEO_PROBE_Y, VIDEO_PROBE_X + 3,
+                     VIDEO_PROBE_Y);
+    gDPPipeSync(gDisplayListHead++);
+    gDPSetDepthImage(gDisplayListHead++, gPhysicalFramebuffers[1]);
+    gDPSetFillColor(gDisplayListHead++, (u32) VIDEO_PROBE_CLEAR << 16 | VIDEO_PROBE_CLEAR);
+    gDPFillRectangle(gDisplayListHead++, VIDEO_PROBE_X, VIDEO_PROBE_Y, VIDEO_PROBE_X + 3,
+                     VIDEO_PROBE_Y);
+    gDPPipeSync(gDisplayListHead++);
+    gDPSetDepthImage(gDisplayListHead++, gPhysicalZBuffer);
+    select_framebuffer();
+}
+
+// Sample inside the scissor. Keep the original offset 13 alignment since
+// offset 12 failed on some GLideN64 versions. Use nearly black markers.
+static const struct {
+    s32 offset;
+    RGBA16 marker;
+} sStartupSamples[] = {
+    { (SCREEN_HEIGHT / 4) * SCREEN_WIDTH + SCREEN_WIDTH / 4 + 13, 0x0801 },
+    { (SCREEN_HEIGHT / 2) * SCREEN_WIDTH + SCREEN_WIDTH / 2 + 13, 0x0041 },
+    { (3 * SCREEN_HEIGHT / 4) * SCREEN_WIDTH + 3 * SCREEN_WIDTH / 4 + 13, 0x0003 },
+};
+
+// Project64 keeps the same render target throughout startup. Read uncached so
+// a stale CPU cache line cannot hide a clear or a later write during the logo.
+u32 sample_startup_framebuffer(void) {
+    const s32 probeDepth = gEmulator & EMU_PROJECT64;
+    RGBA16 *buffer = gFramebuffers[sRenderingFramebuffer];
+    const volatile RGBA16 *pixels = (const volatile RGBA16 *) K0_TO_K1(buffer);
+    const volatile u16 *depth = (const volatile u16 *) K0_TO_K1(gZBuffer);
+    s32 cleared = 0;
+    s32 unchanged = 0;
+    for (s32 i = 0; i < ARRAY_COUNT(sStartupSamples); i++) {
+        RGBA16 pixel = pixels[sStartupSamples[i].offset];
+        cleared += (pixel >> 1) == 0; // Accept black with either RGBA16 alpha bit.
+        // A depth write rules out an unchanged pair but cannot prove color readback.
+        unchanged += pixel == sStartupSamples[i].marker
+                     && (!probeDepth || depth[sStartupSamples[i].offset] == sStartupSamples[i].marker);
+    }
+    if (cleared == ARRAY_COUNT(sStartupSamples)) {
+        return SUPPORTS_SOFTWARE_FRAMEBUFFER;
+    }
+    return unchanged == ARRAY_COUNT(sStartupSamples) ? FRAMEBUFFER_CLEAR_UNOBSERVED : 0;
+}
+
+// Only valid immediately after the startup task. "Read every frame" can copy
+// back a black color image independently of Project64 Video's emulation switch.
+static s32 project64_video_missed_clear(void) {
+    const volatile u16 *depth = (const volatile u16 *) K0_TO_K1(gZBuffer);
+    for (s32 i = 0; i < ARRAY_COUNT(sStartupSamples); i++) {
+        if (depth[sStartupSamples[i].offset] != VIDEO_PROBE_CLEAR) {
+            return FALSE;
         }
+    }
+    const volatile u16 *pixels = depth + VIDEO_PROBE_OFFSET;
+    return pixels[0] == VIDEO_PROBE_FILL >> 16 && pixels[1] == (u16) VIDEO_PROBE_FILL
+           && pixels[2] == VIDEO_PROBE_FILL >> 16 && pixels[3] == (u16) VIDEO_PROBE_FILL;
+}
+
+// Probe the existing black startup clear only when the emulator supplied no answer.
+// A plugin can render correctly without copying its color buffer back to RDRAM.
+static void submit_initial_frame(void) {
+    if (gSystemCapabilities & (SUPPORTS_SOFTWARE_FRAMEBUFFER | FRAMEBUFFER_EMULATION_DISABLED)) {
+        exec_display_list(&gGfxPool->spTask);
+        return;
+    }
+
+    // GLideN64 with Copy from RDRAM enabled can skip color writes but still
+    // mirror the depth clear. Test both in the same startup task on Project64.
+    RGBA16 *buffer = gFramebuffers[sRenderingFramebuffer];
+    for (s32 i = 0; i < ARRAY_COUNT(sStartupSamples); i++) {
+        buffer[sStartupSamples[i].offset] = sStartupSamples[i].marker;
+        if (gEmulator & EMU_PROJECT64) {
+            gZBuffer[sStartupSamples[i].offset] = sStartupSamples[i].marker;
+        }
+    }
+
+    exec_display_list(&gGfxPool->spTask);
+    wait_for_graphics_task();
+    if (probe_project64_video() && project64_video_missed_clear()) {
+        gSystemCapabilities |= PROJECT64_VIDEO_FB_DISABLED;
+    } else {
+        gSystemCapabilities |= sample_startup_framebuffer();
     }
 }
 
@@ -766,30 +1421,19 @@ void render_init(void) {
     set_segment_base_addr(SEGMENT_RENDER, gGfxPool->buffer);
     gGfxSPTask = &gGfxPool->spTask;
     gDisplayListHead = gGfxPool->buffer;
-    gGfxPoolEnd = (u8 *)(gGfxPool->buffer + GFX_POOL_SIZE);
+    gGfxPoolEnd = (u8 *) (gGfxPool->buffer + GFX_POOL_SIZE);
     init_rcp(CLEAR_ZBUFFER);
+    if (probe_project64_video()) {
+        draw_project64_video_probe();
+    }
     clear_framebuffer(0);
     end_master_display_list();
 
-    // Skip the FBE check if system is console,
-    //  or had already been determined to support framebuffer emulation.
-    if (gSystemCapabilities & SUPPORTS_SOFTWARE_FRAMEBUFFER) {
-        exec_display_list(&gGfxPool->spTask);
-    } else {
-        check_fbe(0);
+    submit_initial_frame();
 
-        exec_display_list(&gGfxPool->spTask);
-
-        // Wait for frame rendering to complete to prevent race condition with FBE check
-        osRecvMesg(&gGfxVblankQueue, &gMainReceivedMesg, OS_MESG_BLOCK);
-        check_fbe(1);
-
-        // Send message back to queue to prevent locking up
-        osSendMesg(&gGfxVblankQueue, gMainReceivedMesg, OS_MESG_BLOCK);
-    }
-
-    // Skip incrementing the initial framebuffer index on certain emulators so that they display immediately as the Gfx task finishes
-    // This will break accurate emulators, so only enable on Project64, Parallel Launcher and Mupen.
+    // Skip incrementing the initial framebuffer index on certain emulators so that they display
+    // immediately as the Gfx task finishes This will break accurate emulators, so only enable on
+    // Project64, Parallel Launcher and Mupen.
     if (!(gEmulator & INSTANT_INPUT_WHITELIST)) {
         sRenderingFramebuffer++;
     }
@@ -807,35 +1451,65 @@ void select_gfx_pool(void) {
     gGfxPoolEnd = (u8 *) (gGfxPool->buffer + GFX_POOL_SIZE);
 }
 
+void wait_for_graphics_task(void) {
+    OSMesg message;
+    osRecvMesg(&gGfxVblankQueue, &message, OS_MESG_BLOCK);
+    osSendMesg(&gGfxVblankQueue, message, OS_MESG_BLOCK);
+}
+
 /**
  * This function:
  * - Sends the current master display list out to be rendered.
  * - Legacy paths select the old framebuffer here; low-latency frames publish on DP completion.
- * - Yields to the VI framerate twice, locking the game at 30 FPS.
+ * - Paces locked gameplay against two-retrace VI deadlines.
  * - Selects which framebuffer will be rendered and displayed to next time.
  */
 void display_and_vsync(void) {
+    JRB_TRACE(JRB_TRACE_EVENT_WAIT, gJrbTraceWait, 0);
     osRecvMesg(&gGfxVblankQueue, &gMainReceivedMesg, OS_MESG_BLOCK);
     if (gGoddardVblankCallback != NULL) {
         gGoddardVblankCallback();
         gGoddardVblankCallback = NULL;
     }
-    exec_display_list(&gGfxPool->spTask);
-#ifndef UNLOCK_FPS
-    osRecvMesg(&gGameVblankQueue, &gMainReceivedMesg, OS_MESG_BLOCK);
-#endif
-    if (!video_low_latency_enabled()) {
-        osViSwapBuffer((void *) PHYSICAL_TO_VIRTUAL(gPhysicalFramebuffers[sRenderedFramebuffer]));
+    if (!(gEmulator & INSTANT_INPUT_WHITELIST)) {
+        // DP completion releases rendering ownership. A retrace releases VI ownership.
+        while (framebuffer_in_use_by_vi(sRenderingFramebuffer)) {
+            if (reset_pending()) {
+                return;
+            }
+            osRecvMesg(&gGameVblankQueue, &gMainReceivedMesg, OS_MESG_BLOCK);
+        }
     }
 #ifndef UNLOCK_FPS
-    osRecvMesg(&gGameVblankQueue, &gMainReceivedMesg, OS_MESG_BLOCK);
+    if (sRenderSampleActive) {
+        u32 elapsed = osGetCount() - sRenderSampleStart;
+        s32 estimate = (s32) (elapsed - (u32) OS_USEC_TO_CYCLES(RENDER_OVERLAP_US));
+        sRenderReserve = MIN(estimate, (s32) OS_USEC_TO_CYCLES(RENDER_RESERVE_MAX_US));
+        sRenderSampleActive = FALSE;
+    } else {
+        sRenderReserve = 0;
+    }
 #endif
-    // Skip swapping buffers on some inaccurate emulators so that they display immediately as the Gfx task finishes
+    JRB_TRACE(JRB_TRACE_EVENT_SUBMIT, gJrbTraceSubmit, (uintptr_t) &gGfxPool->spTask);
+    exec_display_list(&gGfxPool->spTask);
+#ifndef UNLOCK_FPS
+    frame_retrace_wait_until(sFrameRetraceTarget - 1);
+#endif
+    if (!video_low_latency_enabled()) {
+        queue_framebuffer(sRenderedFramebuffer);
+    }
+#ifndef UNLOCK_FPS
+    frame_retrace_wait_until(sFrameRetraceTarget);
+    JRB_TRACE(JRB_TRACE_EVENT_END, gJrbTraceEnd, sFrameRetraceTarget);
+    frame_retrace_finish();
+#endif
+    // Skip swapping buffers on some inaccurate emulators so that they display immediately as the Gfx
+    // task finishes
     if (!(gEmulator & INSTANT_INPUT_WHITELIST)) {
-        if (!video_low_latency_enabled() && ++sRenderedFramebuffer == 3) {
+        if (!video_low_latency_enabled() && ++sRenderedFramebuffer == FRAMEBUFFER_COUNT) {
             sRenderedFramebuffer = 0;
         }
-        if (++sRenderingFramebuffer == 3) {
+        if (++sRenderingFramebuffer == FRAMEBUFFER_COUNT) {
             sRenderingFramebuffer = 0;
         }
     }
@@ -879,6 +1553,11 @@ UNUSED static void record_demo(void) {
  * If a demo sequence exists, this will run the demo input list until it is complete.
  */
 void run_demo_inputs(void) {
+    // A completed poll can leave no physical pad selected outside attract demos.
+    if (gPlayer1Controller->controllerData == NULL) {
+        return;
+    }
+
     // Eliminate the unused bits.
     gPlayer1Controller->controllerData->button &= VALID_BUTTONS;
 
@@ -926,13 +1605,13 @@ void run_demo_inputs(void) {
 /**
  * Take the updated controller struct and calculate the new x, y, and distance floats.
  */
-void adjust_analog_stick(struct Controller *controller) {
-    s32 deadzone = game_options_get(GO_DEADZONE);
+void adjust_analog_stick_range(struct Controller *controller, s32 deadzone, s32 fullInput) {
+    f32 range = fullInput - deadzone;
     // Reset the controller's x and y floats.
     controller->stickX = 0;
     controller->stickY = 0;
 
-    // Preserve the first active raw unit as +/-1, at every chosen deadzone.
+    // Subtract the inner deadzone independently on each axis.
     if (controller->rawStickX < -deadzone) {
         controller->stickX = controller->rawStickX + deadzone;
     }
@@ -953,23 +1632,43 @@ void adjust_analog_stick(struct Controller *controller) {
     controller->stickMag =
         sqrtf(controller->stickX * controller->stickX + controller->stickY * controller->stickY);
 
-    // Magnitude cannot exceed 64.0f: if it does, modify the values
-    // appropriately to flatten the values down to the allowed maximum value.
-    if (controller->stickMag > 64) {
-        controller->stickX *= 64 / controller->stickMag;
-        controller->stickY *= 64 / controller->stickMag;
-        controller->stickMag = 64;
+    if (controller->stickMag >= range) {
+        f32 scale = 64.0f / controller->stickMag;
+        controller->stickX *= scale;
+        controller->stickY *= scale;
+        controller->stickMag = 64.0f;
+    } else if (range != 64.0f) {
+        f32 scale = 64.0f / range;
+        controller->stickX *= scale;
+        controller->stickY *= scale;
+        controller->stickMag *= scale;
     }
+}
+
+// Demo playback keeps the original 64-unit range above the deadzone.
+void adjust_analog_stick(struct Controller *controller) {
+    s32 deadzone =
+        game_options_get(GO_KEYBOARD_MODE) ? KEYBOARD_STICK_DEADZONE : game_options_get(GO_DEADZONE);
+    adjust_analog_stick_range(controller, deadzone, deadzone + 64);
 }
 
 /**
  * Update the controller struct with available inputs if present.
  */
 static s32 refresh_controller_types(void) {
-    // Missing ports may reconnect using a different protocol. Query infrequently,
-    // after the previous read completed and while rumble ownership is held.
-    if (gControllerBits == (1 << MAXCONTROLLERS) - 1 || gGlobalTimer % 30 != 0) {
+    // Query infrequently, after the previous read completed and with rumble ownership held.
+    if (gGlobalTimer % 30 != 0) {
         return TRUE;
+    }
+    if (gControllerBits == (1 << MAXCONTROLLERS) - 1) {
+        // A pad read can detect the last hot-plug before its status has been refreshed.
+        s32 port = 0;
+        while (port < MAXCONTROLLERS && gControllerStatuses[port].error == 0) {
+            port++;
+        }
+        if (port == MAXCONTROLLERS) {
+            return TRUE;
+        }
     }
     if (osContStartQueryEx(&gSIEventMesgQueue) != 0) {
         return FALSE;
@@ -982,12 +1681,20 @@ static s32 refresh_controller_types(void) {
 void read_controller_inputs(s32 threadID) {
     if (threadID == THREAD_5_GAME_LOOP) {
         osRecvMesg(&gSIEventMesgQueue, &gMainReceivedMesg, OS_MESG_BLOCK);
+        if (reset_pending()) {
+            // The DMA completed, so release ownership without consuming its input.
+            release_rumble_pak_control();
+            return;
+        }
     }
     osContGetReadDataEx(gControllerPads);
     release_rumble_pak_control();
     s32 menuInput = threadID != THREAD_5_GAME_LOOP || sCurrPlayMode != PLAY_MODE_NORMAL
                     || gCurrLevelNum == LEVEL_UNKNOWN_1 || game_options_active_file() < 0
                     || get_dialog_id() != DIALOG_NONE || gMarioObject == NULL;
+    if (threadID == THREAD_5_GAME_LOOP && sCurrPlayMode == PLAY_MODE_PAUSED) {
+        menuInput |= GAME_OPTIONS_INPUT_PAUSE;
+    }
     // Preserve held A through the star exit, not just after its save prompt opens.
     s32 starSaveInput = sDelayedWarpOp == WARP_OP_STAR_EXIT
                         || gMenuMode == MENU_MODE_RENDER_COURSE_COMPLETE_SCREEN
@@ -996,13 +1703,19 @@ void read_controller_inputs(s32 threadID) {
                                 || gMarioState->action == ACT_FALLING_EXIT_AIRBORNE
                                 || gMarioState->action == ACT_SPECIAL_EXIT_AIRBORNE
                                 || gMarioState->action == ACT_EXIT_LAND_SAVE_DIALOG));
-    if (get_dialog_id() != DIALOG_NONE || starSaveInput) {
+    s32 starDoorInput = gMarioState != NULL
+                        && (gMarioState->action == ACT_UNLOCKING_STAR_DOOR
+                            || (gMarioState->action == ACT_READING_AUTOMATIC_DIALOG
+                                && gMarioState->prevAction == ACT_UNLOCKING_STAR_DOOR));
+    if (get_dialog_id() != DIALOG_NONE || starSaveInput || starDoorInput) {
         menuInput |= GAME_OPTIONS_INPUT_DIALOGUE;
     }
     game_options_input_select(menuInput, gCurrDemoInput != NULL);
 #ifdef INPUT_DISPLAY
+    struct Controller displayedController = { 0 };
+    s32 keyboardMode = threadID == THREAD_5_GAME_LOOP && game_options_get(GO_KEYBOARD_MODE);
+    s32 displayDemo = gCurrDemoInput != NULL;
     if (threadID == THREAD_5_GAME_LOOP) {
-        struct Controller displayedController = { 0 };
         const OSContPadEx *pad = gPlayer1Controller->controllerData;
 
         // Capture physical input before attract demos or gameplay remaps can replace it.
@@ -1010,16 +1723,41 @@ void read_controller_inputs(s32 threadID) {
             displayedController.rawStickX = pad->stick_x;
             displayedController.rawStickY = pad->stick_y;
             displayedController.buttonDown = pad->button;
-            adjust_analog_stick(&displayedController);
+            if (displayDemo) {
+                s32 deadzone = keyboardMode ? KEYBOARD_STICK_DEADZONE : game_options_get(GO_DEADZONE);
+                s32 fullInput =
+                    keyboardMode ? KEYBOARD_STICK_FULL_INPUT : game_options_get(GO_MOVEMENT_FULL_INPUT);
+                adjust_analog_stick_range(&displayedController, deadzone, fullInput);
+            }
         }
-        input_display_update(&displayedController);
     }
 #endif
 #if !defined(DISABLE_DEMO) && defined(KEEP_MARIO_HEAD)
     run_demo_inputs();
 #endif
 
-    game_options_input_read(menuInput, gCurrDemoInput != NULL);
+    s32 debugFly = gMarioState != NULL && gMarioState->action == ACT_DEBUG_FREE_MOVE;
+    // Filter camera bindings through painting fades without changing button carry into menus.
+    if (threadID == THREAD_5_GAME_LOOP
+        && (sCurrPlayMode == PLAY_MODE_CHANGE_LEVEL || sCurrPlayMode == PLAY_MODE_CHANGE_AREA)) {
+        menuInput |= GAME_OPTIONS_INPUT_WARP;
+    }
+    game_options_input_read(menuInput | (debugFly ? GAME_OPTIONS_INPUT_DEBUG_FLY : 0),
+                            gCurrDemoInput != NULL);
+#ifdef INPUT_DISPLAY
+    if (threadID == THREAD_5_GAME_LOOP && !reset_pending()) {
+        if (!displayDemo) {
+            displayedController.buttonDown =
+                game_options_input_display_buttons(displayedController.buttonDown);
+            displayedController.rawStickX = gPlayer1Controller->rawStickX;
+            displayedController.rawStickY = gPlayer1Controller->rawStickY;
+            displayedController.stickX = gPlayer1Controller->stickX;
+            displayedController.stickY = gPlayer1Controller->stickY;
+            displayedController.stickMag = gPlayer1Controller->stickMag;
+        }
+        input_display_update(&displayedController);
+    }
+#endif
 }
 
 /**
@@ -1028,7 +1766,7 @@ void read_controller_inputs(s32 threadID) {
  * @param[out] controller The controller to link.
  * @param[in ] port The port to get the data from.
  */
-static void assign_controller_data_to_port(struct Controller* controller, int port) {
+static void assign_controller_data_to_port(struct Controller *controller, int port) {
     controller->statusData = &gControllerStatuses[port];
     controller->controllerData = &gControllerPads[port];
     controller->port = port;
@@ -1070,11 +1808,12 @@ void init_controllers(void) {
 #if (MAX_NUM_PLAYERS >= 2)
     //! Some flashcarts (eg. ED64p) don't let you start a ROM with a GameCube controller in port 1,
     //   so if port 1 is an N64 controller and port 2 is a GC controller, swap them.
-    if (
-        (gEmulator & EMU_CONSOLE) &&
-        ((gControllerBits & 0b11) == 0b11) && // Only swap if the first two ports both have controllers plugged in.
-        ((gControllerStatuses[0].type & CONT_CONSOLE_MASK) == CONT_CONSOLE_N64) && // If the 1st port's controller is N64.
-        ((gControllerStatuses[1].type & CONT_CONSOLE_MASK) == CONT_CONSOLE_GCN)    // If the 2nd port's controller is GCN.
+    if ((gEmulator & EMU_CONSOLE) && ((gControllerBits & 0b11) == 0b11)
+        && // Only swap if the first two ports both have controllers plugged in.
+        ((gControllerStatuses[0].type & CONT_CONSOLE_MASK) == CONT_CONSOLE_N64)
+        && // If the 1st port's controller is N64.
+        ((gControllerStatuses[1].type & CONT_CONSOLE_MASK)
+         == CONT_CONSOLE_GCN) // If the 2nd port's controller is GCN.
     ) {
         struct Controller temp = gControllers[0];
         gControllers[0] = gControllers[1];
@@ -1096,17 +1835,20 @@ void init_controllers(void) {
 void setup_game_memory(void) {
     mario_character_init();
     // Setup general Segment 0
-    set_segment_base_addr(SEGMENT_MAIN, (void *)RAM_START);
+    set_segment_base_addr(SEGMENT_MAIN, (void *) RAM_START);
     // Create Mesg Queues
     osCreateMesgQueue(&gGfxVblankQueue, gGfxMesgBuf, ARRAY_COUNT(gGfxMesgBuf));
     osCreateMesgQueue(&gGameVblankQueue, gGameMesgBuf, ARRAY_COUNT(gGameMesgBuf));
     // Setup z buffer and framebuffer
     gPhysicalZBuffer = VIRTUAL_TO_PHYSICAL(gZBuffer);
-    gPhysicalFramebuffers[0] = VIRTUAL_TO_PHYSICAL(gFramebuffer0);
-    gPhysicalFramebuffers[1] = VIRTUAL_TO_PHYSICAL(gFramebuffer1);
-    gPhysicalFramebuffers[2] = VIRTUAL_TO_PHYSICAL(gFramebuffer2);
+    for (s32 index = 0; index < FRAMEBUFFER_COUNT; index++) {
+        gPhysicalFramebuffers[index] = VIRTUAL_TO_PHYSICAL(gFramebuffers[index]);
+    }
     // Setup Mario Animations
     gMarioAnimsMemAlloc = main_pool_alloc(MARIO_ANIMS_POOL_SIZE, MEMORY_POOL_LEFT);
+    if (gMarioAnimsMemAlloc == NULL) {
+        main_pool_report_exhaustion("Load Mario animations", MARIO_ANIMS_POOL_SIZE);
+    }
     set_segment_base_addr(SEGMENT_MARIO_ANIMS, (void *) gMarioAnimsMemAlloc);
     setup_dma_table_list(&gMarioAnimsBuf, gMarioAnims, gMarioAnimsMemAlloc);
 #ifdef PUPPYPRINT_DEBUG
@@ -1115,12 +1857,17 @@ void setup_game_memory(void) {
 #endif
     // Setup Demo Inputs List
     gDemoInputsMemAlloc = main_pool_alloc(DEMO_INPUTS_POOL_SIZE, MEMORY_POOL_LEFT);
+    if (gDemoInputsMemAlloc == NULL) {
+        main_pool_report_exhaustion("Load demo input buffer", DEMO_INPUTS_POOL_SIZE);
+    }
     set_segment_base_addr(SEGMENT_DEMO_INPUTS, (void *) gDemoInputsMemAlloc);
     setup_dma_table_list(&gDemoInputsBuf, gDemoInputs, gDemoInputsMemAlloc);
     // Setup Level Script Entry
-    load_segment(SEGMENT_LEVEL_ENTRY, _entrySegmentRomStart, _entrySegmentRomEnd, MEMORY_POOL_LEFT, NULL, NULL);
+    load_segment(SEGMENT_LEVEL_ENTRY, _entrySegmentRomStart, _entrySegmentRomEnd, MEMORY_POOL_LEFT,
+                 NULL, NULL);
     // Setup Segment 2 (Fonts, Text, etc)
-    load_segment_decompress(SEGMENT_SEGMENT2, _segment2_mio0SegmentRomStart, _segment2_mio0SegmentRomEnd);
+    load_segment_decompress(SEGMENT_SEGMENT2, _segment2_mio0SegmentRomStart,
+                            _segment2_mio0SegmentRomEnd);
 }
 
 /**
@@ -1158,6 +1905,10 @@ void thread5_game_loop(UNUSED void *arg) {
 #ifdef PUPPYPRINT_DEBUG
         bzero(&gPuppyCallCounter, sizeof(gPuppyCallCounter));
 #endif
+#ifndef UNLOCK_FPS
+        frame_retrace_begin();
+        JRB_TRACE(JRB_TRACE_EVENT_START, gJrbTraceStart, sFrameRetraceTarget);
+#endif
         audio_game_loop_tick();
         select_gfx_pool();
         // Sample after frame setup so gameplay uses the freshest available input.
@@ -1169,6 +1920,14 @@ void thread5_game_loop(UNUSED void *arg) {
         }
 
         read_controller_inputs(THREAD_5_GAME_LOOP);
+        if (reset_pending()) {
+            continue;
+        }
+#ifndef RNG_SEED
+        if (!sRngStarted && gCurrDemoInput == NULL && gPlayer1Controller->buttonPressed) {
+            sInputTiming = (sInputTiming * 33u) ^ osGetCount() ^ gPlayer1Controller->buttonPressed;
+        }
+#endif
 #if GCC_PROFILE
         if (gGccProfileDumpState == 1
             || ((gPlayer1Controller->buttonDown & (L_TRIG | R_TRIG)) == (L_TRIG | R_TRIG)
@@ -1179,10 +1938,15 @@ void thread5_game_loop(UNUSED void *arg) {
         profiler_update(PROFILER_TIME_CONTROLLERS, 0);
         profiler_collision_reset();
         game_options_runtime_update();
+        if (gCastleClock.broken) {
+            gCastleClock.blocked = game_options_secrets_blocked();
+        }
 #ifdef PUPPYPRINT_DEBUG
         puppyprint_debug_update();
 #endif
-        addr = level_script_execute(addr);
+        if (!update_boot_video_prompt()) {
+            addr = level_script_execute(addr);
+        }
         profiler_collision_completed();
 #if !defined(PUPPYPRINT_DEBUG) && defined(VISUAL_DEBUG)
         debug_box_input();

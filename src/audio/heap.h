@@ -6,6 +6,17 @@
 #include "internal.h"
 #include "data.h"
 
+void audio_set_video_rate(s32 pal50);
+
+enum SoundPoolPolicy {
+    SOUND_POOL_TEMPORARY = 0,
+    SOUND_POOL_PERSISTENT = 1,
+    SOUND_POOL_EITHER = 2,
+#ifdef VERSION_SH
+    SOUND_POOL_PERMANENT = 3, // Lookup only, for banks kept across session resets.
+#endif
+};
+
 enum SoundLoadStatus {
     SOUND_LOAD_STATUS_NOT_LOADED,
     SOUND_LOAD_STATUS_IN_PROGRESS,
@@ -80,23 +91,6 @@ struct Unk1Pool {
     struct SeqOrBankEntry entries[32];
 #endif
 };
-
-struct UnkEntry {
-    s8 used;
-    s8 medium;
-    s8 bankId;
-    u32 pad;
-    u8 *srcAddr;
-    u8 *dstAddr;
-    u32 size;
-};
-
-struct UnkPool {
-    /*0x00*/  struct SoundAllocPool pool;
-    /*0x10*/  struct UnkEntry entries[64];
-    /*0x510*/ s32 numEntries;
-    /*0x514*/ u32 unk514;
-};
 #endif
 
 extern u8 gAudioHeap[];
@@ -113,17 +107,11 @@ extern struct SoundMultiPool gSeqLoadedPool;
 extern struct SoundMultiPool gBankLoadedPool;
 #ifdef VERSION_SH
 extern struct Unk1Pool gUnkPool1;
-extern struct UnkPool gUnkPool2;
-extern struct UnkPool gUnkPool3;
 #endif
 extern u8 gBankLoadStatus[MAX_NUM_SOUNDBANKS];
 extern u8 gSeqLoadStatus[0x100];
 extern volatile u8 gAudioResetStatus;
 extern u8 gAudioResetPresetIdToLoad;
-
-#if defined(VERSION_EU) || defined(VERSION_SH)
-extern volatile u8 gAudioResetStatus;
-#endif
 
 void *soundAlloc(struct SoundAllocPool *pool, u32 size);
 void *sound_alloc_uninitialized(struct SoundAllocPool *pool, u32 size);
@@ -132,12 +120,15 @@ void sound_alloc_pool_init(struct SoundAllocPool *pool, void *memAddr, u32 size)
 #ifdef PUPPYPRINT_DEBUG
 void puppyprint_get_allocated_pools(s32 *audioPoolList);
 #endif
+// Size is in bytes. EITHER tries persistent storage before the temporary pair.
+// Allocation and lookup return NULL on failure. Temporary hits prefer eviction
+// of the other side. US/JP bank replacement requires the audio load lock.
 #ifdef VERSION_SH
-void *alloc_bank_or_seq(s32 poolIdx, s32 size, s32 arg3, s32 id);
-void *get_bank_or_seq(s32 poolIdx, s32 arg1, s32 id);
+void *alloc_bank_or_seq(s32 poolIdx, s32 size, s32 policy, s32 id);
+void *get_bank_or_seq(s32 poolIdx, s32 policy, s32 id);
 #else
-void *alloc_bank_or_seq(struct SoundMultiPool *arg0, s32 arg1, s32 size, s32 arg3, s32 id);
-void *get_bank_or_seq(struct SoundMultiPool *arg0, s32 arg1, s32 id);
+void *alloc_bank_or_seq(struct SoundMultiPool *pool, s32 size, s32 policy, s32 id);
+void *get_bank_or_seq(struct SoundMultiPool *pool, s32 policy, s32 id);
 #endif
 #if defined(VERSION_EU) || defined(VERSION_SH)
 void init_reverb_eu(void);
@@ -151,10 +142,12 @@ void discard_bank(s32 bankId);
 
 #ifdef VERSION_SH
 void fill_filter(s16 filter[8], s32 arg1, s32 arg2);
-u8 *func_sh_802f1d40(u32 size, s32 bank, u8 *arg2, s8 medium);
-u8 *func_sh_802f1d90(u32 size, s32 bank, u8 *arg2, s8 medium);
+// Reserve a temporary (wrapping) or session-long sample destination.
+// Both return NULL on failure. The original source and medium are restored on eviction.
+u8 *func_sh_802f1d40(u32 size, s32 bank, u8 *source, s8 medium);
+u8 *func_sh_802f1d90(u32 size, s32 bank, u8 *source, s8 medium);
 void *unk_pool1_lookup(s32 poolIdx, s32 id);
-void *unk_pool1_alloc(s32 poolIndex, s32 arg1, u32 size);
+void *unk_pool1_alloc(s32 poolIndex, s32 id, u32 size);
 #endif
 
 #endif // AUDIO_HEAP_H

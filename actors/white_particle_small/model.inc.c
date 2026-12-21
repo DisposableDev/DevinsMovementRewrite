@@ -21,6 +21,26 @@ ALIGNED8 static const Texture white_particle_small_texture[] = {
 #include "actors/white_particle_small/small_snow_particle.rgba16.inc.c"
 };
 
+#include "actors/white_particle_small/plunge_textures.inc.c"
+
+const Gfx plunge_pair_dl_begin[] = {
+    gsDPPipeSync(),
+    gsSPClearGeometryMode(G_LIGHTING),
+    gsDPSetCombineMode(G_CC_MODULATERGBA, G_CC_MODULATERGBA),
+    gsSPTexture(0x8000, 0x8000, 0, G_TX_RENDERTILE, G_ON),
+    gsDPLoadTextureBlock(plunge_pair_texture, G_IM_FMT_RGBA, G_IM_SIZ_16b, 16, 16, 0, G_TX_CLAMP, G_TX_CLAMP, 4, 4, G_TX_NOLOD, G_TX_NOLOD),
+    gsSPEndDisplayList(),
+};
+
+const Gfx plunge_triple_dl_begin[] = {
+    gsDPPipeSync(),
+    gsSPClearGeometryMode(G_LIGHTING),
+    gsDPSetCombineMode(G_CC_MODULATERGBA, G_CC_MODULATERGBA),
+    gsSPTexture(0x8000, 0x8000, 0, G_TX_RENDERTILE, G_ON),
+    gsDPLoadTextureBlock(plunge_triple_texture, G_IM_FMT_RGBA, G_IM_SIZ_16b, 16, 16, 0, G_TX_CLAMP, G_TX_CLAMP, 4, 4, G_TX_NOLOD, G_TX_NOLOD),
+    gsSPEndDisplayList(),
+};
+
 // 0x04032980 - 0x040329E0
 const Gfx white_particle_small_dl_begin[] = {
     gsDPPipeSync(),

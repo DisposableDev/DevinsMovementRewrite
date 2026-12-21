@@ -42,6 +42,7 @@ void moneybag_check_mario_collision(void) {
         }
 
         if (o->oInteractStatus & INT_STATUS_WAS_ATTACKED) {
+            player_stats_enemy_damaged(o);
             o->oAction = MONEYBAG_ACT_DEATH;
         }
 
@@ -111,7 +112,7 @@ void moneybag_act_move_around(void) {
 
     if (((collisionFlags & OBJ_COL_FLAGS_LANDED) == OBJ_COL_FLAGS_LANDED)
         && (o->oMoneybagJumpState == MONEYBAG_JUMP_LANDING)) {
-        if ((s32)(random_float() * 6.0f) == 1) {
+        if ((s32) rng_bounded(RNG_ENEMY, 6) == 1) {
             o->oMoneybagJumpState = MONEYBAG_JUMP_WALK_AROUND;
             o->oTimer = 0;
         } else {
@@ -121,6 +122,9 @@ void moneybag_act_move_around(void) {
 
     moneybag_jump(collisionFlags);
     moneybag_check_mario_collision();
+    if (o->oAction == MONEYBAG_ACT_DEATH) {
+        return;
+    }
 
     if (!is_point_within_radius_of_mario(o->oHomeX, o->oHomeY, o->oHomeZ, 800)
         && ((collisionFlags & OBJ_COL_FLAGS_LANDED) == OBJ_COL_FLAGS_LANDED)) {
@@ -144,17 +148,18 @@ void moneybag_act_return_home(void) {
 
     moneybag_jump(collisionFlags);
     moneybag_check_mario_collision();
-
-    if (is_point_close_to_object(o, o->oHomeX, o->oHomeY, o->oHomeZ, 100)) {
-        spawn_object(o, MODEL_YELLOW_COIN, bhvMoneybagHidden);
-        cur_obj_play_sound_2(SOUND_GENERAL_VANISH_SFX);
-        cur_obj_init_animation(0);
-        o->oAction = MONEYBAG_ACT_DISAPPEAR;
-        o->oMoneybagJumpState = MONEYBAG_JUMP_LANDING;
+    if (o->oAction == MONEYBAG_ACT_DEATH) {
+        return;
     }
 
     if (is_point_within_radius_of_mario(o->oHomeX, o->oHomeY, o->oHomeZ, 800)) {
         o->oAction = MONEYBAG_ACT_MOVE_AROUND;
+        o->oMoneybagJumpState = MONEYBAG_JUMP_LANDING;
+    } else if (is_point_close_to_object(o, o->oHomeX, o->oHomeY, o->oHomeZ, 100)) {
+        spawn_object(o, MODEL_YELLOW_COIN, bhvMoneybagHidden);
+        cur_obj_play_sound_2(SOUND_GENERAL_VANISH_SFX);
+        cur_obj_init_animation(0);
+        o->oAction = MONEYBAG_ACT_DISAPPEAR;
         o->oMoneybagJumpState = MONEYBAG_JUMP_LANDING;
     }
 }

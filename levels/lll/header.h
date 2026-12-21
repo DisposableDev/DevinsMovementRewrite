@@ -128,4 +128,7 @@ extern const Gfx lll_dl_lavafall_volcano[];
 // script
 extern const LevelScript level_lll_entry[];
 
+struct GraphNode;
+Gfx *geo_draw_visible_terrain_room(s32 callContext, struct GraphNode *node, void *context);
+
 #endif

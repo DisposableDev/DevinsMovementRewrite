@@ -33,12 +33,13 @@ void bhv_treasure_chest_top_loop(void) {
                     play_sound(SOUND_GENERAL_OPEN_CHEST, o->header.gfx.cameraToObject);
                 } else {
                     struct Object *bubble =
-                        spawn_object_relative(0, 0, -80, 120, o, MODEL_BUBBLE, bhvWaterAirBubble);
+                        try_spawn_particle_relative(0, 0, -80, 120, 1.0f, o, MODEL_BUBBLE,
+                                                    bhvWaterAirBubble, PARTICLE_PRIORITY_FEEDBACK);
                     if (bubble != NULL) {
                         bubble->oBehParams2ndByte = TREASURE_CHEST_BUBBLE_VISUAL_ONLY;
                     }
                     // Give the same five health units as collecting the bubble, even from afar.
-                    if (gMarioState->health >= 0x100) {
+                    if (gMarioState->health > 0) {
                         gMarioState->healCounter += 20;
                     }
 #ifdef BREATH_METER

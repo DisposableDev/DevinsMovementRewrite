@@ -9,6 +9,9 @@
 #include "engine/surface_collision.h"
 
 #define BOWSER_THROW_PREDICTION_FRAMES 120
+#define BOWSER_HOLD_STEER_X 16.0f
+#define BOWSER_HOLD_BRAKE 0x200     // Stop a full spin in eight updates on deliberate reversal.
+#define BOWSER_HOLD_SPIN_ACCEL 0x45 // Reaches 0x1000 in 60 updates from rest.
 
 struct BowserThrowRelease {
     s16 yaw, pitch, spin;
@@ -52,16 +55,25 @@ struct Object *bowser_throw_nearest_mine(struct Object *bowser) {
 
 void bowser_update_spin(struct MarioState *m) {
     if (m->intendedMag > 20.0f) {
-        if (game_options_cheat(GO_BOWSER_HOLD_SPIN)) {
-            // Latch a direction for this hold; changing stick angle does not
-            // cancel acceleration. Keep an existing spin's direction on entry.
-            if (m->actionArg < 2) {
+        if (game_options_get(GO_BOWSER_HOLD_SPIN)) {
+            // Use screen-independent stick input. Positive yaw turns counterclockwise.
+            // Near vertical, keep the selected direction through small stick drift.
+            f32 x = m->controller->stickX;
+            if (x >= BOWSER_HOLD_STEER_X) {
+                m->actionArg = 3;
+            } else if (x <= -BOWSER_HOLD_STEER_X) {
+                m->actionArg = 2;
+            } else if (m->actionArg < 2) {
                 s16 direction =
                     m->angleVel[1] != 0 ? m->angleVel[1] : (s16) (m->intendedYaw - m->faceAngle[1]);
                 m->actionArg = direction < 0 ? 3 : 2;
             }
-            m->angleVel[1] =
-                CLAMP(m->angleVel[1] + (m->actionArg == 3 ? -0x80 : 0x80), -0x1000, 0x1000);
+            s16 acceleration = m->actionArg == 3 ? -BOWSER_HOLD_SPIN_ACCEL : BOWSER_HOLD_SPIN_ACCEL;
+            if ((m->angleVel[1] < 0 && acceleration > 0) || (m->angleVel[1] > 0 && acceleration < 0)) {
+                m->angleVel[1] = approach_s32(m->angleVel[1], 0, BOWSER_HOLD_BRAKE, BOWSER_HOLD_BRAKE);
+            } else {
+                m->angleVel[1] = CLAMP(m->angleVel[1] + acceleration, -0x1000, 0x1000);
+            }
         } else if (m->actionArg == 0 || m->actionArg >= 2) {
             m->actionArg = 1;
             m->twirlYaw = m->intendedYaw;
@@ -115,8 +127,7 @@ static s32 bowser_throw_predict(struct MarioState *m, struct BowserThrowRelease 
     flight.oDragStrength = 10.0f;
     flight.oForwardVel = forwardVel;
     flight.oVelY = velY;
-    cur_obj_update_floor_and_walls();
-    cur_obj_move_standard(-78);
+    cur_obj_update_floor_and_move_standard(-78);
     s32 hit = FALSE;
     for (s32 frame = 0; frame < BOWSER_THROW_PREDICTION_FRAMES; frame++) {
         cur_obj_update_floor_and_walls();

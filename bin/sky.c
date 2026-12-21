@@ -30,7 +30,11 @@ ALIGNED8 const Texture sky_09002000[] = {
 
 // 0x09003000
 ALIGNED8 const Texture sky_09003000[] = {
-#include "textures/sky/rr_textures.03000.rgba16.inc.c"
+#include "textures/sky/rr_textures.03000.rgba16.lossless_ci8.inc.c"
+};
+
+ALIGNED8 const Texture sky_09003000_tlut[] = {
+#include "textures/sky/rr_textures.03000.rgba16.lossless_ci8.pal"
 };
 
 // 0x09003800
@@ -45,7 +49,11 @@ ALIGNED8 const Texture sky_09004800[] = {
 
 // 0x09005000
 ALIGNED8 const Texture sky_09005000[] = {
-#include "textures/sky/rr_textures.05000.rgba16.inc.c"
+#include "textures/sky/rr_textures.05000.rgba16.lossless_ci8.inc.c"
+};
+
+ALIGNED8 const Texture sky_09005000_tlut[] = {
+#include "textures/sky/rr_textures.05000.rgba16.lossless_ci8.pal"
 };
 
 // 0x09005800
@@ -55,7 +63,11 @@ ALIGNED8 const Texture sky_09005800[] = {
 
 // 0x09006000
 ALIGNED8 const Texture sky_09006000[] = {
-#include "textures/sky/rr_textures.06000.rgba16.inc.c"
+#include "textures/sky/rr_textures.06000.rgba16.lossless_ci8.inc.c"
+};
+
+ALIGNED8 const Texture sky_09006000_tlut[] = {
+#include "textures/sky/rr_textures.06000.rgba16.lossless_ci8.pal"
 };
 
 ALIGNED8 const Texture texture_metal_hole[] = {

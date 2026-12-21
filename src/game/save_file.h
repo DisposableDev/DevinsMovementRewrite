@@ -12,12 +12,22 @@
 #define SRAM_SIZE 0x8000
 
 #define NUM_SAVE_FILES 4
-// Non-star high bit of the unused cake course byte; Secret Aquarium has no cannon.
+// High bit of the ending course byte. Secret Aquarium has no cannon.
 #define SAVE_CAKE_CASTLE_WING_CAP_UNLOCKED 0x80
 // The ending course has no stars. Its low nibble stores the next unread finale conversation.
 #define SAVE_CAKE_CASTLE_LOBBY_PROGRESS_MASK 0x0F
 #define SAVE_CAKE_CASTLE_SECRET_MOVED 0x10
 #define SAVE_CAKE_CASTLE_LOBBY_SIGN_READ 0x20
+// A cleared marker makes both auxiliary banks unreachable on legacy and erased files.
+#define SAVE_CAKE_HAS_EXTRA_FLAGS 0x40
+#define SAVE_EXTRA_FLAG_COUNT (184 * 8)
+#define SAVE_EXTRA_MIRROR_LOST 0
+#define SAVE_EXTRA_FAKE_LOBBY_ESCAPED 1
+#define SAVE_EXTRA_SECRET_LOBBY_CAKE 2
+// Returns -1 when storage is unavailable, otherwise FALSE or TRUE.
+s32 save_file_extra_flag_status(s32 file, u32 bit);
+s32 save_file_extra_flag(s32 file, u32 bit);
+s32 save_file_set_extra_flag(s32 file, u32 bit);
 #define CASTLE_LOBBY_CONVERSATION_COUNT 10
 
 #define CASTLE_SECRET_MOVED (1 << 0)
@@ -36,14 +46,9 @@ struct SaveBlockSignature {
 };
 
 struct SaveFile {
-    // Location of lost cap.
-    // Note: the coordinates get set, but are never actually used, since the
-    // cap can always be found in a fixed spot within the course
-    u8 capLevel; // Low six bits: level. High bits: SimpleFlips visit and pending game over.
-    u8 capArea;  // Low four bits: area. Bits 4-6: camera speed. High bit: pause easter egg.
-    // Note: the coordinates get set, but are never actually used, since the
-    // cap can always be found in a fixed spot within the course
-    Vec3s capPos; // 48 bits
+    u8 capLevel; // Level in bits 0-5, SimpleFlips game over in bit 6 and visit in bit 7.
+    u8 capArea;  // Area in bits 0-3, camera speed in bits 4-6, pause Easter egg in bit 7.
+    Vec3s capPos;
 
     u32 flags;
 
@@ -57,12 +62,7 @@ struct SaveFile {
     struct SaveBlockSignature signature; // 32 bits
 };
 
-enum SaveFileIndex {
-    SAVE_FILE_A,
-    SAVE_FILE_B,
-    SAVE_FILE_C,
-    SAVE_FILE_D
-};
+enum SaveFileIndex { SAVE_FILE_A, SAVE_FILE_B, SAVE_FILE_C, SAVE_FILE_D };
 
 // Preserve the base save layout without borrowing a castle-secret-star flag.
 #define SAVE_CAP_AREA_MASK 0x0F
@@ -81,22 +81,19 @@ struct MainMenuSaveData {
     // the older the high score is. This is used for tie-breaking when displaying
     // on the high score screen.
     u32 coinScoreAges[NUM_SAVE_FILES];
-    u8 soundMode: 2;
+    u8 soundMode : 2;
 #ifdef WIDE
-    u8 wideMode: 1;
+    u8 wideMode : 1;
 #endif
 #ifdef REONUCAM
     u8 cameraSpeedSetting : 3; // Reserved legacy global setting; speed is now save-file owned.
 #endif
 
 #if MULTILANG
-    u8 language: 2;
-#define SUBTRAHEND 8
-#else
-#define SUBTRAHEND 6
+    u8 language : 2;
 #endif
     u8 firstBoot; // Reserved legacy camera byte; retain the persisted save layout.
-
+    u16 reserved; // Existing SRAM bytes preceding the signature.
     struct SaveBlockSignature signature;
 };
 
@@ -118,7 +115,7 @@ extern u8 gSpecialTripleJump;
 extern s8 gLevelToCourseNumTable[];
 
 enum CourseFlags {
-    COURSE_FLAG_CANNON_UNLOCKED      = (1 <<  7), /* 0x00000080 */
+    COURSE_FLAG_CANNON_UNLOCKED = (1 << 7), /* 0x00000080 */
 };
 
 // game progress flags
@@ -145,15 +142,16 @@ enum SaveProgressFlags {
     SAVE_FLAG_CAP_ON_MR_BLIZZARD = (1 << 19),    /* 0x00080000 */
     SAVE_FLAG_UNLOCKED_50_STAR_DOOR = (1 << 20), /* 0x00100000 */
     // File C only. Spare progress bits preserve the existing base save layout.
-    SAVE_FLAG_HE_THICC_PENDING = (1 << 21),
-    SAVE_FLAG_HE_THICC = (1 << 22),
-    SAVE_FLAG_HE_THICC_INTRO = (1 << 23),
+    SAVE_FLAG_NEW_BROTHER_PENDING = (1 << 21),
+    SAVE_FLAG_NEW_BROTHER = (1 << 22),
+    SAVE_FLAG_NEW_BROTHER_INTRO = (1 << 23),
     SAVE_FLAG_COLLECTED_TOAD_STAR_1 = (1 << 24), /* 0x01000000 */
     SAVE_FLAG_COLLECTED_TOAD_STAR_2 = (1 << 25), /* 0x02000000 */
     SAVE_FLAG_COLLECTED_TOAD_STAR_3 = (1 << 26), /* 0x04000000 */
     SAVE_FLAG_COLLECTED_MIPS_STAR_1 = (1 << 27), /* 0x08000000 */
     SAVE_FLAG_COLLECTED_MIPS_STAR_2 = (1 << 28), /* 0x10000000 */
-    SAVE_FLAG_TAS_THICC = (1 << 29),
+    SAVE_FLAG_TAS_NEW_BROTHER = (1 << 29),
+    SAVE_FLAG_BOWSER_VOID_DISCOVERED = (1U << 30),
     // Outside the five castle-secret-star bits; no save-layout change is needed.
     SAVE_FLAG_GAME_COMPLETED = (1U << 31),
 };
@@ -190,6 +188,8 @@ extern struct WarpCheckpoint gWarpCheckpoint;
 extern s8 gMainMenuDataModified;
 extern s8 gSaveFileModified;
 
+s32 save_file_try_discover_bowser_void(s32 fileIndex);
+s32 save_file_has_discovered_bowser_void(s32 fileIndex);
 s32 save_file_has_completed_game(s32 fileIndex);
 void save_file_mark_game_completed(void);
 s32 save_file_has_pause_easter_egg(s32 fileIndex);
@@ -197,27 +197,31 @@ void save_file_mark_pause_easter_egg(void);
 s32 save_file_has_simpleflips_encounter(s32 fileIndex);
 void save_file_mark_simpleflips_encounter(void);
 void save_file_mark_simpleflips_game_over(void);
-// Consumes one pending game over on boot; returns its 1-based file number, or zero.
+// Consume a pending boot game over only after its base write succeeds.
+// Return its 1-based file number, or zero if none is pending or the write is rejected.
 s32 save_file_consume_simpleflips_game_over(void);
 
-void save_file_do_save(s32 fileIndex);
+// Return FALSE for an invalid or unread slot, or if a requested write needs retry.
+s32 save_file_do_save(s32 fileIndex);
 u32 save_file_get_castle_secret(s32 fileIndex);
 void save_file_set_castle_secret(s32 fileIndex, u32 flags);
 void save_file_flush_castle_secret(void);
 s32 save_file_has_castle_wing_cap(s32 fileIndex);
 void save_file_unlock_castle_wing_cap(s32 fileIndex);
 void save_file_erase(s32 fileIndex);
+// Zero-based slots. A rejected base write leaves the previous destination intact.
+// After base commit, FALSE means retry with save_file_do_save. A reset replays
+// the operation from the saved source, which stays protected until completion.
 s32 save_file_try_erase(s32 fileIndex);
-// TRUE means replacement accepted/queued, not durable; FALSE leaves the destination unchanged.
 s32 save_file_copy(s32 srcFileIndex, s32 destFileIndex);
-s32 save_file_is_he_thicc(s32 fileIndex);
-s32 save_file_is_tas_thicc(s32 fileIndex);
-void save_file_unlock_tas_thicc(void);
-s32 save_file_he_thicc_pending(void);
-s32 save_file_he_thicc_intro_pending(s32 fileIndex);
-void save_file_arm_he_thicc(void);
-void save_file_start_he_thicc(s32 fileIndex);
-void save_file_finish_he_thicc_intro(void);
+s32 save_file_is_new_brother(s32 fileIndex);
+s32 save_file_is_tas_new_brother(s32 fileIndex);
+void save_file_unlock_tas_new_brother(void);
+s32 save_file_new_brother_pending(void);
+s32 save_file_new_brother_intro_pending(s32 fileIndex);
+void save_file_arm_new_brother(void);
+void save_file_start_new_brother(s32 fileIndex);
+void save_file_finish_new_brother_intro(void);
 void save_file_load_all(void);
 void save_file_reload(void);
 void save_file_collect_star_or_key(s16 coinScore, s16 starIndex);
@@ -238,6 +242,7 @@ s32 save_file_is_cannon_unlocked(void);
 void save_file_set_cannon_unlocked(void);
 void save_file_set_cap_pos(s16 x, s16 y, s16 z);
 s32 save_file_get_cap_pos(Vec3s capPos);
+s32 save_file_cap_needs_course_spawn(void);
 void save_file_set_sound_mode(u16 mode);
 u32 save_file_get_sound_mode(void);
 #ifdef WIDE
@@ -254,11 +259,7 @@ void check_if_should_set_warp_checkpoint(struct WarpNode *warpNode);
 s32 check_warp_checkpoint(struct WarpNode *warpNode);
 
 #if MULTILANG
-enum EuLanguages {
-    LANGUAGE_ENGLISH,
-    LANGUAGE_FRENCH,
-    LANGUAGE_GERMAN
-};
+enum EuLanguages { LANGUAGE_ENGLISH, LANGUAGE_FRENCH, LANGUAGE_GERMAN };
 
 void eu_set_language(u16 language);
 u32 eu_get_language(void);

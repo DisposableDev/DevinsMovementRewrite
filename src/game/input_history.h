@@ -35,10 +35,18 @@ struct InputHistoryEntry {
 };
 
 struct InputHistory {
-    // Populated entries are newest first; entry zero is the live sample.
+    // The current entry is at head. Older entries follow in circular order.
     struct InputHistoryEntry entries[INPUT_HISTORY_LENGTH];
     u8 length;
+    u8 head;
 };
+
+// Read populated entries by age, with zero denoting the newest sample.
+static inline const struct InputHistoryEntry *input_history_entry(const struct InputHistory *history,
+                                                                  u32 age) {
+    u32 index = history->head + age;
+    return &history->entries[index < INPUT_HISTORY_LENGTH ? index : index - INPUT_HISTORY_LENGTH];
+}
 
 extern const u16 gInputHistoryButtons[INPUT_HISTORY_CHANNELS];
 

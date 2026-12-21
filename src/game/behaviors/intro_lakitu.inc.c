@@ -15,11 +15,10 @@ void intro_lakitu_set_offset_from_camera(struct Object *obj, Vec3f offset) {
     s16 offsetPitch, offsetYaw;
 
     vec3f_add(offset, gCamera->pos);
-    vec3f_get_dist_and_angle(gCamera->pos, gCamera->focus,
-                             &dist, &focusAngles[0], &focusAngles[1]);
+    vec3f_get_dist_and_angle(gCamera->pos, gCamera->focus, &dist, &focusAngles[0], &focusAngles[1]);
     vec3f_get_dist_and_angle(gCamera->pos, offset, &dist, &offsetPitch, &offsetYaw);
-    vec3f_set_dist_and_angle(gCamera->pos, offset, dist,
-                             focusAngles[0] + offsetPitch, focusAngles[1] + offsetYaw);
+    vec3f_set_dist_and_angle(gCamera->pos, offset, dist, focusAngles[0] + offsetPitch,
+                             focusAngles[1] + offsetYaw);
     vec3f_copy(&obj->oPosVec, offset);
 }
 
@@ -45,9 +44,11 @@ s32 intro_lakitu_set_pos_and_focus(struct Object *obj, struct CutsceneSplinePoin
     s16 splineSegment = obj->oIntroLakituSplineSegment;
 
     if ((move_point_along_spline(newFocus, offset, &splineSegment,
-                                 &obj->oIntroLakituSplineSegmentProgress) == 1)
+                                 &obj->oIntroLakituSplineSegmentProgress)
+         == 1)
         || (move_point_along_spline(newOffset, focus, &splineSegment,
-                                    &obj->oIntroLakituSplineSegmentProgress) == 1)) {
+                                    &obj->oIntroLakituSplineSegmentProgress)
+            == 1)) {
         splineFinished++;
     }
 
@@ -69,7 +70,7 @@ s32 intro_lakitu_set_pos_and_focus(struct Object *obj, struct CutsceneSplinePoin
 
 void bhv_intro_lakitu_loop(void) {
     Vec3f offset, fromPoint, toPoint;
-	s16 yawToCam;
+    s16 yawToCam;
 
     switch (o->oAction) {
         case INTRO_LAKITU_ACT_INIT:
@@ -77,8 +78,8 @@ void bhv_intro_lakitu_loop(void) {
 
             o->oIntroLakituSplineSegment = 0.0f;
             o->oIntroLakituSplineSegmentProgress = 0.0f;
-            o->oIntroLakituCloud =
-                spawn_object_relative_with_scale(CLOUD_BP_LAKITU_CLOUD, 0, 0, 0, 2.0f, o, MODEL_MIST, bhvCloud);
+            o->oIntroLakituCloud = spawn_object_relative_with_scale(CLOUD_BP_LAKITU_CLOUD, 0, 0, 0,
+                                                                    2.0f, o, MODEL_MIST, bhvCloud);
 
             if (gCamera->cutscene == CUTSCENE_END_WAVING) {
                 o->oAction = INTRO_LAKITU_ACT_CUTSCENE_END_WAVING_1;
@@ -98,7 +99,8 @@ void bhv_intro_lakitu_loop(void) {
                 cur_obj_play_sound_1(SOUND_AIR_LAKITU_FLY_HIGHPRIO);
             }
 
-            if (intro_lakitu_set_pos_and_focus(o, gIntroLakituStartToPipeOffsetFromCamera, gIntroLakituStartToPipeFocus)) {
+            if (intro_lakitu_set_pos_and_focus(o, gIntroLakituStartToPipeOffsetFromCamera,
+                                               gIntroLakituStartToPipeFocus)) {
                 o->oAction++;
             }
 
@@ -138,8 +140,8 @@ void bhv_intro_lakitu_loop(void) {
             if (gCutsceneTimer > TIMER1) {
                 o->oAction++;
 
-                o->oIntroLakituDistToBirdsX   = 1400.0f;
-                o->oIntroLakituDistToBirdsZ   = -4096.0f;
+                o->oIntroLakituDistToBirdsX = 1400.0f;
+                o->oIntroLakituDistToBirdsZ = -4096.0f;
                 o->oIntroLakituEndBirds1DestZ = 2048.0f;
                 o->oIntroLakituEndBirds1DestY = -200.0f;
 
@@ -155,15 +157,19 @@ void bhv_intro_lakitu_loop(void) {
             cur_obj_play_sound_1(SOUND_AIR_LAKITU_FLY_HIGHPRIO);
             vec3f_set(fromPoint, -1128.0f, 560.0f, 4664.0f);
             o->oMoveAngleYaw += 0x200;
-            o->oIntroLakituDistToBirdsX = approach_f32_asymptotic(o->oIntroLakituDistToBirdsX, 100.0f, 0.03f);
+            o->oIntroLakituDistToBirdsX =
+                approach_f32_asymptotic(o->oIntroLakituDistToBirdsX, 100.0f, 0.03f);
             o->oFaceAnglePitch = atan2s(200.0f, o->oPosY - 400.0f);
             o->oFaceAngleYaw = approach_s16_asymptotic(o->oFaceAngleYaw, o->oMoveAngleYaw + 0x8000, 4);
-            vec3f_set_dist_and_angle(fromPoint, toPoint, o->oIntroLakituDistToBirdsX, 0,  o->oMoveAngleYaw);
+            vec3f_set_dist_and_angle(fromPoint, toPoint, o->oIntroLakituDistToBirdsX, 0,
+                                     o->oMoveAngleYaw);
             toPoint[1] += 150.0f * coss((s16) o->oIntroLakituDistToBirdsZ);
             o->oIntroLakituDistToBirdsZ += o->oIntroLakituEndBirds1DestZ;
-            o->oIntroLakituEndBirds1DestZ = approach_f32_asymptotic(o->oIntroLakituEndBirds1DestZ, 512.0f, 0.05f);
+            o->oIntroLakituEndBirds1DestZ =
+                approach_f32_asymptotic(o->oIntroLakituEndBirds1DestZ, 512.0f, 0.05f);
             toPoint[0] += o->oIntroLakituEndBirds1DestY;
-            o->oIntroLakituEndBirds1DestY = approach_f32_asymptotic(o->oIntroLakituEndBirds1DestY, 0.0f, 0.05f);
+            o->oIntroLakituEndBirds1DestY =
+                approach_f32_asymptotic(o->oIntroLakituEndBirds1DestY, 0.0f, 0.05f);
             vec3f_copy(&o->oPosVec, toPoint);
 
             if (o->oTimer == 31) {
@@ -204,7 +210,7 @@ void bhv_intro_lakitu_loop(void) {
                 o->oMoveAngleYaw += 0x78;
                 o->oMoveAnglePitch += 0x40;
                 o->oFaceAngleYaw = camera_approach_s16_symmetric(
-                                       o->oFaceAngleYaw, (s16) calculate_yaw(toPoint, gCamera->pos), 0x200);
+                    o->oFaceAngleYaw, (s16) calculate_yaw(toPoint, gCamera->pos), 0x200);
             }
 
             if (o->oTimer > 105) {
@@ -222,8 +228,7 @@ void bhv_intro_lakitu_loop(void) {
 
             o->oForwardVel = approach_f32_asymptotic(o->oForwardVel, 60.0f, 0.05f);
             vec3f_get_yaw(toPoint, gCamera->pos, &yawToCam);
-            o->oFaceAngleYaw = camera_approach_s16_symmetric(
-                                   o->oFaceAngleYaw, yawToCam, 0x200);
+            o->oFaceAngleYaw = camera_approach_s16_symmetric(o->oFaceAngleYaw, yawToCam, 0x200);
 
             if (o->oTimer < 62) {
                 o->oMoveAngleYaw = approach_s16_asymptotic(o->oMoveAngleYaw, 0x1800, 0x1E);

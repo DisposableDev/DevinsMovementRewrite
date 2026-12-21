@@ -95,7 +95,7 @@ enum SurfaceTypes {
     SURFACE_NO_CAM_COL_SLIPPERY,        // 0x0079 // Surface with no cam collision flag, slippery with noise (CCM, PSS and TTM slides)
     SURFACE_SWITCH,                     // 0x007A // Surface with no cam collision flag, non-slippery with noise, used by switches and Dorrie
     SURFACE_VANISH_CAP_WALLS,           // 0x007B // Vanish cap walls, pass through them with Vanish Cap
-    SURFACE_007C,                       // 0x007C // Unused
+    SURFACE_BBH_CAROUSEL_WALL,          // 0x007C // Solid wall with an interior camera cutaway
     SURFACE_007D,                       // 0x007D // Unused
     SURFACE_007E,                       // 0x007E // Unused
     SURFACE_007F,                       // 0x007F // Unused
@@ -232,23 +232,34 @@ enum SurfaceTypes {
 // clang-format on
 
 // From Surface 0x1B to 0x1E
-#define INSTANT_WARP_INDEX_START  0x00 // Equal and greater than Surface 0x1B
-#define INSTANT_WARP_INDEX_STOP   0x04 // Less than Surface 0x1F
+#define INSTANT_WARP_INDEX_START 0x00 // Equal and greater than Surface 0x1B
+#define INSTANT_WARP_INDEX_STOP 0x04  // Less than Surface 0x1F
 
-#define SURFACE_IS_NEW_WATER(cmd)               (((cmd) == SURFACE_NEW_WATER) || ((cmd) == SURFACE_NEW_WATER_BOTTOM))
-#define SURFACE_IS_QUICKSAND(cmd)               ((((cmd) >= SURFACE_SHALLOW_QUICKSAND) && ((cmd) <= SURFACE_MOVING_QUICKSAND)) || ((cmd) == SURFACE_INSTANT_MOVING_QUICKSAND))
-#define SURFACE_IS_NOT_HARD(cmd)                (((cmd) != SURFACE_HARD) && !((cmd) >= SURFACE_HARD_SLIPPERY && ((cmd) <= SURFACE_HARD_NOT_SLIPPERY)))
-#define SURFACE_IS_PAINTING_WOBBLE(cmd)         (((cmd) >= SURFACE_PAINTING_WOBBLE_A6) && ((cmd) <= SURFACE_PAINTING_WOBBLE_D2))
-#define SURFACE_IS_PAINTING_WOBBLE_LEFT(cmd)    ((((cmd) - SURFACE_PAINTING_WOBBLE_A6) % 3) == 0)
-#define SURFACE_IS_PAINTING_WOBBLE_MIDDLE(cmd)  ((((cmd) - SURFACE_PAINTING_WOBBLE_A7) % 3) == 0)
-#define SURFACE_IS_PAINTING_WOBBLE_RIGHT(cmd)   ((((cmd) - SURFACE_PAINTING_WOBBLE_A8) % 3) == 0)
-#define SURFACE_IS_PAINTING_WARP(cmd)           (((cmd) >= SURFACE_PAINTING_WARP_D3) && ((cmd) < SURFACE_WOBBLING_WARP)) // skips SURFACE_WOBBLING_WARP
-#define SURFACE_IS_PAINTING_WARP_LEFT(cmd)      ((((cmd) - SURFACE_PAINTING_WARP_D3  ) % 3) == 0)
-#define SURFACE_IS_PAINTING_WARP_MIDDLE(cmd)    ((((cmd) - SURFACE_PAINTING_WARP_D4  ) % 3) == 0)
-#define SURFACE_IS_PAINTING_WARP_RIGHT(cmd)     ((((cmd) - SURFACE_PAINTING_WARP_D5  ) % 3) == 0)
-#define SURFACE_IS_INSTANT_WARP(cmd)            (((cmd) >= SURFACE_INSTANT_WARP_1B) && ((cmd) < SURFACE_INSTANT_WARP_1B + INSTANT_WARP_INDEX_STOP))
-#define SURFACE_IS_WARP(cmd)                    (((cmd) == SURFACE_LOOK_UP_WARP) || ((cmd) == SURFACE_WOBBLING_WARP) || SURFACE_IS_PAINTING_WARP(cmd) || SURFACE_IS_INSTANT_WARP(cmd))
-#define SURFACE_IS_UNSAFE(cmd)                  (((cmd) == SURFACE_BURNING) || SURFACE_IS_QUICKSAND(cmd) || SURFACE_IS_WARP(cmd))
+#define SURFACE_IS_NEW_WATER(cmd) (((cmd) == SURFACE_NEW_WATER) || ((cmd) == SURFACE_NEW_WATER_BOTTOM))
+#define SURFACE_IS_QUICKSAND(cmd)                                                                      \
+    ((((cmd) >= SURFACE_SHALLOW_QUICKSAND) && ((cmd) <= SURFACE_MOVING_QUICKSAND))                     \
+     || ((cmd) == SURFACE_INSTANT_MOVING_QUICKSAND))
+#define SURFACE_IS_NOT_HARD(cmd)                                                                       \
+    (((cmd) != SURFACE_HARD)                                                                           \
+     && !((cmd) >= SURFACE_HARD_SLIPPERY && ((cmd) <= SURFACE_HARD_NOT_SLIPPERY)))
+#define SURFACE_IS_PAINTING_WOBBLE(cmd)                                                                \
+    (((cmd) >= SURFACE_PAINTING_WOBBLE_A6) && ((cmd) <= SURFACE_PAINTING_WOBBLE_D2))
+#define SURFACE_IS_PAINTING_WOBBLE_LEFT(cmd) ((((cmd) - SURFACE_PAINTING_WOBBLE_A6) % 3) == 0)
+#define SURFACE_IS_PAINTING_WOBBLE_MIDDLE(cmd) ((((cmd) - SURFACE_PAINTING_WOBBLE_A7) % 3) == 0)
+#define SURFACE_IS_PAINTING_WOBBLE_RIGHT(cmd) ((((cmd) - SURFACE_PAINTING_WOBBLE_A8) % 3) == 0)
+#define SURFACE_IS_PAINTING_WARP(cmd)                                                                  \
+    (((cmd) >= SURFACE_PAINTING_WARP_D3)                                                               \
+     && ((cmd) < SURFACE_WOBBLING_WARP)) // skips SURFACE_WOBBLING_WARP
+#define SURFACE_IS_PAINTING_WARP_LEFT(cmd) ((((cmd) - SURFACE_PAINTING_WARP_D3) % 3) == 0)
+#define SURFACE_IS_PAINTING_WARP_MIDDLE(cmd) ((((cmd) - SURFACE_PAINTING_WARP_D4) % 3) == 0)
+#define SURFACE_IS_PAINTING_WARP_RIGHT(cmd) ((((cmd) - SURFACE_PAINTING_WARP_D5) % 3) == 0)
+#define SURFACE_IS_INSTANT_WARP(cmd)                                                                   \
+    (((cmd) >= SURFACE_INSTANT_WARP_1B) && ((cmd) < SURFACE_INSTANT_WARP_1B + INSTANT_WARP_INDEX_STOP))
+#define SURFACE_IS_WARP(cmd)                                                                           \
+    (((cmd) == SURFACE_LOOK_UP_WARP) || ((cmd) == SURFACE_WOBBLING_WARP)                               \
+     || SURFACE_IS_PAINTING_WARP(cmd) || SURFACE_IS_INSTANT_WARP(cmd))
+#define SURFACE_IS_UNSAFE(cmd)                                                                         \
+    (((cmd) == SURFACE_BURNING) || SURFACE_IS_QUICKSAND(cmd) || SURFACE_IS_WARP(cmd))
 
 enum SurfaceClass {
     SURFACE_CLASS_DEFAULT,
@@ -258,22 +269,24 @@ enum SurfaceClass {
 };
 
 enum SurfaceFlags {
-    SURFACE_FLAGS_NONE            = (0 << 0), // 0x0000
-    SURFACE_FLAG_DYNAMIC          = (1 << 0), // 0x0001
+    SURFACE_FLAGS_NONE = (0 << 0),            // 0x0000
+    SURFACE_FLAG_DYNAMIC = (1 << 0),          // 0x0001
     SURFACE_FLAG_NO_CAM_COLLISION = (1 << 1), // 0x0002
+    SURFACE_FLAG_KEEP_LOCAL_WALL = (1 << 2),  // 0x0004
+    SURFACE_FLAG_FIXED_HEIGHT = (1 << 3),     // 0x0008
 };
 
 // These are effectively unique "surface" types like those defined higher
 // And they are used as collision commands to load certain functions
 enum TerrainLoadCmd {
     TERRAIN_LOAD_VERTICES = 0x40, // Begins vertices list for collision triangles
-    TERRAIN_LOAD_CONTINUE,        // Stop loading vertices but continues to load other collision commands
-    TERRAIN_LOAD_END,             // End the collision list
-    TERRAIN_LOAD_OBJECTS,         // Loads in certain objects for level start
-    TERRAIN_LOAD_ENVIRONMENT      // Loads water/HMC gas
+    TERRAIN_LOAD_CONTINUE,   // Stop loading vertices but continues to load other collision commands
+    TERRAIN_LOAD_END,        // End the collision list
+    TERRAIN_LOAD_OBJECTS,    // Loads in certain objects for level start
+    TERRAIN_LOAD_ENVIRONMENT // Loads water/HMC gas
 };
 
-#define TERRAIN_LOAD_IS_SURFACE_TYPE_LOW(cmd)  (cmd <  0x40)
+#define TERRAIN_LOAD_IS_SURFACE_TYPE_LOW(cmd) (cmd < 0x40)
 #define TERRAIN_LOAD_IS_SURFACE_TYPE_HIGH(cmd) (cmd >= 0x65)
 
 // Terrain types defined by the level script command terrain_type (cmd_31)

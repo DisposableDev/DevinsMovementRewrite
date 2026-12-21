@@ -16,6 +16,9 @@
 #include "engine/surface_collision.h"
 #include "engine/surface_load.h"
 #include "game_init.h"
+#include "game_options.h"
+#include "game_timing.h"
+#include "game_timing_runtime.h"
 #include "geo_misc.h"
 #include "ingame_menu.h"
 #include "interaction.h"
@@ -50,11 +53,7 @@
 
 //! HACKERSM64_DO: remove static
 
-enum ObjPositionOperation {
-    POS_OP_SAVE_POSITION,
-    POS_OP_COMPUTE_VELOCITY,
-    POS_OP_RESTORE_POSITION
-};
+enum ObjPositionOperation { POS_OP_SAVE_POSITION, POS_OP_COMPUTE_VELOCITY, POS_OP_RESTORE_POSITION };
 
 Vec3f sObjSavedPos;
 
@@ -81,8 +80,9 @@ static s16 obj_get_pitch_from_vel(void) {
  * move again.
  */
 static s32 obj_update_race_proposition_dialog(s16 dialogID) {
-    s32 dialogResponse = cur_obj_update_dialog_with_cutscene(MARIO_DIALOG_LOOK_UP,
-        (DIALOG_FLAG_TURN_TO_MARIO | DIALOG_FLAG_TIME_STOP_ENABLED), CUTSCENE_RACE_DIALOG, dialogID);
+    s32 dialogResponse = cur_obj_update_dialog_with_cutscene(
+        MARIO_DIALOG_LOOK_UP, (DIALOG_FLAG_TURN_TO_MARIO | DIALOG_FLAG_TIME_STOP_ENABLED),
+        CUTSCENE_RACE_DIALOG, dialogID);
 
     if (dialogResponse == DIALOG_RESPONSE_NO) {
         set_mario_npc_dialog(MARIO_DIALOG_STOP);
@@ -107,9 +107,15 @@ static s32 obj_is_near_to_and_facing_mario(f32 maxDist, s16 maxAngleDiff) {
 
 static void obj_perform_position_op(s32 op) {
     switch (op) {
-        case POS_OP_SAVE_POSITION:    vec3f_copy(sObjSavedPos, &o->oPosVec); break;
-        case POS_OP_COMPUTE_VELOCITY: vec3f_diff(&o->oVelVec, &o->oPosVec, sObjSavedPos); break;
-        case POS_OP_RESTORE_POSITION: vec3f_copy(&o->oPosVec, sObjSavedPos); break;
+        case POS_OP_SAVE_POSITION:
+            vec3f_copy(sObjSavedPos, &o->oPosVec);
+            break;
+        case POS_OP_COMPUTE_VELOCITY:
+            vec3f_diff(&o->oVelVec, &o->oPosVec, sObjSavedPos);
+            break;
+        case POS_OP_RESTORE_POSITION:
+            vec3f_copy(&o->oPosVec, sObjSavedPos);
+            break;
     }
 }
 
@@ -127,7 +133,7 @@ static void cur_obj_spin_all_dimensions(f32 pitchSpeed, f32 rollSpeed) {
             if (o->oFaceAnglePitch < 0x0) {
                 pitch = -pitchSpeed;
             } else if (o->oFaceAnglePitch > 0x0) {
-                pitch =  pitchSpeed;
+                pitch = pitchSpeed;
             }
 
             if (o->oFaceAngleRoll < 0x0) {
@@ -231,7 +237,8 @@ static s32 cur_obj_play_sound_at_anim_range(s8 startFrame1, s8 startFrame2, u32 
         rangeLength = 1;
     }
 
-    if (cur_obj_check_anim_frame_in_range(startFrame1, rangeLength) || cur_obj_check_anim_frame_in_range(startFrame2, rangeLength)) {
+    if (cur_obj_check_anim_frame_in_range(startFrame1, rangeLength)
+        || cur_obj_check_anim_frame_in_range(startFrame2, rangeLength)) {
         cur_obj_play_sound_2(sound);
         return TRUE;
     }
@@ -314,15 +321,16 @@ static s32 obj_face_roll_approach(s16 targetRoll, s16 deltaRoll) {
 static s32 obj_smooth_turn(s16 *angleVel, s32 *angle, s16 targetAngle, f32 targetSpeedProportion,
                            s16 accel, s16 minSpeed, s16 maxSpeed) {
     s16 currentSpeed;
-    s16 currentAngle = (s16)(*angle);
+    s16 currentAngle = (s16) (*angle);
 
-    *angleVel = approach_s16_symmetric(*angleVel, (targetAngle - currentAngle) * targetSpeedProportion, accel);
+    *angleVel =
+        approach_s16_symmetric(*angleVel, (targetAngle - currentAngle) * targetSpeedProportion, accel);
 
     currentSpeed = abss(*angleVel);
     clamp_s16(&currentSpeed, minSpeed, maxSpeed);
 
     *angle = approach_angle(*angle, targetAngle, currentSpeed);
-    return (s16)(*angle) == targetAngle;
+    return (s16) (*angle) == targetAngle;
 }
 
 static void obj_roll_to_match_yaw_turn(s16 targetYaw, s16 maxRoll, s16 rollSpeed) {
@@ -332,15 +340,15 @@ static void obj_roll_to_match_yaw_turn(s16 targetYaw, s16 maxRoll, s16 rollSpeed
 }
 
 static s16 random_linear_offset(s16 base, s16 range) {
-    return base + (s16)(range * random_float());
+    return base + (s16) rng_bounded(RNG_ENEMY, range);
 }
 
 static s16 random_mod_offset(s16 base, s16 step, s16 mod) {
-    return base + step * (random_u16() % mod);
+    return base + step * (s32) rng_bounded(RNG_ENVIRONMENT, mod);
 }
 
 static s16 obj_random_fixed_turn(s16 delta) {
-    return o->oMoveAngleYaw + (s16) random_sign() * delta;
+    return o->oMoveAngleYaw + (s16) rng_sign(RNG_ENEMY) * delta;
 }
 
 /**
@@ -369,7 +377,8 @@ static s32 obj_grow_then_shrink(f32 *scaleVel, f32 shootFireScale, f32 endScale)
     return 0;
 }
 
-static s32 oscillate_toward(s32 *value, f32 *vel, s32 target, f32 velCloseToZero, f32 accel, f32 slowdown) {
+static s32 oscillate_toward(s32 *value, f32 *vel, s32 target, f32 velCloseToZero, f32 accel,
+                            f32 slowdown) {
     s32 startValue = *value;
     *value += (s32) *vel;
 
@@ -398,7 +407,7 @@ static void obj_update_blinking(s32 *blinkTimer, s16 baseCycleLength, s16 cycleL
     if (*blinkTimer != 0) {
         (*blinkTimer)--;
     } else {
-        *blinkTimer = random_linear_offset(baseCycleLength, cycleLengthRange);
+        *blinkTimer = baseCycleLength + (s32) rng_bounded(RNG_COSMETIC, cycleLengthRange);
     }
 
     if (*blinkTimer > blinkLength) {
@@ -418,23 +427,30 @@ static s32 obj_resolve_object_collisions(s32 *targetYaw) {
         s32 i;
         for (i = 0; i < o->numCollidedObjs; i++) {
             otherObject = o->collidedObjs[i];
-            if (otherObject == gMarioObject) continue;
-            if (otherObject->oInteractType & INTERACT_MASK_NO_OBJ_COLLISIONS) continue;
+            if (otherObject == gMarioObject) {
+                continue;
+            }
+            if (otherObject->oInteractType & INTERACT_MASK_NO_OBJ_COLLISIONS) {
+                continue;
+            }
 
             dx = o->oPosX - otherObject->oPosX;
             dz = o->oPosZ - otherObject->oPosZ;
 
             radius = o->hurtboxRadius > 0 ? o->hurtboxRadius : o->hitboxRadius;
-            otherRadius = otherObject->hurtboxRadius > 0 ? otherObject->hurtboxRadius : otherObject->hitboxRadius;
+            otherRadius =
+                otherObject->hurtboxRadius > 0 ? otherObject->hurtboxRadius : otherObject->hitboxRadius;
             relativeRadius = radius + otherRadius;
 
-            if ((sqr(dx) + sqr(dz)) > sqr(relativeRadius)) continue;
-            angle    = atan2s(dz, dx);
+            if ((sqr(dx) + sqr(dz)) > sqr(relativeRadius)) {
+                continue;
+            }
+            angle = atan2s(dz, dx);
             o->oPosX = otherObject->oPosX + (relativeRadius * sins(angle));
             o->oPosZ = otherObject->oPosZ + (relativeRadius * coss(angle));
 
             if (targetYaw != NULL && abs_angle_diff(o->oMoveAngleYaw, angle) < 0x4000) {
-                *targetYaw = (s16)(angle - o->oMoveAngleYaw + angle + 0x8000);
+                *targetYaw = (s16) (angle - o->oMoveAngleYaw + angle + 0x8000);
                 return TRUE;
             }
         }
@@ -447,7 +463,7 @@ static s32 obj_bounce_off_walls_edges_objects(s32 *targetYaw) {
     if (o->oMoveFlags & OBJ_MOVE_HIT_WALL) {
         *targetYaw = cur_obj_reflect_move_angle_off_wall();
     } else if (o->oMoveFlags & OBJ_MOVE_HIT_EDGE) {
-        *targetYaw = (s16)(o->oMoveAngleYaw + 0x8000);
+        *targetYaw = (s16) (o->oMoveAngleYaw + 0x8000);
     } else if (!obj_resolve_object_collisions(targetYaw)) {
         return FALSE;
     }
@@ -476,7 +492,7 @@ static void obj_die_if_health_non_positive(void) {
             spawn_mist_particles();
         }
 
-        if ((s32)o->oNumLootCoins < 0) {
+        if ((s32) o->oNumLootCoins < 0) {
             spawn_object(o, MODEL_BLUE_COIN, bhvMrIBlueCoin);
         } else {
             obj_spawn_loot_yellow_coins(o, o->oNumLootCoins, 20.0f);
@@ -499,6 +515,10 @@ UNUSED static void obj_unused_die(void) {
 }
 
 static void obj_set_knockback_action(s32 attackType) {
+    // This reaction finishes the defeat animation for enemies with no remaining health.
+    if (o->oHealth <= 0) {
+        player_stats_enemy_damaged(o);
+    }
     switch (attackType) {
         case ATTACK_KICK_OR_TRIP:
         case ATTACK_FAST_ATTACK:
@@ -519,6 +539,9 @@ static void obj_set_knockback_action(s32 attackType) {
 }
 
 static void obj_set_squished_action(void) {
+    if (o->oHealth <= 0) {
+        player_stats_enemy_damaged(o);
+    }
     cur_obj_play_sound_2(SOUND_OBJ_STOMPED);
     o->oAction = OBJ_ACT_SQUISHED;
 }
@@ -573,6 +596,9 @@ static s32 obj_handle_attacks(struct ObjectHitbox *hitbox, s32 attackedMarioActi
                     break;
 
                 case ATTACK_HANDLER_DIE_IF_HEALTH_NON_POSITIVE:
+                    if (o->oHealth <= 0) {
+                        player_stats_enemy_damaged(o);
+                    }
                     obj_die_if_health_non_positive();
                     break;
 
@@ -690,6 +716,10 @@ static s32 obj_check_attacks(struct ObjectHitbox *hitbox, s32 attackedMarioActio
             }
         } else {
             attackType = o->oInteractStatus & INT_STATUS_ATTACK_MASK;
+            // Immediate kills bypass the damage reactions in obj_handle_attacks.
+            if (o->oHealth <= 0 && (o->oInteractStatus & INT_STATUS_WAS_ATTACKED)) {
+                player_stats_enemy_damaged(o);
+            }
             obj_die_if_health_non_positive();
             o->oInteractStatus = INT_STATUS_NONE;
             return attackType;
@@ -793,11 +823,12 @@ static void treat_far_home_as_mario(f32 threshold) {
  * Used by bowser, fly guy, piranha plant, and fire spitters.
  */
 void obj_spit_fire(s16 relativePosX, s16 relativePosY, s16 relativePosZ, f32 scale, ModelID32 model,
-                   f32 startSpeed, f32 endSpeed, s16 movePitch) {
-    struct Object *obj = spawn_object_relative_with_scale(MOVING_FLAME_BP_MOVE, relativePosX, relativePosY, relativePosZ,
-                                                           scale, o, model, bhvMovingFlame);
+                   f32 startSpeed, f32 endSpeed, s16 movePitch, s16 flameType) {
+    struct Object *obj = spawn_object_relative_with_scale(
+        flameType, relativePosX, relativePosY, relativePosZ, scale, o, model, bhvMovingFlame);
 
     if (obj != NULL) {
+        obj->oInteractionSubtype |= INT_SUBTYPE_EXTINGUISHABLE_FLAME;
         obj->oSmallPiranhaFlameStartSpeed = startSpeed;
         obj->oSmallPiranhaFlameEndSpeed = endSpeed;
         obj->oSmallPiranhaFlameModel = model;
@@ -829,6 +860,7 @@ void obj_spit_fire(s16 relativePosX, s16 relativePosY, s16 relativePosZ, f32 sca
 // position, before flight/orbit/hole AI can move them or clear the attack.
 void cur_obj_defeat_metal_contact_enemy(void) {
     player_stats_metal_defeat(o);
+    player_stats_enemy_damaged(o);
     cur_obj_become_intangible();
     o->oInteractStatus = INT_STATUS_INTERACTED | INT_STATUS_WAS_ATTACKED | ATTACK_FAST_ATTACK;
     if (obj_has_behavior(o, bhvGoomba)

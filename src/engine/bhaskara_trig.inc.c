@@ -1,4 +1,6 @@
-/* Bhaskara's cosine approximation in SM64's binary-angle units. */
+/* Bhaskara's cosine approximation in SM64's binary-angle units.
+ * piSquared is (0x8000)^2, the squared half-turn in those units.
+ */
 f32 coss_bhaskara(u16 angle) {
     u32 foldedAngle = angle & 0x3FFF;
     u32 flipSign = (angle ^ ((u32) angle << 1)) & 0x8000;
@@ -23,8 +25,16 @@ f32 sins_bhaskara(u16 angle) {
     return angle > 0x8000 ? -sine : sine;
 }
 
-/* Paired callers share the division instead of evaluating cosine twice. */
+/* Paired callers share the division instead of evaluating cosine twice.
+ * Both output pointers must be valid; aliased outputs retain the final cosine.
+ */
 void sincos_bhaskara(u16 angle, f32 *sine, f32 *cosine) {
+    if (angle == 0) {
+        *sine = 0.0f;
+        *cosine = 1.0f;
+        return;
+    }
+
     f32 c = coss_bhaskara(angle);
     f32 s = sqrtf(1.0f - c * c);
 

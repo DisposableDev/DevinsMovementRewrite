@@ -1,3 +1,5 @@
+// Geo commands encode a node tree; preserve its indentation.
+// clang-format off
 // 0x0C000110
 const GeoLayout ukiki_geo[] = {
    GEO_SHADOW(SHADOW_CIRCLE_4_VERTS, 0x96, 80),
@@ -95,3 +97,4 @@ const GeoLayout ukiki_geo[] = {
    GEO_CLOSE_NODE(),
    GEO_END(),
 };
+// clang-format on

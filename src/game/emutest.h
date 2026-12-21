@@ -4,14 +4,21 @@
 #include "types.h"
 
 enum Emulator {
-    EMU_CONSOLE              = (1 << 0), // Also detects emulators accurate enough to emulate DPC registers
-    EMU_WIIVC                = (1 << 1),
-    EMU_PROJECT64_1_OR_2     = (1 << 2), // PJ64 1.6 to 2.3
-    EMU_PROJECT64_3          = (1 << 3), // PJ64 2.4 to 3.0
-        EMU_PROJECT64        = (EMU_PROJECT64_1_OR_2 | EMU_PROJECT64_3),
-    EMU_MUPEN                = (1 << 4), // Also includes pre-2.12 ParallelN64
-    EMU_PARALLEL_LAUNCHER    = (1 << 5), // Parallel Launcher (ParallelN64 core only)
-    EMU_OTHER                = (1 << 6), // Any other emulator
+    EMU_CONSOLE = (1 << 0), // Also detects emulators accurate enough to emulate DPC registers
+    EMU_WIIVC = (1 << 1),
+    EMU_PROJECT64_1_OR_2 = (1 << 2),  // PJ64 1.6 to 2.3
+    EMU_PROJECT64_3 = (1 << 3),       // Includes Luna. See gProject64Edition for the fork.
+    EMU_MUPEN = (1 << 4),             // Also includes pre-2.12 ParallelN64
+    EMU_PARALLEL_LAUNCHER = (1 << 5), // libpl-compatible core, regardless of frontend
+    EMU_OTHER = (1 << 6),             // Any other emulator
+    EMU_PROJECT64_4 = (1 << 7),       // Project64 4.x ROM bus behavior
+    EMU_PROJECT64 = (EMU_PROJECT64_1_OR_2 | EMU_PROJECT64_3 | EMU_PROJECT64_4),
+};
+
+enum Project64Edition {
+    PROJECT64_UNIDENTIFIED,
+    PROJECT64_STANDARD,
+    PROJECT64_LUNA,
 };
 
 /**
@@ -19,44 +26,57 @@ enum Emulator {
  */
 enum SystemCapabilities {
     // Whether the system caches instructions and data
-    SUPPORTS_CACHING              = (1 << 0),
+    SUPPORTS_CACHING = (1 << 0),
 
     // Whether the system supports changing how floats get rounded
-    SUPPORTS_FLOAT_ROUNDING_MODE  = (1 << 1),
+    SUPPORTS_FLOAT_ROUNDING_MODE = (1 << 1),
 
     // Whether the system supports the `libpl` API on Parallel Launcher
-    SUPPORTS_LIBPL                = (1 << 2),
+    SUPPORTS_LIBPL = (1 << 2),
 
-    // Whether the system can edit the framebuffer in software
+    // Native, reported enabled, or a complete CPU-visible clear at startup.
     SUPPORTS_SOFTWARE_FRAMEBUFFER = (1 << 3),
 
-    // HACKERSM64_DO: `emux` is a developing standard.
-    // SUPPORTS_EMULATOR_EXTENSIONS  = (1 << 4), // i.e. `emux`
+    // Only an explicit plugin report establishes that emulation is disabled.
+    FRAMEBUFFER_EMULATION_DISABLED = (1 << 4),
+
+    // All color markers (and on Project64, depth markers) survived.
+    // GPU-only rendering can also produce this result.
+    // Mixed or unexpected pixels do not establish an unobserved clear.
+    FRAMEBUFFER_CLEAR_UNOBSERVED = (1 << 5),
+
+    // Project64 Video mirrored only the first of two startup depth fills.
+    PROJECT64_VIDEO_FB_DISABLED = (1 << 6),
 
     // HACKERSM64_DO: Figure out what these mean and implement them too
     // SUPPORTS_DMA_TIMING = 0,
     // SUPPORTS_RSP_PIPELINE_STALL_TIMING = 0,
 };
 
-extern u32 detect_emulator();
+// libpl graphics plugin IDs. Zero means the plugin was not identified.
+enum GraphicsPlugin { GRAPHICS_PLUGIN_GLIDEN64 = 2 };
+extern u16 gGraphicsPlugin;
+
+extern u32 detect_emulator(void);
 
 /**
  * gEmulator is an enum that identifies the current emulator.
  * The enum values work as a bitfield, so you can use the & and | operators
  * to test for multiple emulators or versions at once.
- * 
+ *
  * Examples:
- * 
+ *
  * Test for any version of PJ64:
  * if (gEmulator & EMU_PROJECT64)
- * 
+ *
  * Test for only PJ64 < 2.4:
  * if (gEmulator & EMU_PROJECT64_1_OR_2)
- * 
+ *
  * Test for Console or Parallel Launcher:
  * if (gEmulator & (EMU_CONSOLE | EMU_PARALLEL_LAUNCHER))
  */
 extern u8 gEmulator;
+extern u8 gProject64Edition;
 
 /**
  * Bitflag that lists all system capabilities, for more granular
